@@ -3,7 +3,8 @@
 Use an empty, isolated test organization. No sensor, cloud account or live traffic is needed.
 Save the array as UTF-8 `pilot26.json`. As an analyst or administrator, send one multipart
 `POST /api/v1/ingest/upload` with `file` set to this file and `adapter=generic_json`.
-Omit `Idempotency-Key` for both runs. Wait for each job to complete before reading its stats.
+Omit `Idempotency-Key` for both runs. Use the returned `id` to follow each job with
+`GET /api/v1/ingest/jobs/{id}`. Wait for completion before reading its stats.
 Use the UTC interval 2026-01-15 12:00:00 through 12:02:00 when inspecting these historical events.
 
 | Rows (1-based) | Same generic JSON upload | Expected normalized evidence |
