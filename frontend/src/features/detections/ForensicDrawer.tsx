@@ -1,3 +1,4 @@
+import { RiskContext } from './RiskContext'
 import { RuleEvidence } from './RuleEvidence'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Copy, Fingerprint, Globe, KeyRound, Terminal } from 'lucide-react'
@@ -63,6 +64,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
             </dl>
           </div>
         </div>
+        {detail && <RiskContext detail={detail} language={language}/>}
         <h3 className="forensic-h">{t('ATT&CK mapping')}</h3>
         {detail?.mitre?.length
           ? <div className="mitre-row">{detail.mitre.map((item, position) => <MitreBadge key={position} item={item} />)}</div>
