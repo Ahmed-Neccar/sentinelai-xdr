@@ -4,6 +4,8 @@ Use [open work](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues?q=is%3Aiss
 
 ## Start each authorized session
 
+Read [the shared decision log](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues/39) and [full roadmap](docs/ROADMAP_TR.md) at session start, before a scope change and before opening a PR. Link the latest shared comment read in your own Issue. At session end or a material change, post a sanitized update to #39 with evidence, remaining work and next owner. AI-01 consolidates stage decisions. Proposals need explicit maintainer approval before superseding prior decisions. Never copy private conversations.
+
 For the controlled pilot, read [the scope, assigned Issues and exit criteria](docs/PILOT_PLAN.md). The maintainer authorizes role-scoped Issue updates, pushes to the role's own task branches and pull requests for assigned pilot work only. Use `task/ai-XX/issue-N` from origin/master. Never push to master, approve on behalf of another person or merge. Only the maintainer merges. Treat deployment and real-world actions as separate decisions.
 
 1. Verify the repository, branch and working tree. Keep existing work intact. Read the assigned Issue, latest comments, related PRs and dependencies. If no role was assigned, ask the maintainer before claiming. Never infer a role from an account name.
