@@ -1,0 +1,12 @@
+.case-evidence {min-width:0;overflow-wrap:anywhere}
+.case-evidence h4 {margin:16px 0 6px}
+.case-evidence-filters {display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.case-evidence-filters label {display:grid;gap:5px;flex:1 1 155px;min-width:0}
+.case-evidence-filters select {width:100%;min-width:0;padding:8px;border:1px solid #8396aa80;border-radius:7px;color:inherit;background:transparent}
+.case-evidence-filters option {color:CanvasText;background:Canvas}
+.case-evidence-list {max-height:21rem;overflow:auto;list-style:none;padding:0}
+.case-evidence-list li {padding:10px;border-inline-start:2px solid #439bbf;margin-bottom:6px}
+.case-evidence-list time {font-variant-numeric:tabular-nums}
+.case-evidence button.secondary {max-width:100%;white-space:normal;overflow-wrap:anywhere;margin:4px 4px 4px 0}
+.finding-card:focus,.finding-card tr:focus {outline:2px solid currentColor;outline-offset:-2px}
+.case-evidence button[aria-pressed=true] {box-shadow:inset 0 0 0 2px currentColor}
