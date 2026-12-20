@@ -88,7 +88,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
         </li>
       )
     })}</ol>
-    : <p className="muted-note">{t('No events are linked to this finding.')}</p>
+    : <p role="status" className="muted-note">{t('No events are linked to this finding.')}</p>
 
   const flows = (
     <div className="flows">
@@ -116,7 +116,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
 
   return (
     <Drawer title={detail?.title ?? finding.title ?? t('Finding')} eyebrow={t('FORENSIC REVIEW')} closeLabel={t('Close')} onClose={close} width={720}>
-      {error ? <p className="field-error" role="alert">{error}</p> : !detail ? <p className="muted-note">{t('Loading…')}</p> : (
+      {error ? <p className="field-error" role="alert">{error}</p> : !detail ? <p role="status" className="muted-note">{t('Loading…')}</p> : (
         <Tabs
           label={t('Finding sections')}
           active={tab}
