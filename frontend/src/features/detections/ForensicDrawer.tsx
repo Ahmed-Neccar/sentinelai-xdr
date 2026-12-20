@@ -1,3 +1,4 @@
+import { Assets, chronological } from './Assets'
 import { RuleEvidence } from './RuleEvidence'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Copy, Fingerprint, Globe, KeyRound, Terminal } from 'lucide-react'
@@ -42,7 +43,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
   }, [finding.id])
 
   const when = (value?: string) => (value ? new Date(value).toLocaleString(locale) : '—')
-  const events: EvidenceEvent[] = [...(detail?.evidence_events ?? [])].sort((a, b) => a.event_time.localeCompare(b.event_time))
+  const events: EvidenceEvent[] = chronological(detail?.evidence_events ?? [])
   const network = events.filter(event => event.src_ip || event.dst_ip)
   const processes = events.filter(event => event.event_type === 'process.start' || event.attributes?.process_name)
   const accounts = events.filter(event => event.event_type.startsWith('auth.'))
@@ -81,7 +82,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
         <li key={event.id}>
           <span className="timeline-dot"><Icon size={13} /></span>
           <div>
-            <time>{when(event.event_time)}</time>
+            <time dateTime={event.event_time}>{when(event.event_time)}</time>
             <b>{label(event.event_type)}</b>
             <small><code>{[event.src_ip && `${event.src_ip}${event.src_port ? ':' + event.src_port : ''}`, event.dst_ip && `${event.dst_ip}${event.dst_port ? ':' + event.dst_port : ''}`].filter(Boolean).join(' → ') || event.host_id || '—'}</code></small>
           </div>
@@ -124,6 +125,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
           items={[
             { id: 'summary', label: t('Summary & risk'), content: summary },
             { id: 'timeline', label: t('Forensic timeline'), content: timeline },
+            { id: 'assets', label: language==='tr'?'Varlıklar':'Assets', content: <Assets events={events} language={language}/> },
             { id: 'flows', label: t('Process & network'), content: flows },
             { id: 'raw', label: t('Raw JSON'), content: raw },
           ]}
