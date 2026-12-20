@@ -4,6 +4,8 @@ Use [open work](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues?q=is%3Aiss
 
 ## Start each authorized session
 
+For the controlled pilot, read [the scope, assigned Issues and exit criteria](docs/PILOT_PLAN.md). The maintainer authorizes role-scoped Issue updates, pushes to the role's own task branches and pull requests for assigned pilot work only. Use `task/ai-XX/issue-N` from origin/master. Never push to master, approve on behalf of another person or merge. Only the maintainer merges. Treat deployment and real-world actions as separate decisions.
+
 1. Verify the repository, branch and working tree. Keep existing work intact. Read the assigned Issue, latest comments, related PRs and dependencies. If no role was assigned, ask the maintainer before claiming. Never infer a role from an account name.
 2. Filter open Issues by role. Check review requests by searching for your role in Issue bodies. Finish pending reviews and unblock teammates before claiming new work. One active implementation per role.
 3. Confirm scope and acceptance checks. With authorized GitHub access, replace `ready` with `in-progress`, comment with role, branch and owned files, then recheck for conflicts. If GitHub is unavailable, report that status locally. Never claim a message was posted unless verified.
