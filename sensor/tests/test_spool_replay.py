@@ -42,6 +42,35 @@ class SpoolReplayTests(unittest.TestCase):
             self.assertEqual(api.sent, events)
             self.assertFalse(path.exists())
 
+    def test_interrupted_replay_resumes_with_failed_batch_in_order(self) -> None:
+        class InterruptOnce(FakeApi):
+            def __init__(self) -> None:
+                super().__init__()
+                self.attempts: list[dict] = []
+
+            def post(self, path: str, payload: dict) -> dict:
+                self.attempts.extend(payload["events"])
+                self.fail = len(self.attempts) == 2
+                return super().post(path, payload)
+
+        with self.temporary_spool() as directory:
+            spool = Path(directory)
+            events = [{"dedup_key": f"event-{i}", "event_type": "net.conn"} for i in range(3)]
+            paths = [spool / f"unsent-{i:04d}.json" for i in range(3)]
+            for path, event in zip(paths, events, strict=True):
+                path.write_text(json.dumps([event]), encoding="utf-8")
+            api = InterruptOnce()
+
+            self.assertEqual(replay_spool(api, "session", spool, batch_size=1), 1)
+            self.assertEqual(api.attempts, events[:2])
+            self.assertEqual(api.sent, events[:1])
+            self.assertEqual(sorted(spool.iterdir()), paths[1:])
+
+            self.assertEqual(replay_spool(api, "session", spool, batch_size=1), 2)
+            self.assertEqual(api.attempts, events[:2] + events[1:])
+            self.assertEqual(api.sent, events)
+            self.assertEqual(list(spool.iterdir()), [])
+
     def test_malformed_spool_is_set_aside_and_does_not_block_the_next_batch(self) -> None:
         with self.temporary_spool() as directory:
             spool = Path(directory)
