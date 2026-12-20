@@ -1,0 +1,14 @@
+.event-views {padding:14px 18px; border-block:1px solid #8095ab33; font-size:13px; overflow-wrap:anywhere}
+.ev-actions,.ev-actions form,.ev-actions span {display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0}
+.ev-actions {margin:6px 0}
+.ev-actions summary {cursor:pointer;padding:8px 0}
+.ev-actions details label {display:flex;align-items:center;gap:6px;padding:4px}
+.ev-actions input[type=checkbox] {width:16px;height:16px}
+.ev-actions form input {max-width:100%;min-width:0;background:transparent;color:inherit;border:1px solid #8196ab80;padding:8px;border-radius:7px}
+.ev-actions button {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.event-views figure,.event-views p {margin:6px 0}
+.event-views ol {display:grid;grid-template-columns:repeat(12,1fr);align-items:end;gap:4px;list-style:none;padding:0;margin:0}
+.event-views li {text-align:center;font-size:11px}
+.event-views i {display:block;background:currentColor;border-radius:3px 3px 0 0;margin-top:4px}
+.event-views figcaption {display:flex;justify-content:space-between;gap:6px;font-size:11px;margin-top:5px}
+.event-views [role=status]:not(:empty) {margin:10px 0}
