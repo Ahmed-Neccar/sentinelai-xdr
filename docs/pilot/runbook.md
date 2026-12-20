@@ -29,8 +29,9 @@ to proceed. AI-01 records the decision in [the shared log](https://github.com/Ah
 6. Pause writes and drain jobs. Record counts and sorted synthetic IDs. Take a custom-format
    database dump and preserve matching lab files and keys separately. Restore with
    `pg_restore --exit-on-error --single-transaction` into the empty second database.
-   Compare revision, counts and IDs before and after starting the restored API. Check its
-   readiness separately. Verify required files against the backup manifest.
+   Before starting the restored API, restore matching files and keys only on the separate
+   target. Verify the files against the manifest. Compare revision, counts and IDs both
+   before and after starting that API, then check its readiness separately.
 
 ## Candidate decision
 
