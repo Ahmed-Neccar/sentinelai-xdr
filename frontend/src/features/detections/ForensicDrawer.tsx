@@ -1,3 +1,4 @@
+import { AnalystFeedback } from './AnalystFeedback'
 import { RiskContext } from './RiskContext'
 import { Assets, chronological } from './Assets'
 import { RuleEvidence } from './RuleEvidence'
@@ -25,7 +26,7 @@ export const riskPercent = (score: unknown, severity?: unknown): number => {
 const EVENT_ICON = (type: string) => (type.startsWith('auth.') ? KeyRound : type === 'process.start' ? Terminal : type.startsWith('net.') ? Globe : Activity)
 
 /** Slide-over investigation of one finding: summary and risk, timeline, process and network, raw record. */
-export default function ForensicDrawer({ finding, language, close }: { finding: { id: string; title?: string }; language: Language; close: () => void }) {
+export default function ForensicDrawer({ finding, language, close, canWrite = false }: { canWrite?: boolean; finding: { id: string; title?: string }; language: Language; close: () => void }) {
   const t = (text: string) => translate(text, language)
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [detail, setDetail] = useState<DetectionDetail | null>(null)
@@ -54,7 +55,9 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
     <div className="reading" ref={reading}>
       <div ref={readingInner}>
         <div className="forensic-top">
-          <RiskGauge value={riskPercent(detail?.score, detail?.severity)} label={t('Risk')} />
+          {detail?.score_kind==='isolation_forest_decision_function' || (detail?.score ?? 0)<0
+            ? <div><b>{language==='tr'?'Karar puanı':'Decision score'}</b><p>{detail?.score ?? '—'}</p></div>
+            : <RiskGauge value={riskPercent(detail?.score, detail?.severity)} label={t('Risk')} />}
           <div className="forensic-facts">
             <SeverityPill severity={detail?.severity} label={t(String(detail?.severity ?? ''))} />
             <p className="forensic-summary">{detail?.summary || t('A security rule noticed an unusual activity.')}</p>
@@ -129,6 +132,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
             { id: 'timeline', label: t('Forensic timeline'), content: timeline },
             { id: 'assets', label: language==='tr'?'Varlıklar':'Assets', content: <Assets events={events} language={language}/> },
             { id: 'flows', label: t('Process & network'), content: flows },
+            { id: 'feedback', label: language==='tr'?'Geri bildirim':'Feedback', content: <AnalystFeedback detail={detail} language={language} canWrite={canWrite}/> },
             { id: 'raw', label: t('Raw JSON'), content: raw },
           ]}
         />
