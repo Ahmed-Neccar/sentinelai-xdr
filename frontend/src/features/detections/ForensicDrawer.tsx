@@ -1,3 +1,4 @@
+import { RuleEvidence } from './RuleEvidence'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Copy, Fingerprint, Globe, KeyRound, Terminal } from 'lucide-react'
 import Drawer from '../../components/ui/Drawer'
@@ -68,9 +69,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
           : <p className="muted-note">{t('This rule does not declare an ATT&CK technique.')}</p>}
         {detail?.attribution_note && <p className="muted-note">{detail.attribution_note}</p>}
         <h3 className="forensic-h">{t('Evidence the rule used')}</h3>
-        {detail?.evidence && Object.keys(detail.evidence).length
-          ? <dl className="evidence-list">{Object.entries(detail.evidence).filter(([key]) => !/(^|_)ids?$/.test(key)).map(([key, value]) => <div key={key}><dt>{key.replace(/_/g, ' ')}</dt><dd><code>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</code></dd></div>)}</dl>
-          : <p className="muted-note">{t('No extra evidence was recorded.')}</p>}
+        <RuleEvidence evidence={detail?.evidence} language={language} />
       </div>
     </div>
   )
