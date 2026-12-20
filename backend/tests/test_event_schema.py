@@ -89,3 +89,16 @@ def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
 
     assert event["host_id"] is None
     assert event["attributes"]["source_host_context"] == "sensor-east"
+
+
+def test_generic_json_masks_nested_secrets_without_losing_context() -> None:
+    raw = {
+        "event_time": "2026-01-15T12:01:40Z",
+        "event_type": "auth.success",
+        "username": "lab-control",
+        "context": [{"api_key": "synthetic-marker", "result": "ok"}],
+    }
+    event = validate_normalized_event(ADAPTERS["generic_json"](raw, 1), 1)
+    assert event["attributes"]["username"] == "lab-control"
+    assert event["raw_payload"]["context"] == [{"api_key": "[redacted]", "result": "ok"}]
+    assert "synthetic-marker" not in str(event)
