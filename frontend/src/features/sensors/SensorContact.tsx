@@ -12,6 +12,11 @@ type Props = {
   now?: number
 }
 
+export function hasCurrentContact(sensor: Props['sensor'], now = Date.now()) {
+  const age = now - Date.parse(sensor.last_seen_at ?? '')
+  return sensor.status === 'active' && age >= 0 && age <= SENSOR_ONLINE_MS
+}
+
 export function SensorContact({ sensor, language, now = Date.now() }: Props) {
   const text = labels[language]
   const stamp = sensor.last_seen_at
@@ -19,7 +24,7 @@ export function SensorContact({ sensor, language, now = Date.now() }: Props) {
   const time = Date.parse(stamp)
   if (!Number.isFinite(time) || time > now) return <span>{text.invalid}</span>
   const state = sensor.status === 'revoked' ? text.revoked
-    : now - time > SENSOR_ONLINE_MS ? text.stale : text.current
+    : hasCurrentContact(sensor, now) ? text.current : text.stale
   return (
     <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
       <span>{state}</span>
