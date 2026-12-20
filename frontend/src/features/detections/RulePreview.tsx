@@ -1,0 +1,69 @@
+import { useEffect, useState } from 'react'
+import Drawer from '../../components/ui/Drawer'
+import { api } from '../../services/http'
+import { translate, type Language } from '../../i18n'
+
+type Version = { version:number; severity:string; spec:Record<string,unknown> }
+export type Rule = { id:string; rule_id:string; title:string; description:string; current_version:number; enabled:boolean; versions:Version[] }
+
+export function RulePreview({ rule, language, canManage, close, refresh }: {
+  rule: Rule; language:Language; canManage:boolean; close:()=>void; refresh:()=>void
+}) {
+  const tr = language==='tr'
+  const [total,setTotal] = useState<number|null>(null)
+  const [busy,setBusy] = useState(false)
+  const [failed,setFailed] = useState(false)
+  const [confirmed,setConfirmed] = useState(false)
+  const versions = [...(rule.versions??[])].sort((a,b)=>b.version-a.version)
+  const current = versions.find(v=>v.version===rule.current_version)
+  const others = versions.filter(v=>v!==current)
+  const [compare,setCompare] = useState(others[0]?.version)
+  const prior = others.find(v=>v.version===compare)
+  useEffect(()=>{
+    let live=true
+    api<{total:number}>('/detections?'+new URLSearchParams({rule_id:rule.rule_id,page_size:'1'}))
+      .then(d=>{if(live)setTotal(d.total)}).catch(()=>{if(live)setTotal(-1)})
+    return ()=>{live=false}
+  },[rule.rule_id])
+  async function apply() {
+    if (!canManage || !confirmed || busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      await api('/rules/'+encodeURIComponent(rule.id),{method:'PATCH',body:JSON.stringify({enabled:!rule.enabled})})
+      close()
+      refresh()
+    } catch { setFailed(true); setBusy(false) }
+  }
+  const keys = new Set([...Object.keys(current?.spec??{}),...Object.keys(prior?.spec??{})])
+  const value = (v: Version|undefined,k:string) => JSON.stringify(v?.spec?.[k]) ?? '—'
+  const changes = [...keys].filter(k=>!prior||value(current,k)!==value(prior,k))
+  return <Drawer title={rule.title} eyebrow={tr?'KURAL ÖNİZLEMESİ':'RULE PREVIEW'} closeLabel={translate('Close',language)} onClose={close}>
+    <section style={{padding:16,overflowWrap:'anywhere'}}>
+      <p>{rule.rule_id} · v{rule.current_version} · {rule.enabled?(tr?'Etkin':'Enabled'):(tr?'Devre dışı':'Disabled')}</p>
+      <p>{rule.description}</p>
+      <h3>{tr?'Değişiklik etkisi':'Change impact'}</h3>
+      <p>{rule.enabled ? (tr?'Devre dışı bırakılırsa yeni olaylar bu kuralla değerlendirilmez.':'Disabling stops evaluation of new events by this rule.') :
+        (tr?'Etkinleştirilirse yeni olaylar bu kuralla değerlendirilir.':'Enabling evaluates new events against this rule.')}</p>
+      <p role="status">{tr?'Tüm sürümlerde geçmiş bulgu sayısı':'Historical findings across versions'} · {total===null?'…':total<0?(tr?'Alınamadı':'Unavailable'):total}</p>
+      <p>{tr?'Geçmiş sayı gelecekteki eşleşmeleri tahmin etmez.':'Past counts do not predict future matches.'}</p>
+      {current && <details>
+        <summary>{tr?'Sürüm ve ayarları karşılaştır':'Compare versions and settings'}</summary>
+        {prior && <label>{tr?'Karşılaştırılan sürüm':'Compare with'}
+          <select value={compare} onChange={e=>setCompare(Number(e.target.value))}>{others.map(v=><option key={v.version} value={v.version}>v{v.version}</option>)}</select>
+        </label>}
+        <p>{tr?'Önem':'Severity'} · {prior && prior.severity+' → '}{current.severity}</p>
+        {changes.map(k=><p key={k}><b>{k}</b> · {prior && value(prior,k)+' → '}{value(current,k)}</p>)}
+        {!prior && <p>{tr?'Başka sürüm yok.':'No other version available.'}</p>}
+      </details>}
+      {canManage && <>
+        <p><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
+          {tr?'Durum değişikliğini onaylıyorum':'Confirm state change'}</label></p>
+        <button type="button" className="primary" disabled={!confirmed||busy} onClick={apply}>
+          {rule.enabled?(tr?'Devre dışı bırak':'Disable'):(tr?'Etkinleştir':'Enable')}
+        </button>
+        {failed && <p role="alert">{tr?'Güncellenemedi.':'Update failed.'}</p>}
+      </>}
+    </section>
+  </Drawer>
+}
