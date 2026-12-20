@@ -7,6 +7,14 @@ const examples = new Map<string, object>([
   ['entra_signin', { createdDateTime: time, appDisplayName: 'Demo', userPrincipalName: 'demo@example.test', status: { errorCode: 0 } }],
 ])
 
+export function sampleStats(provider: string, replay: boolean) {
+  const event = examples.get(provider)
+  if (!event) return {}
+  const batch = replay ? [event, event] : [event]
+  const accepted = new Set(batch.map(row => JSON.stringify(row))).size
+  return { accepted, duplicates: batch.length - accepted, quarantined: 0 }
+}
+
 export default function SourcePreview({ provider, language }: { provider: string; language: Language }) {
   const example = examples.get(provider)
   if (!example) return null
