@@ -17,8 +17,7 @@ it.each([
   expect(screen.getByText(rejection)).toBeTruthy()
 })
 
-// #36 known defect. Remove .fails when the terminal step no longer exposes a current item.
-it.fails.each(['en', 'tr'] as const)('clears the active step after rejection in %s', language => {
+it.each(['en', 'tr'] as const)('clears the active step after rejection in %s', language => {
   render(<ResponseLifecycle language={language} action={{ status: 'rejected' }} />)
   expect(screen.getByRole('list').querySelector('[aria-current]')).toBeNull()
 })
