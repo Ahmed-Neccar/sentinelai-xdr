@@ -1,3 +1,4 @@
+import SourcePreview from './features/sources/SourcePreview'
 import { useCallback, useEffect, useState } from 'react'
 import { Cloud, RefreshCw } from 'lucide-react'
 import { translate, type Language } from './i18n'
@@ -165,6 +166,7 @@ export default function CloudConnectors({
           {configFields.map(([key, label]) => <label key={key}>{t(label)}<input required value={config[key] || ''} onChange={event => setConfig(current => ({ ...current, [key]: event.target.value }))} /></label>)}
           {secretFields.map(([key, label]) => <label key={key}>{t(label)}<input type="password" autoComplete="new-password" required={key !== 'session_token'} value={credentials[key] || ''} onChange={event => setCredentials(current => ({ ...current, [key]: event.target.value }))} /></label>)}
         </div>
+        <SourcePreview provider={provider} language={language}/>
         <button className="primary" disabled={busy || !name.trim()}>{busy ? t('Saving…') : t(editingId ? 'Update connector' : 'Save connector')}</button>{editingId&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setEditingId('');setName('');setCredentials({})}}>{t('Cancel')}</button>}
       </form>}
 
