@@ -232,6 +232,49 @@ Settings are tenant-scoped. Administrators may update event and imported source-
 
 The protected `/metrics` endpoint reports per-process HTTP request totals and latency histograms by method, route template, and status. It does not expose tenant/user labels. Configure a private token of at least 32 characters in production and scrape it only from a trusted monitoring network. The application does not provide the metrics collector, alert delivery, or on-call service.
 
+### System health
+
+`GET /api/v1/system/health` returns a read-only snapshot for the caller's organization.
+The Overview health card uses these three sections. All ages are relative to `generated_at` (UTC).
+
+- **Sensors** — `online` counts running live-capture sessions with a heartbeat less than 30 seconds old.
+  `silent` lists the name and last heartbeat of running live sessions whose heartbeat is more than
+  5 minutes but less than 24 hours old. Neither group includes sessions with no heartbeat, ages
+  from 30 seconds through 5 minutes inclusive, or ages of 24 hours or more. Adding the two counts
+  does not give the total number of registered devices.
+- **Connectors** — The list includes paused connectors and is sorted by name. Check `enabled` first.
+  A paused connector has `healthy: false`. An enabled connector is healthy until polling starts.
+  After that, it is unhealthy if its status is `error` or its last success was more than 30 minutes
+  ago (use creation time if it has never succeeded). The response omits credentials.
+- **Notifications** — `enabled_channels` counts currently enabled channels. Both `pending` and
+  `failed_24h` count deliveries in the respective state created strictly after the 24-hour cutoff.
+  The card labels only failures with this window. Its waiting count excludes older pending deliveries.
+
+Synthetic example based on [the snapshot test](../backend/tests/test_system_health_alerts.py).
+One heartbeat arrived 5 seconds ago and the other 20 minutes ago.
+
+```json
+{
+  "generated_at": "2026-01-15T12:00:00Z",
+  "sensors": {
+    "online": 1,
+    "silent": [{"name": "silent-pc", "last_heartbeat_at": "2026-01-15T11:40:00Z"}]
+  },
+  "connectors": [
+    {
+      "name": "azure-prod",
+      "provider": "azure_activity",
+      "status": "error",
+      "healthy": false,
+      "enabled": true,
+      "last_success_at": null,
+      "last_error": "Authentication failed"
+    }
+  ],
+  "notifications": {"enabled_channels": 0, "pending": 0, "failed_24h": 0}
+}
+```
+
 ## Role matrix (server-enforced)
 
 | Role | Ingest | Investigate cases | Enable rules | Users | Audit |
