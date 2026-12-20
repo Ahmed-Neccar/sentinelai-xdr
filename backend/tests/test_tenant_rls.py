@@ -86,7 +86,7 @@ def test_runtime_role_isolates_organization_rows() -> None:
                     text("UPDATE data_sources SET name = 'changed' WHERE name = :name"),
                     {"name": source_b},
                 )
-                with pytest.raises(DBAPIError):
+                with pytest.raises(DBAPIError) as denied:
                     with connection.begin_nested():
                         connection.execute(
                             text(
@@ -100,6 +100,13 @@ def test_runtime_role_isolates_organization_rows() -> None:
                                 "name": f"blocked-{organization_b.hex}",
                             },
                         )
+                # An unrelated database error must not count as policy enforcement.
+                assert denied.value.orig.sqlstate == "42501"
+                connection.execute(
+                    text("SELECT set_config('app.current_organization_id', :id, true)"),
+                    {"id": str(organization_b)},
+                )
+                assert connection.scalars(text("SELECT name FROM data_sources")).all() == [source_b]
                 connection.execute(
                     text("SELECT set_config('app.current_organization_id', '', true)")
                 )
