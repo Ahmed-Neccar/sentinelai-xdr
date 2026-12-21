@@ -478,6 +478,18 @@ def replay_spool(api: ApiClient, job_id: str, spool: Path, batch_size: int) -> i
     return recovered
 
 
+def _parse_port(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        return None
+    if isinstance(value, str) and not (value.isascii() and value.isdecimal()):
+        return None
+    try:
+        port = int(value)
+    except ValueError:
+        return None
+    return port if 0 <= port <= 65535 else None
+
+
 def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue.SimpleQueue) -> None:
     if IP in packet:
         layer = packet[IP]
@@ -492,11 +504,15 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
         # Emit only the initial SYN to avoid logging every TCP packet.
         if not flags & 0x02 or flags & 0x10:
             return
-        protocol, src_port, dst_port = "tcp", int(tcp.sport), int(tcp.dport)
+        protocol, transport = "tcp", tcp
     elif UDP in packet:
-        udp = packet[UDP]
-        protocol, src_port, dst_port = "udp", int(udp.sport), int(udp.dport)
+        protocol, transport = "udp", packet[UDP]
     else:
+        return
+
+    src_port = _parse_port(transport.sport)
+    dst_port = _parse_port(transport.dport)
+    if src_port is None or dst_port is None:
         return
 
     now = time.monotonic()
