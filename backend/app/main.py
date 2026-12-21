@@ -14,6 +14,7 @@ from app import __version__
 from app.api.v1.router import api_router
 from app.core.bootstrap import initialize_data
 from app.core.config import settings
+from app.core.contract import API_PREFIX, version_headers
 from app.core.errors import (
     error_body,
     http_exception_handler,
@@ -49,6 +50,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    expose_headers=['API-Version'],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
@@ -85,6 +87,7 @@ async def record_http_metrics(request: Request, call_next):
     status = 500
     try:
         response = await call_next(request)
+        response.headers.update(version_headers(request.url.path))
         status = response.status_code
         return response
     finally:
@@ -132,7 +135,7 @@ async def pydantic_validation_handler(request: Request, exc: ValidationError):
     )
 
 
-app.include_router(api_router, prefix="/api/v1")
+app.include_router(api_router, prefix=API_PREFIX)
 
 
 @app.get("/")

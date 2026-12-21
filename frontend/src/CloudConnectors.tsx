@@ -1,3 +1,4 @@
+import {localDate} from './format'
 import { Counts, JobSummary, recentJobs } from './features/sources/Flow'
 import SourcePreview, { sampleStats } from './features/sources/SourcePreview'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -193,7 +194,7 @@ export default function CloudConnectors({
   const statusClass = (status: string) =>
     status === 'healthy' ? 'completed' : ['partial', 'queued', 'polling'].includes(status) ? 'processing' : 'disabled'
   const date = (value?: string) => value
-    ? new Date(value).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')
+    ? localDate(value, language)
     : '—'
 
   return (

@@ -1,3 +1,4 @@
+import {localDate} from '../../format'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Send } from 'lucide-react'
 import { translate, type Language } from '../../i18n'
@@ -83,7 +84,7 @@ export default function AuditSinks({ language, setError }: { language: Language;
                     {item.last_error && <small>{item.last_error}</small>}
                     {testResult[item.id] && <small>{testResult[item.id]}</small>}
                   </td>
-                  <td>{item.last_success_at ? new Date(item.last_success_at).toLocaleString(locale) : '—'}</td>
+                  <td>{item.last_success_at ? localDate(item.last_success_at, locale) : '—'}</td>
                   <td>
                     <div className="sensor-registry-actions">
                       <button className="secondary" disabled={busy} onClick={() => void test(item)}>{t('Send a test')}</button>

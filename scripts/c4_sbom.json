@@ -1,0 +1,3738 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "alembic",
+      "version": "1.14.0",
+      "purl": "pkg:pypi/alembic@1.14.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/alembic@1.14.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "amqp",
+      "version": "5.4.2",
+      "purl": "pkg:pypi/amqp@5.4.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/amqp@5.4.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "annotated-doc",
+      "version": "0.0.6",
+      "purl": "pkg:pypi/annotated-doc@0.0.6",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/annotated-doc@0.0.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "purl": "pkg:pypi/annotated-types@0.8.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/annotated-types@0.8.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "anyio",
+      "version": "4.16.0",
+      "purl": "pkg:pypi/anyio@4.16.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/anyio@4.16.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "argon2-cffi",
+      "version": "23.1.0",
+      "purl": "pkg:pypi/argon2-cffi@23.1.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/argon2-cffi@23.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "argon2-cffi-bindings",
+      "version": "26.1.0",
+      "purl": "pkg:pypi/argon2-cffi-bindings@26.1.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/argon2-cffi-bindings@26.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "billiard",
+      "version": "4.3.2",
+      "purl": "pkg:pypi/billiard@4.3.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/billiard@4.3.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "boto3",
+      "version": "1.43.118",
+      "purl": "pkg:pypi/boto3@1.43.118",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/boto3@1.43.118",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "botocore",
+      "version": "1.43.127",
+      "purl": "pkg:pypi/botocore@1.43.127",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/botocore@1.43.127",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "celery",
+      "version": "5.4.0",
+      "purl": "pkg:pypi/celery@5.4.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/celery@5.4.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "certifi",
+      "version": "2026.10.23",
+      "purl": "pkg:pypi/certifi@2026.10.23",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/certifi@2026.10.23",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cffi",
+      "version": "2.1.1",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/cffi@2.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "click",
+      "version": "8.5.1",
+      "purl": "pkg:pypi/click@8.5.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/click@8.5.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "click-didyoumean",
+      "version": "0.3.1",
+      "purl": "pkg:pypi/click-didyoumean@0.3.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/click-didyoumean@0.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "click-plugins",
+      "version": "1.1.1.2",
+      "purl": "pkg:pypi/click-plugins@1.1.1.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/click-plugins@1.1.1.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "click-repl",
+      "version": "0.4.1",
+      "purl": "pkg:pypi/click-repl@0.4.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/click-repl@0.4.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "coverage",
+      "version": "7.17.2",
+      "purl": "pkg:pypi/coverage@7.17.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/coverage@7.17.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "50.0.2",
+      "purl": "pkg:pypi/cryptography@50.0.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/cryptography@50.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "deprecated",
+      "version": "3.0.1",
+      "purl": "pkg:pypi/deprecated@3.0.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/deprecated@3.0.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dnspython",
+      "version": "2.9.2",
+      "purl": "pkg:pypi/dnspython@2.9.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/dnspython@2.9.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "email-validator",
+      "version": "2.2.0",
+      "purl": "pkg:pypi/email-validator@2.2.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/email-validator@2.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "fastapi",
+      "version": "0.163.0",
+      "purl": "pkg:pypi/fastapi@0.163.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/fastapi@0.163.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "greenlet",
+      "version": "3.5.6",
+      "purl": "pkg:pypi/greenlet@3.5.6",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/greenlet@3.5.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "h11",
+      "version": "0.16.0",
+      "purl": "pkg:pypi/h11@0.16.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/h11@0.16.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httpcore",
+      "version": "1.0.9",
+      "purl": "pkg:pypi/httpcore@1.0.9",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/httpcore@1.0.9",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httptools",
+      "version": "0.9.0",
+      "purl": "pkg:pypi/httptools@0.9.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/httptools@0.9.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httpx",
+      "version": "0.28.1",
+      "purl": "pkg:pypi/httpx@0.28.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/httpx@0.28.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "idna",
+      "version": "3.20",
+      "purl": "pkg:pypi/idna@3.20",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/idna@3.20",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "iniconfig",
+      "version": "2.3.1",
+      "purl": "pkg:pypi/iniconfig@2.3.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/iniconfig@2.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jmespath",
+      "version": "1.1.0",
+      "purl": "pkg:pypi/jmespath@1.1.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/jmespath@1.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "kombu",
+      "version": "5.6.2",
+      "purl": "pkg:pypi/kombu@5.6.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/kombu@5.6.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "limits",
+      "version": "3.14.1",
+      "purl": "pkg:pypi/limits@3.14.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/limits@3.14.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "mako",
+      "version": "1.4.3",
+      "purl": "pkg:pypi/mako@1.4.3",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/mako@1.4.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "markupsafe",
+      "version": "3.0.4",
+      "purl": "pkg:pypi/markupsafe@3.0.4",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/markupsafe@3.0.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "mypy",
+      "version": "1.14.1",
+      "purl": "pkg:pypi/mypy@1.14.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/mypy@1.14.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "mypy-extensions",
+      "version": "1.2.0",
+      "purl": "pkg:pypi/mypy-extensions@1.2.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/mypy-extensions@1.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "opentelemetry-api",
+      "version": "1.45.2",
+      "purl": "pkg:pypi/opentelemetry-api@1.45.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/opentelemetry-api@1.45.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "orjson",
+      "version": "3.13.0",
+      "purl": "pkg:pypi/orjson@3.13.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/orjson@3.13.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "packaging",
+      "version": "24.2",
+      "purl": "pkg:pypi/packaging@24.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/packaging@24.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pluggy",
+      "version": "1.7.0",
+      "purl": "pkg:pypi/pluggy@1.7.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pluggy@1.7.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "prompt-toolkit",
+      "version": "3.0.53",
+      "purl": "pkg:pypi/prompt-toolkit@3.0.53",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/prompt-toolkit@3.0.53",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "psycopg",
+      "version": "3.2.3",
+      "purl": "pkg:pypi/psycopg@3.2.3",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/psycopg@3.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "psycopg-binary",
+      "version": "3.2.3",
+      "purl": "pkg:pypi/psycopg-binary@3.2.3",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/psycopg-binary@3.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pwdlib",
+      "version": "0.2.1",
+      "purl": "pkg:pypi/pwdlib@0.2.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pwdlib@0.2.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pycparser",
+      "version": "3.12",
+      "purl": "pkg:pypi/pycparser@3.12",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pycparser@3.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pydantic",
+      "version": "2.10.4",
+      "purl": "pkg:pypi/pydantic@2.10.4",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pydantic@2.10.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pydantic-core",
+      "version": "2.27.2",
+      "purl": "pkg:pypi/pydantic-core@2.27.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pydantic-core@2.27.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pydantic-settings",
+      "version": "2.7.1",
+      "purl": "pkg:pypi/pydantic-settings@2.7.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pydantic-settings@2.7.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pygments",
+      "version": "2.21.0",
+      "purl": "pkg:pypi/pygments@2.21.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pygments@2.21.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pyjwt",
+      "version": "2.15.1",
+      "purl": "pkg:pypi/pyjwt@2.15.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pyjwt@2.15.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytest",
+      "version": "9.2.0",
+      "purl": "pkg:pypi/pytest@9.2.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pytest@9.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytest-cov",
+      "version": "6.0.0",
+      "purl": "pkg:pypi/pytest-cov@6.0.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pytest-cov@6.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "purl": "pkg:pypi/python-dateutil@2.9.0.post0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/python-dateutil@2.9.0.post0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-dotenv",
+      "version": "1.2.4",
+      "purl": "pkg:pypi/python-dotenv@1.2.4",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/python-dotenv@1.2.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-multipart",
+      "version": "0.0.33",
+      "purl": "pkg:pypi/python-multipart@0.0.33",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/python-multipart@0.0.33",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pyyaml",
+      "version": "6.0.2",
+      "purl": "pkg:pypi/pyyaml@6.0.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/pyyaml@6.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "redis",
+      "version": "5.2.1",
+      "purl": "pkg:pypi/redis@5.2.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/redis@5.2.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ruff",
+      "version": "0.8.6",
+      "purl": "pkg:pypi/ruff@0.8.6",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/ruff@0.8.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "s3transfer",
+      "version": "0.19.3",
+      "purl": "pkg:pypi/s3transfer@0.19.3",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/s3transfer@0.19.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "six",
+      "version": "1.17.0",
+      "purl": "pkg:pypi/six@1.17.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/six@1.17.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "sqlalchemy",
+      "version": "2.0.36",
+      "purl": "pkg:pypi/sqlalchemy@2.0.36",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/sqlalchemy@2.0.36",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "starlette",
+      "version": "1.10.0",
+      "purl": "pkg:pypi/starlette@1.10.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/starlette@1.10.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types-cffi",
+      "version": "2.1.0.20260827",
+      "purl": "pkg:pypi/types-cffi@2.1.0.20260827",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/types-cffi@2.1.0.20260827",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types-pyopenssl",
+      "version": "24.1.0.20240722",
+      "purl": "pkg:pypi/types-pyopenssl@24.1.0.20240722",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/types-pyopenssl@24.1.0.20240722",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types-pyyaml",
+      "version": "6.0.12.20240917",
+      "purl": "pkg:pypi/types-pyyaml@6.0.12.20240917",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/types-pyyaml@6.0.12.20240917",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types-redis",
+      "version": "4.6.0.20241004",
+      "purl": "pkg:pypi/types-redis@4.6.0.20241004",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/types-redis@4.6.0.20241004",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "types-setuptools",
+      "version": "84.2.0.20261104",
+      "purl": "pkg:pypi/types-setuptools@84.2.0.20261104",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/types-setuptools@84.2.0.20261104",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typing-extensions",
+      "version": "4.16.0",
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/typing-extensions@4.16.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typing-inspection",
+      "version": "0.4.5",
+      "purl": "pkg:pypi/typing-inspection@0.4.5",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/typing-inspection@0.4.5",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tzdata",
+      "version": "2026.6",
+      "purl": "pkg:pypi/tzdata@2026.6",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/tzdata@2026.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "urllib3",
+      "version": "2.8.0",
+      "purl": "pkg:pypi/urllib3@2.8.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/urllib3@2.8.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvicorn",
+      "version": "0.34.0",
+      "purl": "pkg:pypi/uvicorn@0.34.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/uvicorn@0.34.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvloop",
+      "version": "0.23.0",
+      "purl": "pkg:pypi/uvloop@0.23.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/uvloop@0.23.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vine",
+      "version": "5.1.0",
+      "purl": "pkg:pypi/vine@5.1.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/vine@5.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "watchfiles",
+      "version": "1.3.0",
+      "purl": "pkg:pypi/watchfiles@1.3.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/watchfiles@1.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wcwidth",
+      "version": "0.9.4",
+      "purl": "pkg:pypi/wcwidth@0.9.4",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/wcwidth@0.9.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "websockets",
+      "version": "17.4",
+      "purl": "pkg:pypi/websockets@17.4",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/websockets@17.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "wrapt",
+      "version": "2.5.2",
+      "purl": "pkg:pypi/wrapt@2.5.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/wrapt@2.5.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scikit-learn",
+      "version": "1.6.1",
+      "purl": "pkg:pypi/scikit-learn@1.6.1",
+      "bom-ref": "backend/requirements-ml.txt#pkg:pypi/scikit-learn@1.6.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements-ml.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "version": "2.2.1",
+      "purl": "pkg:pypi/numpy@2.2.1",
+      "bom-ref": "backend/requirements-ml.txt#pkg:pypi/numpy@2.2.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements-ml.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pandas",
+      "version": "2.2.3",
+      "purl": "pkg:pypi/pandas@2.2.3",
+      "bom-ref": "backend/requirements-ml.txt#pkg:pypi/pandas@2.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements-ml.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "joblib",
+      "version": "1.4.2",
+      "purl": "pkg:pypi/joblib@1.4.2",
+      "bom-ref": "backend/requirements-ml.txt#pkg:pypi/joblib@1.4.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements-ml.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "shap",
+      "version": "0.46.0",
+      "purl": "pkg:pypi/shap@0.46.0",
+      "bom-ref": "backend/requirements-ml.txt#pkg:pypi/shap@0.46.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements-ml.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "xgboost",
+      "version": "2.1.3",
+      "purl": "pkg:pypi/xgboost@2.1.3",
+      "bom-ref": "backend/requirements-ml.txt#pkg:pypi/xgboost@2.1.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements-ml.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "anyio",
+      "version": "4.15.1",
+      "purl": "pkg:pypi/anyio@4.15.1",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/anyio@4.15.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "certifi",
+      "version": "2026.10.19",
+      "purl": "pkg:pypi/certifi@2026.10.19",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/certifi@2026.10.19",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cffi",
+      "version": "2.1.1",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/cffi@2.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "50.0.2",
+      "purl": "pkg:pypi/cryptography@50.0.2",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/cryptography@50.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "h11",
+      "version": "0.16.0",
+      "purl": "pkg:pypi/h11@0.16.0",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/h11@0.16.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httpcore",
+      "version": "1.0.9",
+      "purl": "pkg:pypi/httpcore@1.0.9",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/httpcore@1.0.9",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httpx",
+      "version": "0.28.1",
+      "purl": "pkg:pypi/httpx@0.28.1",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/httpx@0.28.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "idna",
+      "version": "3.20",
+      "purl": "pkg:pypi/idna@3.20",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/idna@3.20",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pycparser",
+      "version": "3.12",
+      "purl": "pkg:pypi/pycparser@3.12",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/pycparser@3.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scapy",
+      "version": "2.8.0",
+      "purl": "pkg:pypi/scapy@2.8.0",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/scapy@2.8.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typing-extensions",
+      "version": "4.16.0",
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "bom-ref": "sensor/requirements.lock#pkg:pypi/typing-extensions@4.16.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "sensor/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@asamuzakjp/css-color",
+      "version": "3.2.0",
+      "purl": "pkg:npm/%40asamuzakjp/css-color@3.2.0",
+      "bom-ref": "node_modules/@asamuzakjp/css-color#pkg:npm/%40asamuzakjp/css-color@3.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@asamuzakjp/css-color"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lru-cache",
+      "version": "10.4.3",
+      "purl": "pkg:npm/lru-cache@10.4.3",
+      "bom-ref": "node_modules/@asamuzakjp/css-color/node_modules/lru-cache#pkg:npm/lru-cache@10.4.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@asamuzakjp/css-color/node_modules/lru-cache"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/code-frame",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/code-frame@7.29.7",
+      "bom-ref": "node_modules/@babel/code-frame#pkg:npm/%40babel/code-frame@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/code-frame"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/compat-data",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/compat-data@7.29.7",
+      "bom-ref": "node_modules/@babel/compat-data#pkg:npm/%40babel/compat-data@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/compat-data"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/core",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/core@7.29.7",
+      "bom-ref": "node_modules/@babel/core#pkg:npm/%40babel/core@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/generator",
+      "version": "7.29.8",
+      "purl": "pkg:npm/%40babel/generator@7.29.8",
+      "bom-ref": "node_modules/@babel/generator#pkg:npm/%40babel/generator@7.29.8",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/generator"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-compilation-targets",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-compilation-targets@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-compilation-targets#pkg:npm/%40babel/helper-compilation-targets@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-compilation-targets"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-globals",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-globals@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-globals#pkg:npm/%40babel/helper-globals@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-globals"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-module-imports",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-module-imports@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-module-imports#pkg:npm/%40babel/helper-module-imports@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-module-imports"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-module-transforms",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-module-transforms@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-module-transforms#pkg:npm/%40babel/helper-module-transforms@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-module-transforms"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-plugin-utils",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-plugin-utils@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-plugin-utils#pkg:npm/%40babel/helper-plugin-utils@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-plugin-utils"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-string-parser",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-string-parser@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-string-parser#pkg:npm/%40babel/helper-string-parser@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-string-parser"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-validator-identifier",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-validator-identifier@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-validator-identifier#pkg:npm/%40babel/helper-validator-identifier@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-validator-identifier"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helper-validator-option",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/helper-validator-option@7.29.7",
+      "bom-ref": "node_modules/@babel/helper-validator-option#pkg:npm/%40babel/helper-validator-option@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helper-validator-option"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/helpers",
+      "version": "7.29.10",
+      "purl": "pkg:npm/%40babel/helpers@7.29.10",
+      "bom-ref": "node_modules/@babel/helpers#pkg:npm/%40babel/helpers@7.29.10",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/helpers"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/parser",
+      "version": "7.29.9",
+      "purl": "pkg:npm/%40babel/parser@7.29.9",
+      "bom-ref": "node_modules/@babel/parser#pkg:npm/%40babel/parser@7.29.9",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/parser"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/plugin-transform-react-jsx-self",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/plugin-transform-react-jsx-self@7.29.7",
+      "bom-ref": "node_modules/@babel/plugin-transform-react-jsx-self#pkg:npm/%40babel/plugin-transform-react-jsx-self@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/plugin-transform-react-jsx-self"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/plugin-transform-react-jsx-source",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/plugin-transform-react-jsx-source@7.29.7",
+      "bom-ref": "node_modules/@babel/plugin-transform-react-jsx-source#pkg:npm/%40babel/plugin-transform-react-jsx-source@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/plugin-transform-react-jsx-source"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/runtime",
+      "version": "7.29.14",
+      "purl": "pkg:npm/%40babel/runtime@7.29.14",
+      "bom-ref": "node_modules/@babel/runtime#pkg:npm/%40babel/runtime@7.29.14",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/runtime"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/template",
+      "version": "7.29.7",
+      "purl": "pkg:npm/%40babel/template@7.29.7",
+      "bom-ref": "node_modules/@babel/template#pkg:npm/%40babel/template@7.29.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/template"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/traverse",
+      "version": "7.29.10",
+      "purl": "pkg:npm/%40babel/traverse@7.29.10",
+      "bom-ref": "node_modules/@babel/traverse#pkg:npm/%40babel/traverse@7.29.10",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/traverse"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@babel/types",
+      "version": "7.29.8",
+      "purl": "pkg:npm/%40babel/types@7.29.8",
+      "bom-ref": "node_modules/@babel/types#pkg:npm/%40babel/types@7.29.8",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@babel/types"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@csstools/color-helpers",
+      "version": "5.1.0",
+      "purl": "pkg:npm/%40csstools/color-helpers@5.1.0",
+      "bom-ref": "node_modules/@csstools/color-helpers#pkg:npm/%40csstools/color-helpers@5.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@csstools/color-helpers"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@csstools/css-calc",
+      "version": "2.1.4",
+      "purl": "pkg:npm/%40csstools/css-calc@2.1.4",
+      "bom-ref": "node_modules/@csstools/css-calc#pkg:npm/%40csstools/css-calc@2.1.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@csstools/css-calc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@csstools/css-color-parser",
+      "version": "3.1.0",
+      "purl": "pkg:npm/%40csstools/css-color-parser@3.1.0",
+      "bom-ref": "node_modules/@csstools/css-color-parser#pkg:npm/%40csstools/css-color-parser@3.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@csstools/css-color-parser"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@csstools/css-parser-algorithms",
+      "version": "3.0.5",
+      "purl": "pkg:npm/%40csstools/css-parser-algorithms@3.0.5",
+      "bom-ref": "node_modules/@csstools/css-parser-algorithms#pkg:npm/%40csstools/css-parser-algorithms@3.0.5",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@csstools/css-parser-algorithms"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@csstools/css-tokenizer",
+      "version": "3.0.4",
+      "purl": "pkg:npm/%40csstools/css-tokenizer@3.0.4",
+      "bom-ref": "node_modules/@csstools/css-tokenizer#pkg:npm/%40csstools/css-tokenizer@3.0.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@csstools/css-tokenizer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/aix-ppc64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/aix-ppc64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/aix-ppc64#pkg:npm/%40esbuild/aix-ppc64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/aix-ppc64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/android-arm",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/android-arm@0.25.12",
+      "bom-ref": "node_modules/@esbuild/android-arm#pkg:npm/%40esbuild/android-arm@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/android-arm"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/android-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/android-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/android-arm64#pkg:npm/%40esbuild/android-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/android-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/android-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/android-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/android-x64#pkg:npm/%40esbuild/android-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/android-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/darwin-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/darwin-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/darwin-arm64#pkg:npm/%40esbuild/darwin-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/darwin-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/darwin-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/darwin-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/darwin-x64#pkg:npm/%40esbuild/darwin-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/darwin-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/freebsd-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/freebsd-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/freebsd-arm64#pkg:npm/%40esbuild/freebsd-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/freebsd-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/freebsd-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/freebsd-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/freebsd-x64#pkg:npm/%40esbuild/freebsd-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/freebsd-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-arm",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-arm@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-arm#pkg:npm/%40esbuild/linux-arm@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-arm"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-arm64#pkg:npm/%40esbuild/linux-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-ia32",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-ia32@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-ia32#pkg:npm/%40esbuild/linux-ia32@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-ia32"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-loong64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-loong64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-loong64#pkg:npm/%40esbuild/linux-loong64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-loong64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-mips64el",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-mips64el@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-mips64el#pkg:npm/%40esbuild/linux-mips64el@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-mips64el"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-ppc64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-ppc64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-ppc64#pkg:npm/%40esbuild/linux-ppc64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-ppc64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-riscv64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-riscv64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-riscv64#pkg:npm/%40esbuild/linux-riscv64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-riscv64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-s390x",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-s390x@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-s390x#pkg:npm/%40esbuild/linux-s390x@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-s390x"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/linux-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/linux-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/linux-x64#pkg:npm/%40esbuild/linux-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/linux-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/netbsd-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/netbsd-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/netbsd-arm64#pkg:npm/%40esbuild/netbsd-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/netbsd-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/netbsd-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/netbsd-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/netbsd-x64#pkg:npm/%40esbuild/netbsd-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/netbsd-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/openbsd-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/openbsd-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/openbsd-arm64#pkg:npm/%40esbuild/openbsd-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/openbsd-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/openbsd-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/openbsd-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/openbsd-x64#pkg:npm/%40esbuild/openbsd-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/openbsd-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/openharmony-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/openharmony-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/openharmony-arm64#pkg:npm/%40esbuild/openharmony-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/openharmony-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/sunos-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/sunos-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/sunos-x64#pkg:npm/%40esbuild/sunos-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/sunos-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/win32-arm64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/win32-arm64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/win32-arm64#pkg:npm/%40esbuild/win32-arm64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/win32-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/win32-ia32",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/win32-ia32@0.25.12",
+      "bom-ref": "node_modules/@esbuild/win32-ia32#pkg:npm/%40esbuild/win32-ia32@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/win32-ia32"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@esbuild/win32-x64",
+      "version": "0.25.12",
+      "purl": "pkg:npm/%40esbuild/win32-x64@0.25.12",
+      "bom-ref": "node_modules/@esbuild/win32-x64#pkg:npm/%40esbuild/win32-x64@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@esbuild/win32-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@fontsource-variable/jetbrains-mono",
+      "version": "5.3.0",
+      "purl": "pkg:npm/%40fontsource-variable/jetbrains-mono@5.3.0",
+      "bom-ref": "node_modules/@fontsource-variable/jetbrains-mono#pkg:npm/%40fontsource-variable/jetbrains-mono@5.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@fontsource-variable/jetbrains-mono"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@fontsource-variable/outfit",
+      "version": "5.3.0",
+      "purl": "pkg:npm/%40fontsource-variable/outfit@5.3.0",
+      "bom-ref": "node_modules/@fontsource-variable/outfit#pkg:npm/%40fontsource-variable/outfit@5.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@fontsource-variable/outfit"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jridgewell/gen-mapping",
+      "version": "0.3.13",
+      "purl": "pkg:npm/%40jridgewell/gen-mapping@0.3.13",
+      "bom-ref": "node_modules/@jridgewell/gen-mapping#pkg:npm/%40jridgewell/gen-mapping@0.3.13",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@jridgewell/gen-mapping"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jridgewell/remapping",
+      "version": "2.3.5",
+      "purl": "pkg:npm/%40jridgewell/remapping@2.3.5",
+      "bom-ref": "node_modules/@jridgewell/remapping#pkg:npm/%40jridgewell/remapping@2.3.5",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@jridgewell/remapping"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jridgewell/resolve-uri",
+      "version": "3.1.2",
+      "purl": "pkg:npm/%40jridgewell/resolve-uri@3.1.2",
+      "bom-ref": "node_modules/@jridgewell/resolve-uri#pkg:npm/%40jridgewell/resolve-uri@3.1.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@jridgewell/resolve-uri"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jridgewell/sourcemap-codec",
+      "version": "1.6.0",
+      "purl": "pkg:npm/%40jridgewell/sourcemap-codec@1.6.0",
+      "bom-ref": "node_modules/@jridgewell/sourcemap-codec#pkg:npm/%40jridgewell/sourcemap-codec@1.6.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@jridgewell/sourcemap-codec"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jridgewell/trace-mapping",
+      "version": "0.3.31",
+      "purl": "pkg:npm/%40jridgewell/trace-mapping@0.3.31",
+      "bom-ref": "node_modules/@jridgewell/trace-mapping#pkg:npm/%40jridgewell/trace-mapping@0.3.31",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@jridgewell/trace-mapping"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@napi-rs/lzma-linux-x64-gnu",
+      "version": "1.5.1",
+      "purl": "pkg:npm/%40napi-rs/lzma-linux-x64-gnu@1.5.1",
+      "bom-ref": "node_modules/@napi-rs/lzma-linux-x64-gnu#pkg:npm/%40napi-rs/lzma-linux-x64-gnu@1.5.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@napi-rs/lzma-linux-x64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rolldown/pluginutils",
+      "version": "1.0.0-beta.27",
+      "purl": "pkg:npm/%40rolldown/pluginutils@1.0.0-beta.27",
+      "bom-ref": "node_modules/@rolldown/pluginutils#pkg:npm/%40rolldown/pluginutils@1.0.0-beta.27",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rolldown/pluginutils"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-android-arm-eabi",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-android-arm-eabi@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-android-arm-eabi#pkg:npm/%40rollup/rollup-android-arm-eabi@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-android-arm-eabi"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-android-arm64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-android-arm64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-android-arm64#pkg:npm/%40rollup/rollup-android-arm64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-android-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-darwin-arm64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-darwin-arm64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-darwin-arm64#pkg:npm/%40rollup/rollup-darwin-arm64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-darwin-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-darwin-x64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-darwin-x64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-darwin-x64#pkg:npm/%40rollup/rollup-darwin-x64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-darwin-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-freebsd-arm64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-freebsd-arm64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-freebsd-arm64#pkg:npm/%40rollup/rollup-freebsd-arm64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-freebsd-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-freebsd-x64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-freebsd-x64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-freebsd-x64#pkg:npm/%40rollup/rollup-freebsd-x64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-freebsd-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-arm-gnueabihf",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-arm-gnueabihf@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-arm-gnueabihf#pkg:npm/%40rollup/rollup-linux-arm-gnueabihf@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-arm-gnueabihf"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-arm-musleabihf",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-arm-musleabihf@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-arm-musleabihf#pkg:npm/%40rollup/rollup-linux-arm-musleabihf@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-arm-musleabihf"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-arm64-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-arm64-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-arm64-gnu#pkg:npm/%40rollup/rollup-linux-arm64-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-arm64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-arm64-musl",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-arm64-musl@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-arm64-musl#pkg:npm/%40rollup/rollup-linux-arm64-musl@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-arm64-musl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-loong64-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-loong64-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-loong64-gnu#pkg:npm/%40rollup/rollup-linux-loong64-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-loong64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-loong64-musl",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-loong64-musl@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-loong64-musl#pkg:npm/%40rollup/rollup-linux-loong64-musl@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-loong64-musl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-ppc64-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-ppc64-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-ppc64-gnu#pkg:npm/%40rollup/rollup-linux-ppc64-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-ppc64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-ppc64-musl",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-ppc64-musl@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-ppc64-musl#pkg:npm/%40rollup/rollup-linux-ppc64-musl@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-ppc64-musl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-riscv64-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-riscv64-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-riscv64-gnu#pkg:npm/%40rollup/rollup-linux-riscv64-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-riscv64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-riscv64-musl",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-riscv64-musl@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-riscv64-musl#pkg:npm/%40rollup/rollup-linux-riscv64-musl@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-riscv64-musl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-s390x-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-s390x-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-s390x-gnu#pkg:npm/%40rollup/rollup-linux-s390x-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-s390x-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-x64-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-x64-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-x64-gnu#pkg:npm/%40rollup/rollup-linux-x64-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-x64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-linux-x64-musl",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-linux-x64-musl@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-linux-x64-musl#pkg:npm/%40rollup/rollup-linux-x64-musl@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-linux-x64-musl"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-openbsd-x64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-openbsd-x64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-openbsd-x64#pkg:npm/%40rollup/rollup-openbsd-x64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-openbsd-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-openharmony-arm64",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-openharmony-arm64@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-openharmony-arm64#pkg:npm/%40rollup/rollup-openharmony-arm64@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-openharmony-arm64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-win32-arm64-msvc",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-win32-arm64-msvc@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-win32-arm64-msvc#pkg:npm/%40rollup/rollup-win32-arm64-msvc@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-win32-arm64-msvc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-win32-ia32-msvc",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-win32-ia32-msvc@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-win32-ia32-msvc#pkg:npm/%40rollup/rollup-win32-ia32-msvc@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-win32-ia32-msvc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-win32-x64-gnu",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-win32-x64-gnu@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-win32-x64-gnu#pkg:npm/%40rollup/rollup-win32-x64-gnu@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-win32-x64-gnu"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@rollup/rollup-win32-x64-msvc",
+      "version": "4.64.12",
+      "purl": "pkg:npm/%40rollup/rollup-win32-x64-msvc@4.64.12",
+      "bom-ref": "node_modules/@rollup/rollup-win32-x64-msvc#pkg:npm/%40rollup/rollup-win32-x64-msvc@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@rollup/rollup-win32-x64-msvc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@testing-library/dom",
+      "version": "10.4.2",
+      "purl": "pkg:npm/%40testing-library/dom@10.4.2",
+      "bom-ref": "node_modules/@testing-library/dom#pkg:npm/%40testing-library/dom@10.4.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@testing-library/dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@testing-library/react",
+      "version": "16.3.3",
+      "purl": "pkg:npm/%40testing-library/react@16.3.3",
+      "bom-ref": "node_modules/@testing-library/react#pkg:npm/%40testing-library/react@16.3.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@testing-library/react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/aria-query",
+      "version": "5.0.4",
+      "purl": "pkg:npm/%40types/aria-query@5.0.4",
+      "bom-ref": "node_modules/@types/aria-query#pkg:npm/%40types/aria-query@5.0.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/aria-query"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/babel__core",
+      "version": "7.20.5",
+      "purl": "pkg:npm/%40types/babel__core@7.20.5",
+      "bom-ref": "node_modules/@types/babel__core#pkg:npm/%40types/babel__core@7.20.5",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/babel__core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/babel__generator",
+      "version": "7.27.0",
+      "purl": "pkg:npm/%40types/babel__generator@7.27.0",
+      "bom-ref": "node_modules/@types/babel__generator#pkg:npm/%40types/babel__generator@7.27.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/babel__generator"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/babel__template",
+      "version": "7.4.4",
+      "purl": "pkg:npm/%40types/babel__template@7.4.4",
+      "bom-ref": "node_modules/@types/babel__template#pkg:npm/%40types/babel__template@7.4.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/babel__template"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/babel__traverse",
+      "version": "7.28.0",
+      "purl": "pkg:npm/%40types/babel__traverse@7.28.0",
+      "bom-ref": "node_modules/@types/babel__traverse#pkg:npm/%40types/babel__traverse@7.28.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/babel__traverse"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/chai",
+      "version": "5.2.3",
+      "purl": "pkg:npm/%40types/chai@5.2.3",
+      "bom-ref": "node_modules/@types/chai#pkg:npm/%40types/chai@5.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/chai"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/deep-eql",
+      "version": "4.0.2",
+      "purl": "pkg:npm/%40types/deep-eql@4.0.2",
+      "bom-ref": "node_modules/@types/deep-eql#pkg:npm/%40types/deep-eql@4.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/deep-eql"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/estree",
+      "version": "1.0.9",
+      "purl": "pkg:npm/%40types/estree@1.0.9",
+      "bom-ref": "node_modules/@types/estree#pkg:npm/%40types/estree@1.0.9",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/estree"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/prop-types",
+      "version": "15.7.15",
+      "purl": "pkg:npm/%40types/prop-types@15.7.15",
+      "bom-ref": "node_modules/@types/prop-types#pkg:npm/%40types/prop-types@15.7.15",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/prop-types"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/react",
+      "version": "18.3.31",
+      "purl": "pkg:npm/%40types/react@18.3.31",
+      "bom-ref": "node_modules/@types/react#pkg:npm/%40types/react@18.3.31",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/react-dom",
+      "version": "18.3.7",
+      "purl": "pkg:npm/%40types/react-dom@18.3.7",
+      "bom-ref": "node_modules/@types/react-dom#pkg:npm/%40types/react-dom@18.3.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@types/react-dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@vitejs/plugin-react",
+      "version": "4.7.0",
+      "purl": "pkg:npm/%40vitejs/plugin-react@4.7.0",
+      "bom-ref": "node_modules/@vitejs/plugin-react#pkg:npm/%40vitejs/plugin-react@4.7.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@vitejs/plugin-react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@vitest/spy",
+      "version": "5.1.0",
+      "purl": "pkg:npm/%40vitest/spy@5.1.0",
+      "bom-ref": "node_modules/@vitest/spy#pkg:npm/%40vitest/spy@5.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@vitest/spy"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "agent-base",
+      "version": "7.1.4",
+      "purl": "pkg:npm/agent-base@7.1.4",
+      "bom-ref": "node_modules/agent-base#pkg:npm/agent-base@7.1.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/agent-base"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ansi-regex",
+      "version": "5.0.1",
+      "purl": "pkg:npm/ansi-regex@5.0.1",
+      "bom-ref": "node_modules/ansi-regex#pkg:npm/ansi-regex@5.0.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/ansi-regex"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ansi-styles",
+      "version": "5.2.0",
+      "purl": "pkg:npm/ansi-styles@5.2.0",
+      "bom-ref": "node_modules/ansi-styles#pkg:npm/ansi-styles@5.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/ansi-styles"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aria-query",
+      "version": "5.3.0",
+      "purl": "pkg:npm/aria-query@5.3.0",
+      "bom-ref": "node_modules/aria-query#pkg:npm/aria-query@5.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/aria-query"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "assertion-error",
+      "version": "2.0.1",
+      "purl": "pkg:npm/assertion-error@2.0.1",
+      "bom-ref": "node_modules/assertion-error#pkg:npm/assertion-error@2.0.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/assertion-error"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "baseline-browser-mapping",
+      "version": "2.11.30",
+      "purl": "pkg:npm/baseline-browser-mapping@2.11.30",
+      "bom-ref": "node_modules/baseline-browser-mapping#pkg:npm/baseline-browser-mapping@2.11.30",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/baseline-browser-mapping"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "browserslist",
+      "version": "4.29.4",
+      "purl": "pkg:npm/browserslist@4.29.4",
+      "bom-ref": "node_modules/browserslist#pkg:npm/browserslist@4.29.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/browserslist"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "caniuse-lite",
+      "version": "1.0.30001818",
+      "purl": "pkg:npm/caniuse-lite@1.0.30001818",
+      "bom-ref": "node_modules/caniuse-lite#pkg:npm/caniuse-lite@1.0.30001818",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/caniuse-lite"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "chai",
+      "version": "6.3.0",
+      "purl": "pkg:npm/chai@6.3.0",
+      "bom-ref": "node_modules/chai#pkg:npm/chai@6.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/chai"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "convert-source-map",
+      "version": "2.0.0",
+      "purl": "pkg:npm/convert-source-map@2.0.0",
+      "bom-ref": "node_modules/convert-source-map#pkg:npm/convert-source-map@2.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/convert-source-map"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cssstyle",
+      "version": "4.6.0",
+      "purl": "pkg:npm/cssstyle@4.6.0",
+      "bom-ref": "node_modules/cssstyle#pkg:npm/cssstyle@4.6.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/cssstyle"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "csstype",
+      "version": "3.2.3",
+      "purl": "pkg:npm/csstype@3.2.3",
+      "bom-ref": "node_modules/csstype#pkg:npm/csstype@3.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/csstype"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "data-urls",
+      "version": "5.0.0",
+      "purl": "pkg:npm/data-urls@5.0.0",
+      "bom-ref": "node_modules/data-urls#pkg:npm/data-urls@5.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/data-urls"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "debug",
+      "version": "4.4.3",
+      "purl": "pkg:npm/debug@4.4.3",
+      "bom-ref": "node_modules/debug#pkg:npm/debug@4.4.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/debug"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "decimal.js",
+      "version": "10.6.0",
+      "purl": "pkg:npm/decimal.js@10.6.0",
+      "bom-ref": "node_modules/decimal.js#pkg:npm/decimal.js@10.6.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/decimal.js"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dequal",
+      "version": "2.0.3",
+      "purl": "pkg:npm/dequal@2.0.3",
+      "bom-ref": "node_modules/dequal#pkg:npm/dequal@2.0.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/dequal"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "dom-accessibility-api",
+      "version": "0.5.16",
+      "purl": "pkg:npm/dom-accessibility-api@0.5.16",
+      "bom-ref": "node_modules/dom-accessibility-api#pkg:npm/dom-accessibility-api@0.5.16",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/dom-accessibility-api"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "electron-to-chromium",
+      "version": "1.5.463",
+      "purl": "pkg:npm/electron-to-chromium@1.5.463",
+      "bom-ref": "node_modules/electron-to-chromium#pkg:npm/electron-to-chromium@1.5.463",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/electron-to-chromium"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "entities",
+      "version": "6.0.1",
+      "purl": "pkg:npm/entities@6.0.1",
+      "bom-ref": "node_modules/entities#pkg:npm/entities@6.0.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/entities"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "es-module-lexer",
+      "version": "2.3.2",
+      "purl": "pkg:npm/es-module-lexer@2.3.2",
+      "bom-ref": "node_modules/es-module-lexer#pkg:npm/es-module-lexer@2.3.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/es-module-lexer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "esbuild",
+      "version": "0.25.12",
+      "purl": "pkg:npm/esbuild@0.25.12",
+      "bom-ref": "node_modules/esbuild#pkg:npm/esbuild@0.25.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/esbuild"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "escalade",
+      "version": "3.2.0",
+      "purl": "pkg:npm/escalade@3.2.0",
+      "bom-ref": "node_modules/escalade#pkg:npm/escalade@3.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/escalade"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "estree-walker",
+      "version": "3.0.3",
+      "purl": "pkg:npm/estree-walker@3.0.3",
+      "bom-ref": "node_modules/estree-walker#pkg:npm/estree-walker@3.0.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/estree-walker"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "expect-type",
+      "version": "1.4.0",
+      "purl": "pkg:npm/expect-type@1.4.0",
+      "bom-ref": "node_modules/expect-type#pkg:npm/expect-type@1.4.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/expect-type"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "fdir",
+      "version": "6.5.0",
+      "purl": "pkg:npm/fdir@6.5.0",
+      "bom-ref": "node_modules/fdir#pkg:npm/fdir@6.5.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/fdir"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "fsevents",
+      "version": "2.3.3",
+      "purl": "pkg:npm/fsevents@2.3.3",
+      "bom-ref": "node_modules/fsevents#pkg:npm/fsevents@2.3.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/fsevents"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "gensync",
+      "version": "1.0.0-beta.2",
+      "purl": "pkg:npm/gensync@1.0.0-beta.2",
+      "bom-ref": "node_modules/gensync#pkg:npm/gensync@1.0.0-beta.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/gensync"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "gsap",
+      "version": "3.15.1",
+      "purl": "pkg:npm/gsap@3.15.1",
+      "bom-ref": "node_modules/gsap#pkg:npm/gsap@3.15.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/gsap"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "html-encoding-sniffer",
+      "version": "4.0.0",
+      "purl": "pkg:npm/html-encoding-sniffer@4.0.0",
+      "bom-ref": "node_modules/html-encoding-sniffer#pkg:npm/html-encoding-sniffer@4.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/html-encoding-sniffer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "http-proxy-agent",
+      "version": "7.0.2",
+      "purl": "pkg:npm/http-proxy-agent@7.0.2",
+      "bom-ref": "node_modules/http-proxy-agent#pkg:npm/http-proxy-agent@7.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/http-proxy-agent"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "https-proxy-agent",
+      "version": "7.0.6",
+      "purl": "pkg:npm/https-proxy-agent@7.0.6",
+      "bom-ref": "node_modules/https-proxy-agent#pkg:npm/https-proxy-agent@7.0.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/https-proxy-agent"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "iconv-lite",
+      "version": "0.6.3",
+      "purl": "pkg:npm/iconv-lite@0.6.3",
+      "bom-ref": "node_modules/iconv-lite#pkg:npm/iconv-lite@0.6.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/iconv-lite"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "is-potential-custom-element-name",
+      "version": "1.0.1",
+      "purl": "pkg:npm/is-potential-custom-element-name@1.0.1",
+      "bom-ref": "node_modules/is-potential-custom-element-name#pkg:npm/is-potential-custom-element-name@1.0.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/is-potential-custom-element-name"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "js-tokens",
+      "version": "4.0.0",
+      "purl": "pkg:npm/js-tokens@4.0.0",
+      "bom-ref": "node_modules/js-tokens#pkg:npm/js-tokens@4.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/js-tokens"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jsdom",
+      "version": "26.1.0",
+      "purl": "pkg:npm/jsdom@26.1.0",
+      "bom-ref": "node_modules/jsdom#pkg:npm/jsdom@26.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/jsdom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "jsesc",
+      "version": "3.1.0",
+      "purl": "pkg:npm/jsesc@3.1.0",
+      "bom-ref": "node_modules/jsesc#pkg:npm/jsesc@3.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/jsesc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "json5",
+      "version": "2.2.3",
+      "purl": "pkg:npm/json5@2.2.3",
+      "bom-ref": "node_modules/json5#pkg:npm/json5@2.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/json5"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lenis",
+      "version": "1.3.27",
+      "purl": "pkg:npm/lenis@1.3.27",
+      "bom-ref": "node_modules/lenis#pkg:npm/lenis@1.3.27",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/lenis"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "loose-envify",
+      "version": "1.4.0",
+      "purl": "pkg:npm/loose-envify@1.4.0",
+      "bom-ref": "node_modules/loose-envify#pkg:npm/loose-envify@1.4.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/loose-envify"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lru-cache",
+      "version": "5.1.1",
+      "purl": "pkg:npm/lru-cache@5.1.1",
+      "bom-ref": "node_modules/lru-cache#pkg:npm/lru-cache@5.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/lru-cache"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lucide-react",
+      "version": "0.468.0",
+      "purl": "pkg:npm/lucide-react@0.468.0",
+      "bom-ref": "node_modules/lucide-react#pkg:npm/lucide-react@0.468.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/lucide-react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lz-string",
+      "version": "1.5.0",
+      "purl": "pkg:npm/lz-string@1.5.0",
+      "bom-ref": "node_modules/lz-string#pkg:npm/lz-string@1.5.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/lz-string"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "magic-string",
+      "version": "1.4.5",
+      "purl": "pkg:npm/magic-string@1.4.5",
+      "bom-ref": "node_modules/magic-string#pkg:npm/magic-string@1.4.5",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/magic-string"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ms",
+      "version": "2.1.3",
+      "purl": "pkg:npm/ms@2.1.3",
+      "bom-ref": "node_modules/ms#pkg:npm/ms@2.1.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/ms"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "nanoid",
+      "version": "3.3.20",
+      "purl": "pkg:npm/nanoid@3.3.20",
+      "bom-ref": "node_modules/nanoid#pkg:npm/nanoid@3.3.20",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/nanoid"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "node-releases",
+      "version": "2.0.59",
+      "purl": "pkg:npm/node-releases@2.0.59",
+      "bom-ref": "node_modules/node-releases#pkg:npm/node-releases@2.0.59",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/node-releases"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "nwsapi",
+      "version": "2.2.28",
+      "purl": "pkg:npm/nwsapi@2.2.28",
+      "bom-ref": "node_modules/nwsapi#pkg:npm/nwsapi@2.2.28",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/nwsapi"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "obug",
+      "version": "3.0.0",
+      "purl": "pkg:npm/obug@3.0.0",
+      "bom-ref": "node_modules/obug#pkg:npm/obug@3.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/obug"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "parse5",
+      "version": "7.3.0",
+      "purl": "pkg:npm/parse5@7.3.0",
+      "bom-ref": "node_modules/parse5#pkg:npm/parse5@7.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/parse5"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "picocolors",
+      "version": "1.1.1",
+      "purl": "pkg:npm/picocolors@1.1.1",
+      "bom-ref": "node_modules/picocolors#pkg:npm/picocolors@1.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/picocolors"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "picomatch",
+      "version": "4.0.7",
+      "purl": "pkg:npm/picomatch@4.0.7",
+      "bom-ref": "node_modules/picomatch#pkg:npm/picomatch@4.0.7",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/picomatch"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "postcss",
+      "version": "8.5.31",
+      "purl": "pkg:npm/postcss@8.5.31",
+      "bom-ref": "node_modules/postcss#pkg:npm/postcss@8.5.31",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/postcss"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pretty-format",
+      "version": "27.5.1",
+      "purl": "pkg:npm/pretty-format@27.5.1",
+      "bom-ref": "node_modules/pretty-format#pkg:npm/pretty-format@27.5.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/pretty-format"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "punycode",
+      "version": "2.3.1",
+      "purl": "pkg:npm/punycode@2.3.1",
+      "bom-ref": "node_modules/punycode#pkg:npm/punycode@2.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/punycode"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react",
+      "version": "18.3.1",
+      "purl": "pkg:npm/react@18.3.1",
+      "bom-ref": "node_modules/react#pkg:npm/react@18.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/react"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-dom",
+      "version": "18.3.1",
+      "purl": "pkg:npm/react-dom@18.3.1",
+      "bom-ref": "node_modules/react-dom#pkg:npm/react-dom@18.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/react-dom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-is",
+      "version": "17.0.2",
+      "purl": "pkg:npm/react-is@17.0.2",
+      "bom-ref": "node_modules/react-is#pkg:npm/react-is@17.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/react-is"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "react-refresh",
+      "version": "0.17.0",
+      "purl": "pkg:npm/react-refresh@0.17.0",
+      "bom-ref": "node_modules/react-refresh#pkg:npm/react-refresh@0.17.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/react-refresh"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "rollup",
+      "version": "4.64.12",
+      "purl": "pkg:npm/rollup@4.64.12",
+      "bom-ref": "node_modules/rollup#pkg:npm/rollup@4.64.12",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/rollup"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "rrweb-cssom",
+      "version": "0.8.0",
+      "purl": "pkg:npm/rrweb-cssom@0.8.0",
+      "bom-ref": "node_modules/rrweb-cssom#pkg:npm/rrweb-cssom@0.8.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/rrweb-cssom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "purl": "pkg:npm/safer-buffer@2.1.2",
+      "bom-ref": "node_modules/safer-buffer#pkg:npm/safer-buffer@2.1.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/safer-buffer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "saxes",
+      "version": "6.0.0",
+      "purl": "pkg:npm/saxes@6.0.0",
+      "bom-ref": "node_modules/saxes#pkg:npm/saxes@6.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/saxes"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scheduler",
+      "version": "0.23.2",
+      "purl": "pkg:npm/scheduler@0.23.2",
+      "bom-ref": "node_modules/scheduler#pkg:npm/scheduler@0.23.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/scheduler"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "semver",
+      "version": "6.3.1",
+      "purl": "pkg:npm/semver@6.3.1",
+      "bom-ref": "node_modules/semver#pkg:npm/semver@6.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/semver"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "source-map-js",
+      "version": "1.2.2",
+      "purl": "pkg:npm/source-map-js@1.2.2",
+      "bom-ref": "node_modules/source-map-js#pkg:npm/source-map-js@1.2.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/source-map-js"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "std-env",
+      "version": "4.3.0",
+      "purl": "pkg:npm/std-env@4.3.0",
+      "bom-ref": "node_modules/std-env#pkg:npm/std-env@4.3.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/std-env"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "symbol-tree",
+      "version": "3.2.4",
+      "purl": "pkg:npm/symbol-tree@3.2.4",
+      "bom-ref": "node_modules/symbol-tree#pkg:npm/symbol-tree@3.2.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/symbol-tree"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tinybench",
+      "version": "6.2.3",
+      "purl": "pkg:npm/tinybench@6.2.3",
+      "bom-ref": "node_modules/tinybench#pkg:npm/tinybench@6.2.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tinybench"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tinyexec",
+      "version": "1.3.1",
+      "purl": "pkg:npm/tinyexec@1.3.1",
+      "bom-ref": "node_modules/tinyexec#pkg:npm/tinyexec@1.3.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tinyexec"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tinyglobby",
+      "version": "0.2.17",
+      "purl": "pkg:npm/tinyglobby@0.2.17",
+      "bom-ref": "node_modules/tinyglobby#pkg:npm/tinyglobby@0.2.17",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tinyglobby"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tldts",
+      "version": "6.1.86",
+      "purl": "pkg:npm/tldts@6.1.86",
+      "bom-ref": "node_modules/tldts#pkg:npm/tldts@6.1.86",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tldts"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tldts-core",
+      "version": "6.1.86",
+      "purl": "pkg:npm/tldts-core@6.1.86",
+      "bom-ref": "node_modules/tldts-core#pkg:npm/tldts-core@6.1.86",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tldts-core"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tough-cookie",
+      "version": "5.1.2",
+      "purl": "pkg:npm/tough-cookie@5.1.2",
+      "bom-ref": "node_modules/tough-cookie#pkg:npm/tough-cookie@5.1.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tough-cookie"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tr46",
+      "version": "5.1.1",
+      "purl": "pkg:npm/tr46@5.1.1",
+      "bom-ref": "node_modules/tr46#pkg:npm/tr46@5.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/tr46"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typescript",
+      "version": "5.7.3",
+      "purl": "pkg:npm/typescript@5.7.3",
+      "bom-ref": "node_modules/typescript#pkg:npm/typescript@5.7.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/typescript"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "update-browserslist-db",
+      "version": "1.3.4",
+      "purl": "pkg:npm/update-browserslist-db@1.3.4",
+      "bom-ref": "node_modules/update-browserslist-db#pkg:npm/update-browserslist-db@1.3.4",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/update-browserslist-db"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vite",
+      "version": "6.4.5",
+      "purl": "pkg:npm/vite@6.4.5",
+      "bom-ref": "node_modules/vite#pkg:npm/vite@6.4.5",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/vite"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vitest",
+      "version": "5.1.0",
+      "purl": "pkg:npm/vitest@5.1.0",
+      "bom-ref": "node_modules/vitest#pkg:npm/vitest@5.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/vitest"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@vitest/mocker",
+      "version": "5.1.0",
+      "purl": "pkg:npm/%40vitest/mocker@5.1.0",
+      "bom-ref": "node_modules/vitest/node_modules/@vitest/mocker#pkg:npm/%40vitest/mocker@5.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/vitest/node_modules/@vitest/mocker"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "w3c-xmlserializer",
+      "version": "5.0.0",
+      "purl": "pkg:npm/w3c-xmlserializer@5.0.0",
+      "bom-ref": "node_modules/w3c-xmlserializer#pkg:npm/w3c-xmlserializer@5.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/w3c-xmlserializer"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "webidl-conversions",
+      "version": "7.0.0",
+      "purl": "pkg:npm/webidl-conversions@7.0.0",
+      "bom-ref": "node_modules/webidl-conversions#pkg:npm/webidl-conversions@7.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/webidl-conversions"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "whatwg-encoding",
+      "version": "3.1.1",
+      "purl": "pkg:npm/whatwg-encoding@3.1.1",
+      "bom-ref": "node_modules/whatwg-encoding#pkg:npm/whatwg-encoding@3.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/whatwg-encoding"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "whatwg-mimetype",
+      "version": "4.0.0",
+      "purl": "pkg:npm/whatwg-mimetype@4.0.0",
+      "bom-ref": "node_modules/whatwg-mimetype#pkg:npm/whatwg-mimetype@4.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/whatwg-mimetype"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "whatwg-url",
+      "version": "14.2.0",
+      "purl": "pkg:npm/whatwg-url@14.2.0",
+      "bom-ref": "node_modules/whatwg-url#pkg:npm/whatwg-url@14.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/whatwg-url"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "why-is-node-running",
+      "version": "3.2.1",
+      "purl": "pkg:npm/why-is-node-running@3.2.1",
+      "bom-ref": "node_modules/why-is-node-running#pkg:npm/why-is-node-running@3.2.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/why-is-node-running"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ws",
+      "version": "8.23.0",
+      "purl": "pkg:npm/ws@8.23.0",
+      "bom-ref": "node_modules/ws#pkg:npm/ws@8.23.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/ws"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "xml-name-validator",
+      "version": "5.0.0",
+      "purl": "pkg:npm/xml-name-validator@5.0.0",
+      "bom-ref": "node_modules/xml-name-validator#pkg:npm/xml-name-validator@5.0.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/xml-name-validator"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "xmlchars",
+      "version": "2.2.0",
+      "purl": "pkg:npm/xmlchars@2.2.0",
+      "bom-ref": "node_modules/xmlchars#pkg:npm/xmlchars@2.2.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/xmlchars"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "yallist",
+      "version": "3.1.1",
+      "purl": "pkg:npm/yallist@3.1.1",
+      "bom-ref": "node_modules/yallist#pkg:npm/yallist@3.1.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/yallist"
+        }
+      ]
+    }
+  ]
+}

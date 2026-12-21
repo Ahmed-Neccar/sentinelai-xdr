@@ -1,3 +1,5 @@
+import {localDate} from '../../format'
+import {Welcome} from '../../Welcome'
 import DashboardLayout from './DashboardLayout'
 import { Operations, type Readiness } from './Operations'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
@@ -24,7 +26,7 @@ export function riskIndex(findings: Row[]): number {
   return Math.min(100, total)
 }
 
-export default function BentoOverview({ language, setSection, setError, layoutKey = 'sentinel.layout.preview', canWrite = false }: { layoutKey?: string; canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
+export default function BentoOverview({ storage='dashboard', language, setSection, setError, canWrite = false }: { storage?:string; canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
   const metricId = useId()
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
@@ -79,7 +81,7 @@ export default function BentoOverview({ language, setSection, setError, layoutKe
   const grouped = useMemo(() => SEVERITY_ORDER.map(level => ({ level, items: findings.filter(f => normalizeSeverity(f.severity) === level) })).filter(group => group.items.length), [findings])
   const online = sessions.filter(row => row.state === 'online')
   const risk = riskIndex(findings)
-  const when = (value?: string) => (value ? new Date(value).toLocaleString(locale) : '—')
+  const when = (value?: string) => (value ? localDate(value, locale) : '—')
 
   return (
     <div className="content bento-content">
@@ -92,7 +94,8 @@ export default function BentoOverview({ language, setSection, setError, layoutKe
         </div>
       </div>
       {loading && !summary ? <p role="status" className="muted-note">{t('Loading workspace data…')}</p> : (
-        <DashboardLayout key={layoutKey} storageKey={layoutKey} language={language}>
+        <><Welcome key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
+        <DashboardLayout key={storage} storageKey={storage} language={language}>
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>
             <RiskGauge value={risk} size={170} label={t('Risk index')} />
@@ -189,7 +192,7 @@ export default function BentoOverview({ language, setSection, setError, layoutKe
           </section>
           <Operations language={language} data={summary?.ingestion} generated={summary?.generated_at} stale={stale} readiness={readiness}/>
           <div className="bento-health"><SystemHealth language={language} apiRequest={api} /></div>
-        </DashboardLayout>
+        </DashboardLayout></>
       )}
     </div>
   )

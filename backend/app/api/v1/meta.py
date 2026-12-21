@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
@@ -373,7 +373,7 @@ def patch_settings(payload: SettingsPatch, db: DbDep, _: Admin) -> dict:
         if row is None:
             db.add(SystemSetting(key="retention", value={"days": payload.retention_days}))
         else:
-            row.value = {"days": payload.retention_days}
+            row.value = {**row.value, "days": payload.retention_days}
     if payload.upload_retention_days is not None:
         row = db.scalar(select(SystemSetting).where(SystemSetting.key == "upload_retention"))
         if row is None:
@@ -387,3 +387,10 @@ def patch_settings(payload: SettingsPatch, db: DbDep, _: Admin) -> dict:
     if payload.retention_days is not None or payload.upload_retention_days is not None:
         db.commit()
     return get_settings(db, _)
+
+
+@router.get("/commercial/packages")
+def commercial_packages(devices: Annotated[int, Query(ge=1)], user: Reader):
+    from app.core.packages import packages
+
+    return packages(devices)

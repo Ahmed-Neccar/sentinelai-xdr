@@ -56,7 +56,7 @@ export default function EventViews({ language, storageKey, columns, view, apply,
   }
   const { counts, start, end, step } = histogram(times, view.range, now)
   const peak = Math.max(1, ...counts)
-  const stamp = (ms: number) => new Date(ms).toLocaleString(language, { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })
+  const stamp = (ms: number) => new Date(ms).toLocaleString(language, { timeZoneName:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })
   return <section className="event-views" aria-label={label('Event analysis','Olay analizi')}>
     <div className="ev-actions">
       <form onSubmit={e=>{

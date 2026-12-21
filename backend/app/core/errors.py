@@ -3,6 +3,8 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.contract import error_body, version_headers
+
 
 class AppError(HTTPException):
     def __init__(
@@ -18,10 +20,6 @@ class AppError(HTTPException):
         self.details = details or {}
 
 
-def error_body(code: str, message: str, details: dict | None = None) -> dict:
-    return {"error": {"code": code, "message": message, "details": details or {}}}
-
-
 async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         return JSONResponse(
@@ -33,6 +31,7 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     details = getattr(exc, "details", {}) or {}
     return JSONResponse(
         status_code=exc.status_code,
+        headers=exc.headers,
         content=error_body(code, message, details),
     )
 
@@ -47,5 +46,6 @@ async def validation_exception_handler(request: Request, exc: ValidationError) -
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(
         status_code=500,
+        headers=version_headers(request.url.path),
         content=error_body("internal_error", "An unexpected error occurred"),
     )

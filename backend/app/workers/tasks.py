@@ -4,9 +4,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import and_, delete, or_, select, tuple_
+from sqlalchemy import and_, or_, select, text, tuple_
 
 from app.core.config import settings
+from app.core.lifecycle import sweep
 from app.db.session import SessionLocal, set_organization_context
 from app.ingestion.service import process_ingestion_job
 from app.models import (
@@ -14,7 +15,6 @@ from app.models import (
     CloudConnector,
     IngestionJob,
     Organization,
-    SecurityEvent,
     SystemSetting,
 )
 from app.workers.celery_app import celery_app
@@ -43,9 +43,13 @@ def safe_upload_path(upload_root: Path, stored_path: str | None) -> Path | None:
 @celery_app.task(bind=True, name="app.workers.tasks.process_ingestion_job_task", max_retries=3)
 def process_ingestion_job_task(self, job_id: str, organization_id: str | None = None) -> None:
     try:
-        process_ingestion_job(job_id, organization_id)
+        process_ingestion_job(
+            job_id, organization_id, retrying=self.request.retries < self.max_retries
+        )
     except Exception as exc:
-        raise self.retry(exc=exc) from exc
+        from app.core.scale import retry_delay
+
+        raise self.retry(exc=exc, countdown=retry_delay(self.request.retries)) from exc
 
 
 @celery_app.task(bind=True, name="app.workers.tasks.poll_cloud_connector_task", max_retries=2)
@@ -316,43 +320,47 @@ def cleanup_expired_events_task(batch_size: int = 1000) -> dict[str, int]:
         try:
             with SessionLocal() as db:
                 set_organization_context(db, organization_id)
-                setting = db.scalar(select(SystemSetting).where(SystemSetting.key == "retention"))
-                setting_value = setting.value if setting is not None else {}
-                retention_days = (setting_value or {}).get("days", settings.retention_days)
-                if type(retention_days) is not int or not 1 <= retention_days <= 3650:
-                    raise ValueError("Stored retention_days is outside the supported range")
-                cutoff = datetime.now(UTC) - timedelta(days=retention_days)
-
+                now = datetime.now(UTC)
                 while True:
-                    expired_ids = (
-                        select(SecurityEvent.id)
-                        .where(SecurityEvent.ingested_at < cutoff)
-                        .order_by(SecurityEvent.ingested_at)
-                        .limit(batch_size)
-                    )
-                    deleted_ids = list(
-                        db.scalars(
-                            delete(SecurityEvent)
-                            .where(SecurityEvent.id.in_(expired_ids))
-                            .returning(SecurityEvent.id)
+                    setting = db.scalar(
+                        select(SystemSetting)
+                        .where(
+                            SystemSetting.organization_id == organization_id,
+                            SystemSetting.key == "retention",
                         )
+                        .with_for_update()
+                        .execution_options(populate_existing=True)
                     )
-                    if not deleted_ids:
+                    policy = setting.value if setting else {}
+                    days = policy.get("days", settings.retention_days)
+                    counts = sweep(
+                        lambda sql, args: db.execute(text(sql), args),
+                        organization_id,
+                        now,
+                        days,
+                        policy.get("archive_days", 0),
+                        batch_size,
+                    )
+                    if not any(counts.values()):
                         break
-                    deleted_total += len(deleted_ids)
+                    removed = counts["deleted"] + counts["purged"]
                     db.add(
                         AuditLog(
-                            action="retention.events_deleted",
+                            action="retention.events_deleted"
+                            if removed
+                            else "retention.events_archived",
                             target_type="security_event_batch",
                             details={
-                                "records_deleted": len(deleted_ids),
-                                "retention_days": retention_days,
-                                "cutoff": cutoff.isoformat(),
+                                **counts,
+                                "records_deleted": removed,
+                                "retention_days": days,
+                                "cutoff": (now - timedelta(days=days)).isoformat(),
                                 "basis": "ingested_at",
                             },
                         )
                     )
                     db.commit()
+                    deleted_total += removed
 
                 upload_setting = db.scalar(
                     select(SystemSetting).where(SystemSetting.key == "upload_retention")

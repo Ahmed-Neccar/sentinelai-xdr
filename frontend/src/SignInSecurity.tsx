@@ -1,3 +1,4 @@
+import {localDate} from './format'
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshCw, ShieldAlert } from 'lucide-react'
 import { translate, type Language } from './i18n'
@@ -71,7 +72,7 @@ export default function SignInSecurity({
                   <td>{row.account ?? '-'}</td>
                   <td>{row.ip_address ?? '-'}</td>
                   <td>{row.attempts}</td>
-                  <td>{new Date(row.last_attempt).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')}</td>
+                  <td>{localDate(row.last_attempt, language)}</td>
                 </tr>
               ))}
             </tbody>

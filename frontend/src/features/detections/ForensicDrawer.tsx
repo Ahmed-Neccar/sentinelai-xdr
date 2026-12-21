@@ -1,3 +1,4 @@
+import {localDate} from '../../format'
 import { AnalystFeedback } from './AnalystFeedback'
 import { RiskContext } from './RiskContext'
 import { Assets, chronological } from './Assets'
@@ -44,7 +45,7 @@ export default function ForensicDrawer({ finding, language, close, canWrite = fa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finding.id])
 
-  const when = (value?: string) => (value ? new Date(value).toLocaleString(locale) : '—')
+  const when = (value?: string) => (value ? localDate(value, locale) : '—')
   const events: EvidenceEvent[] = chronological(detail?.evidence_events ?? [])
   const network = events.filter(event => event.src_ip || event.dst_ip)
   const processes = events.filter(event => event.event_type === 'process.start' || event.attributes?.process_name)

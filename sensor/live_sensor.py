@@ -164,6 +164,41 @@ class SensorAuthorizationError(RuntimeError):
     """The server rejected a sensor credential or live-session authorization."""
 
 
+def apply_delivery(args, policy):
+    if not isinstance(policy, dict):
+        return
+    size, delay = policy.get("batch_size"), policy.get("flush_seconds")
+    if type(size) is int and type(delay) is int and 1 <= size <= 100 and 1 <= delay <= 60:
+        args.batch_size, args.flush_seconds = size, delay
+
+
+class ResourceWindow:
+    """Per-window soft limits. Network counts outbound JSON bodies, excluding TLS."""
+    def __init__(self):
+        self.started = time.monotonic()
+        self.cpu = time.process_time()
+        self.network = self.batches = self.events = self.retries = 0
+
+    def record(self, size, count, retry=False):
+        self.network += size
+        self.batches += int(count > 0)
+        self.events += count
+        self.retries += int(retry)
+
+    def report(self, spool, peak_bytes):
+        elapsed = max(time.monotonic() - self.started, 0.001)
+        values = {
+            "cpu_percent": round(100 * (time.process_time() - self.cpu) / elapsed, 2),
+            "peak_bytes": peak_bytes,
+            "disk_bytes": sum(f.stat().st_size for f in spool.glob("*") if f.is_file()),
+            "bytes_per_second": round(self.network / elapsed, 2),
+        }
+        limits = dict(cpu_percent=25, peak_bytes=256 << 20, disk_bytes=100 << 20,
+                      bytes_per_second=128 << 10)
+        return dict(values, exceeded=[k for k in values if values[k] is not None and values[k] > limits[k]],
+                    batches=self.batches, events=self.events, retries=self.retries)
+
+
 class ApiClient:
     def __init__(
         self,
@@ -216,6 +251,8 @@ class ApiClient:
 
     def post(self, path: str, payload: dict) -> dict:
         body = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode("utf-8")
+        if hasattr(self, "usage"):
+            self.usage.record(len(body), len(payload.get("events", [])), getattr(self, "replaying", False))
         headers = {"Authorization": f"Bearer {self.access_token}", "Content-Type": "application/json"}
         if path.startswith("/api/v1/ingest/live/"):
             headers.update(self._sensor_proof(path, body))
@@ -229,6 +266,8 @@ class ApiClient:
             headers["Authorization"] = f"Bearer {self.access_token}"
             if path.startswith("/api/v1/ingest/live/"):
                 headers.update(self._sensor_proof(path, body))
+            if hasattr(self, "usage"):
+                self.usage.record(len(body), len(payload.get("events", [])), True)
             response = self.session.post(
                 f"{self.base_url}{path}",
                 content=body,
@@ -344,6 +383,7 @@ def project_env_credentials() -> tuple[str, str]:
 # The spool holds event batches the server could not take. It is bounded so a long outage cannot
 # fill the disk: when a limit is reached the oldest batches are dropped first (the newest events
 # are the most useful) and the drop is reported on the console.
+SPOOL_MAX_AGE_SECONDS = 7 * 86400
 SPOOL_MAX_FILES = 2000
 SPOOL_MAX_BYTES = 500 * 1024 * 1024
 QUARANTINE_MAX_FILES = 20
@@ -374,7 +414,18 @@ class Backoff:
 
 
 def _spool_files(spool: Path) -> list[Path]:
-    return sorted(spool.glob("unsent-*.json"))
+    cutoff = time.time() - SPOOL_MAX_AGE_SECONDS
+    active = []
+    for path in sorted(spool.glob("unsent-*.json")):
+        try:
+            if path.stat().st_mtime <= cutoff:
+                path.unlink()
+                print("Expired offline batch removed.", file=sys.stderr)
+            else:
+                active.append(path)
+        except FileNotFoundError:
+            continue
+    return active
 
 
 def _enforce_spool_limits(spool: Path, incoming_bytes: int) -> int:
@@ -390,10 +441,7 @@ def _enforce_spool_limits(spool: Path, incoming_bytes: int) -> int:
     dropped = 0
     while files and (len(files) + 1 > SPOOL_MAX_FILES or total > SPOOL_MAX_BYTES):
         oldest = files.pop(0)
-        try:
-            oldest.unlink()
-        except OSError:
-            pass
+        oldest.unlink(missing_ok=True)
         total -= sizes.get(oldest, 0)
         dropped += 1
     if dropped:
@@ -408,11 +456,17 @@ def spool_events(spool: Path, events: list[dict]) -> Path:
     """Save a batch the server did not take. The file appears complete or not at all."""
     spool.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(events, indent=2)
-    _enforce_spool_limits(spool, len(payload.encode("utf-8")))
+    data = payload.encode("utf-8")
+    if len(data) > SPOOL_MAX_BYTES:
+        raise ValueError("Batch exceeds spool capacity")
+    _enforce_spool_limits(spool, len(data))
     name = f"unsent-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid4().hex[:6]}.json"
     path = spool / name
     temporary = spool / f".tmp-{uuid4().hex}"
-    temporary.write_text(payload, encoding="utf-8")
+    with temporary.open("xb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
     os.replace(temporary, path)  # atomic: a crash leaves only a .tmp file, never half a batch
     return path
 
@@ -468,7 +522,11 @@ def replay_spool(api: ApiClient, job_id: str, spool: Path, batch_size: int) -> i
         try:
             for start in range(0, len(events), batch_size):
                 batch = events[start : start + batch_size]
-                api.post(f"/api/v1/ingest/live/{job_id}/events", {"events": batch})
+                api.replaying = True
+                try:
+                    api.post(f"/api/v1/ingest/live/{job_id}/events", {"events": batch})
+                finally:
+                    api.replaying = False
                 recovered += len(batch)
             path.unlink()
         except (OSError, httpx.HTTPError, RuntimeError) as exc:
@@ -793,6 +851,7 @@ def main() -> int:
         ),
     )
     spool = Path(__file__).resolve().parent / "spool"
+    api.usage = ResourceWindow()
     replay_spool(api, job_id, spool, args.batch_size)
     total_sent = 0
     network_sent = 0
@@ -846,6 +905,16 @@ def main() -> int:
             print("Only IP/port/protocol/time network headers are collected. Press Ctrl+C to stop.")
         while True:
             now = time.monotonic()
+            if now - api.usage.started >= 60:
+                try:
+                    peak = None
+                    if sys.platform.startswith("linux"):
+                        import resource
+                        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+                    print("sensor_usage", json.dumps(api.usage.report(spool, peak)))
+                except OSError:
+                    print("Usage snapshot unavailable", file=sys.stderr)
+                api.usage = ResourceWindow()
             if now >= next_heartbeat_at:
                 server_actions = None
                 try:
@@ -861,6 +930,8 @@ def main() -> int:
                             "windows_collection_state": windows_collection_state,
                         },
                     )
+                    if isinstance(heartbeat, dict):
+                        apply_delivery(args, heartbeat.get("delivery_policy"))
                     if allowed_actions and isinstance(heartbeat, dict):
                         server_actions = heartbeat.get("response_actions")
                     heartbeat_backoff.success()
@@ -939,7 +1010,7 @@ def main() -> int:
                 break
             time.sleep(0.25)
     except KeyboardInterrupt:
-        print("Stopping capture…")
+        print("Stopping captureâ€¦")
     except Exception as exc:
         print(f"Capture stopped: {exc}. Check Npcap, adapter name, and elevated terminal.", file=sys.stderr)
         return_code = 3

@@ -14,6 +14,7 @@ from app.audit.service import write_audit
 from app.core.errors import AppError
 from app.core.permissions import ADMIN, ANALYST, AUDITOR, MUTATE_CASES
 from app.models import (
+    AuditLog,
     Case,
     CaseComment,
     CaseDetection,
@@ -84,15 +85,24 @@ SIMULATED_ACTIONS = {
 @router.get("")
 def list_cases(
     db: DbDep,
-    _: Reader,
-    page: int = 1,
+    actor: Reader,
+    page: Annotated[int, Field(ge=1)] = 1,
     page_size: int = 20,
     status: str | None = None,
     severity: str | None = None,
+    assigned_to: UUID | None = None,
+    unassigned: bool = False,
 ) -> Page[dict]:
     page_size = min(max(page_size, 1), 100)
-    stmt = select(Case)
-    count_stmt = select(func.count()).select_from(Case)
+    filters = [Case.organization_id == actor.organization_id]
+    if assigned_to and unassigned:
+        raise AppError(400, "invalid_queue", "Choose either an assignee or unassigned")
+    if assigned_to:
+        filters.append(Case.assigned_to == assigned_to)
+    if unassigned:
+        filters.append(Case.assigned_to.is_(None))
+    stmt = select(Case).where(*filters)
+    count_stmt = select(func.count()).select_from(Case).where(*filters)
     if status:
         stmt = stmt.where(Case.status == status)
         count_stmt = count_stmt.where(Case.status == status)
@@ -101,7 +111,9 @@ def list_cases(
         count_stmt = count_stmt.where(Case.severity == severity)
     total = db.scalar(count_stmt) or 0
     rows = db.scalars(
-        stmt.order_by(Case.updated_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        stmt.order_by(Case.updated_at.desc(), Case.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
     return Page(items=[_case(c) for c in rows], page=page, page_size=page_size, total=total)
 
@@ -625,13 +637,19 @@ def simulate_response(
     )
     if simulation is None:
         raise AppError(404, "not_found", "Response simulation not found")
-    if simulation.action_type in EXECUTED_ACTIONS:
-        raise AppError(409, "invalid_transition", "This action is enforced by its sensor")
+    if simulation.action_type not in SIMULATED_ACTIONS:
+        raise AppError(409, "invalid_transition", "Only simulations can be recorded")
     if simulation.status != "approved":
         raise AppError(409, "invalid_transition", "Only approved simulations can be recorded")
+    if simulation.approved_by is None or simulation.approved_by == simulation.requested_by:
+        raise AppError(403, "separation_of_duties", "Independent approval required")
+    now = datetime.now(UTC)
+    if simulation.expires_at <= now:
+        _finish_simulation(db, simulation, actor, request, "expired")
+        raise AppError(409, "proposal_expired", "This simulation has expired")
     simulation.status = "simulated"
     simulation.simulated_by = actor.id
-    simulation.simulated_at = datetime.now(UTC)
+    simulation.simulated_at = now
     write_audit(
         db,
         actor_id=actor.id,
@@ -741,6 +759,16 @@ def patch_case(
                 raise AppError(
                     400, "invalid_assignee", "Assignee must be an active administrator or analyst"
                 )
+        if case.assigned_to != payload.assigned_to:
+            write_audit(
+                db,
+                actor_id=actor.id,
+                action="case.assignment",
+                target_type="case",
+                target_id=str(case.id),
+                ip_address=client_ip(request),
+                details={"assigned_to": str(payload.assigned_to) if payload.assigned_to else None},
+            )
         case.assigned_to = payload.assigned_to
     write_audit(
         db,
@@ -866,3 +894,124 @@ def _case(case: Case) -> dict:
         "created_at": case.created_at,
         "updated_at": case.updated_at,
     }
+
+
+def _finish_simulation(db, item, actor, request, status):
+    previous = item.status
+    item.status = status
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action=f"response.simulation.{status}",
+        target_type="response_simulation",
+        target_id=str(item.id),
+        ip_address=client_ip(request),
+        details={
+            "case_id": str(item.case_id),
+            "previous_status": previous,
+            "action_type": item.action_type,
+            "execution": "none; audit record only",
+        },
+    )
+    db.commit()
+
+
+@router.post("/{case_id}/responses/{response_id}/cancel")
+@router.post("/{case_id}/responses/{response_id}/rollback")
+def end_simulation(
+    case_id: UUID,
+    response_id: UUID,
+    db: DbDep,
+    actor: AdminWriter,
+    request: Request,
+) -> dict:
+    item = db.scalar(
+        select(ResponseSimulation)
+        .where(
+            ResponseSimulation.id == response_id,
+            ResponseSimulation.organization_id == actor.organization_id,
+            ResponseSimulation.case_id == case_id,
+        )
+        .with_for_update()
+    )
+    if item is None:
+        raise AppError(404, "not_found", "Response simulation not found")
+    rollback = request.scope["route"].path.endswith("/rollback")
+    allowed = {"simulated"} if rollback else {"proposed", "approved"}
+    if item.action_type not in SIMULATED_ACTIONS or item.status not in allowed:
+        raise AppError(409, "invalid_transition", "Invalid simulation transition")
+    if not rollback and item.expires_at <= datetime.now(UTC):
+        _finish_simulation(db, item, actor, request, "expired")
+        raise AppError(409, "proposal_expired", "This simulation has expired")
+    _finish_simulation(db, item, actor, request, "rolled_back" if rollback else "cancelled")
+    db.refresh(item)
+    return _response_simulation(item)
+
+
+@router.get("/{case_id}/timeline")
+def timeline(case_id: UUID, db: DbDep, actor: Reader) -> list[dict]:
+    case = get_case(case_id, db, actor)
+    items = [
+        {
+            "kind": "evidence",
+            "at": event["event_time"],
+            "event_id": event["id"],
+            "detection_id": detection["id"],
+            "event_type": event["event_type"],
+        }
+        for detection in case["detections"]
+        for event in detection["events"]
+    ]
+    for group, kind in (("history", "status"), ("comments", "comment")):
+        for entry in case[group]:
+            items.append({"kind": kind, "at": entry["created_at"], **entry})
+    response_ids = [str(item["id"]) for item in case["response_simulations"]]
+    changes = db.scalars(
+        select(AuditLog).where(
+            AuditLog.organization_id == actor.organization_id,
+            (
+                (AuditLog.target_type == "case")
+                & (AuditLog.target_id == str(case_id))
+                & (AuditLog.action == "case.assignment")
+            )
+            | (
+                (AuditLog.target_type == "response_simulation")
+                & AuditLog.target_id.in_(response_ids)
+                & AuditLog.action.in_(
+                    [
+                        "response.simulation.expired",
+                        "response.simulation.cancelled",
+                        "response.simulation.rolled_back",
+                    ]
+                )
+            ),
+        )
+    )
+    for change in changes:
+        entry = {"id": change.id, "at": change.created_at, "actor_id": change.actor_id}
+        if change.action == "case.assignment":
+            items.append(
+                {**entry, "kind": "assignment", "assigned_to": change.details.get("assigned_to")}
+            )
+        else:
+            items.append(
+                {
+                    **entry,
+                    "kind": "response",
+                    "response_id": change.target_id,
+                    "phase": change.action.split(".")[-1],
+                }
+            )
+    for item in case["response_simulations"]:
+        for field in ("created_at", "approved_at", "rejected_at", "simulated_at"):
+            if item[field]:
+                items.append(
+                    {
+                        "kind": "response",
+                        "at": item[field],
+                        "phase": field[:-3],
+                        "response_id": item["id"],
+                        "current_status": item["status"],
+                    }
+                )
+    return sorted(items, key=lambda row: (row["at"], row["kind"], str(row.get("id", ""))))

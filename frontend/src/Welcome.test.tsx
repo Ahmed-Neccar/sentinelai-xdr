@@ -1,0 +1,36 @@
+import {it,expect,afterEach} from 'vitest'
+import {cleanup,render,screen,fireEvent} from '@testing-library/react'
+import {Welcome,localDate} from './Welcome'
+afterEach(()=>{cleanup();localStorage.clear()})
+it('formats zones and rejects broken timestamps',()=>{
+ expect(localDate('2026-01-01T10:00Z','tr','Europe/Istanbul')).toContain('13:00')
+ expect(localDate('2026-01-01T10:00Z','en','UTC')).toContain('10:00')
+ expect(localDate('bad','tr')).toBe('—')
+})
+it.each([true,false])('walks the isolated tour %s',tr=>{
+ const view=(count?:number,storage='a')=><Welcome {...{count,storage,tr}}/>
+ const {rerender}=render(view())
+ const next=()=>fireEvent.click(screen.getByText(tr?'İleri':'Next'))
+ screen.getByText(tr?'Yerel depolama':'Local storage',{exact:false})
+ next()
+ screen.getByText(tr?'Olay sayısı alınamadı':'Event count unavailable')
+ rerender(view(0))
+ screen.getByText(/Henüz|No events/)
+ rerender(view(12345))
+ screen.getByText(tr?/12\.345/:/12,345/)
+ next()
+ screen.getByText(/DEMO-PC/)
+ fireEvent.click(screen.getByText(tr?'Geri':'Back'))
+ next()
+ next()
+ screen.getByText(/simulat|simülat/)
+ fireEvent.click(screen.getByText(tr?'Bitir':'Finish'))
+ cleanup()
+ render(view())
+ expect(screen.queryByRole('region')).toBeNull()
+ fireEvent.click(screen.getByRole('button'))
+ fireEvent.click(screen.getByText(tr?'Atla':'Skip'))
+ cleanup()
+ render(view(0,'b'))
+ screen.getByRole('region')
+})

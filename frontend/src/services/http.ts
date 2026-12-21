@@ -28,19 +28,29 @@ export async function sensorControl<T>(path: string, init: RequestInit = {}): Pr
     cache: 'no-store',
   })
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw Error(body?.error || 'The Windows sensor controller could not complete this request.')
+  if (!res.ok) throw Error(language==='tr'?'Windows sensör denetleyicisi isteği tamamlayamadı.':body?.error || 'The Windows sensor controller could not complete this request.')
   return body as T
 }
 
-function failureMessage(status: number, body: any): string {
+export function failureMessage(status: number, body: any): string {
   const fields = body?.error?.details?.fields as { location: string; message: string }[] | undefined
+  if (language === 'tr' && status !== 502) {
+    const messages: Record<number,string> = {
+      400:'Geçersiz istek',401:'Oturum açmanız gerekiyor',403:'Erişim reddedildi',
+      404:'Kayıt bulunamadı',409:'Kayıt çakışması',422:'Girilen bilgileri kontrol edin',
+      429:'Çok fazla istek gönderildi. Daha sonra tekrar deneyin.'
+    }
+    const names = Array.isArray(fields) ? fields.map(f => f?.location).filter(Boolean).join(', ') : ''
+    return [messages[status] ?? `İstek başarısız (${status})`, names].filter(Boolean).join(' — ')
+  }
   const detail = fields?.map(f => `${f.location}: ${f.message}`).join('; ')
   const statusMessage = status === 502
     ? (language === 'tr'
       ? 'Giriş servisine ulaşılamıyor (502). Uygulama sunucusunu başlatıp yeniden deneyin.'
       : 'The sign-in service is unavailable (502). Start the application server and try again.')
     : null
-  return [body?.error?.message || statusMessage || `Request failed (${status})`, detail].filter(Boolean).join(' — ')
+  if(language==='tr' && statusMessage) return statusMessage
+  return [body?.error?.message || statusMessage || (language==="tr" ? `İstek başarısız (${status})` : `Request failed (${status})`), detail].filter(Boolean).join(' — ')
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -64,6 +74,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 /** Download a file the server builds (for example a CSV report) with the current session. */
 export async function download(path: string): Promise<Blob> {
   const res = await fetch(API + path, { headers: { Authorization: `Bearer ${accessToken}` }, credentials: 'include' })
-  if (!res.ok) throw Error('Download failed')
+  if (!res.ok) throw Error(language==='tr'?'İndirme başarısız':'Download failed')
   return res.blob()
 }
