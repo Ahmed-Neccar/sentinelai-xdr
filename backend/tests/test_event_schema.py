@@ -154,6 +154,28 @@ def test_suricata_alert_severity_and_metadata(severity: int | None, expected: st
     assert event["attributes"]["sid"] == 1000001
 
 
+@pytest.mark.parametrize(
+    "context",
+    [
+        pytest.param({}, id="neither"),
+        pytest.param({"host": "sensor-east"}, id="host-only"),
+        pytest.param({"flow_id": 12345}, id="flow-only"),
+        pytest.param({"host": "sensor-east", "flow_id": 12345}, id="both"),
+    ],
+)
+def test_suricata_alert_dedup_key_is_none(context: dict[str, object]) -> None:
+    raw = {
+        "timestamp": "2026-10-23T10:00:00Z",
+        "event_type": "alert",
+        "alert": {"signature": "Synthetic alert", "signature_id": 1000001},
+        **context,
+    }
+
+    event = ADAPTERS["suricata_eve"](raw, 1)
+
+    assert event["dedup_key"] is None
+
+
 def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
     raw = {
         "timestamp": "2026-10-23T10:00:00Z",
