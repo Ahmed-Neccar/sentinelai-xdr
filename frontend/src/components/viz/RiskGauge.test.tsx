@@ -1,11 +1,23 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import RiskGauge from './RiskGauge'
 
-vi.mock('../../design/motion', () => ({ prefersReducedMotion: () => true }))
+const { kill, fromTo } = vi.hoisted(() => {
+  const kill = vi.fn()
+  return { kill, fromTo: vi.fn(() => ({ kill })) }
+})
+vi.mock('gsap', () => ({ default: { fromTo } }))
 
-afterEach(cleanup)
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 it.each([
   [42.6, 42.6],
@@ -27,4 +39,33 @@ it('keeps the custom name when the value changes', () => {
   const meter = screen.getByRole('meter', { name: 'Host risk', value: { now: 20 } })
   rerender(<RiskGauge label="Host risk" value={75} />)
   expect(screen.getByRole('meter', { name: 'Host risk', value: { now: 75 } })).toBe(meter)
+})
+
+it('stops an active tween at the requested risk when reduced motion starts', () => {
+  const media = Object.assign(new EventTarget(), { matches: false })
+  const remove = vi.spyOn(media, 'removeEventListener')
+  const add = vi.spyOn(media, 'addEventListener')
+  const matchMedia = vi.fn(() => media)
+  vi.stubGlobal('matchMedia', matchMedia)
+  const { rerender, unmount } = render(<RiskGauge value={75} />)
+  expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)')
+  expect(fromTo).toHaveBeenCalledTimes(1)
+  const arc = screen.getByRole('meter').querySelector('circle:last-child') as SVGCircleElement
+  media.matches = true
+  media.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+  expect(kill).toHaveBeenCalledTimes(1)
+  expect(Number(arc.style.strokeDashoffset)).toBeCloseTo(2 * Math.PI * 52 * 0.75 * 0.25)
+  expect(screen.getByRole('meter', { value: { now: 75 } })).toBeTruthy()
+
+  media.matches = false
+  rerender(<RiskGauge value={40} />)
+  expect(fromTo).toHaveBeenCalledTimes(2)
+  const listener = add.mock.calls[1][1]
+  remove.mockClear()
+  kill.mockClear()
+  unmount()
+  expect(remove).toHaveBeenCalledWith('change', listener)
+  expect(kill).toHaveBeenCalledTimes(1)
+  media.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+  expect(kill).toHaveBeenCalledTimes(1)
 })
