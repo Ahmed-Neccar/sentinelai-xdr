@@ -74,7 +74,7 @@ def list_events(
         )
     total = db.scalar(count_stmt) or 0
     rows = db.scalars(
-        stmt.order_by(SecurityEvent.event_time.desc())
+        stmt.order_by(SecurityEvent.event_time.desc(), SecurityEvent.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()

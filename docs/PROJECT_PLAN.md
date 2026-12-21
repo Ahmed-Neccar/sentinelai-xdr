@@ -13,6 +13,7 @@ In scope:
 - Local Docker Compose lab bound to localhost
 - JSON/CSV ingestion with job tracking
 - Zeek JSON and Suricata EVE JSON adapters
+- AWS CloudTrail (`aws_cloudtrail`) and Azure Activity Log (`azure_activity`) file adapters accept a single JSON event, an array of events, or an object containing an event array. The loader uses the first array it finds in this order: `events`, `Records`, `records`, `value`, `items`.
 - Versioned rule-based detection with evidence
 - Optional Isolation Forest anomaly scoring (separate from request handlers)
 - Case management and conservative correlation
@@ -84,8 +85,14 @@ A Flask prototype exists at `C:\Users\ahmed\MiniSIEM`. It uses in-memory counter
 1. Bootstrap a development administrator.
 2. Import `data/samples/auth_and_network_synthetic.json`.
 3. Inspect the normalized events and look for repeated-authentication and distinct-port (port-scan-like) rule matches.
-4. Open a correlated case, add a note, mark investigating.
-5. View ML evaluation artifacts generated offline (if the optional extra is installed).
+4. Open one of the resulting cases, add a note, and mark it as investigating. The demo findings are not guaranteed to appear in a single case. A new finding can join an open case only if it and an existing finding in that case share a source IP or a stable scoped entity, belong to compatible rule families (such as credential and discovery), and were created no more than 30 minutes apart. If no open case matches, the system creates a new case.
+5. With the optional ML dependencies installed, run the offline synthetic evaluation from the repository root. Supply the required `--output` path.
+
+   ```sh
+   python scripts/ml/evaluate_ml.py --output ml-evaluation.json
+   ```
+
+   Open `ml-evaluation.json` in the repository root. The metrics reflect the synthetic generator's assumptions and cannot establish a real network's false-positive rate.
 6. Export a report that states limitations.
 
 ## Success for a 2–4 week competition demo

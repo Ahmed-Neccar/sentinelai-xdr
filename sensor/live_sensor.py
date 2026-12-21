@@ -6,6 +6,7 @@ import argparse
 import base64
 import getpass
 import hashlib
+import ipaddress
 import json
 import os
 import platform
@@ -493,16 +494,28 @@ def _parse_port(value: Any) -> int | None:
 def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue.SimpleQueue) -> None:
     if IP in packet:
         layer = packet[IP]
+        address_type = ipaddress.IPv4Address
     elif IPv6 in packet:
         layer = packet[IPv6]
+        address_type = ipaddress.IPv6Address
     else:
+        return
+
+    src = getattr(layer, "src", None)
+    dst = getattr(layer, "dst", None)
+    if not isinstance(src, str) or not isinstance(dst, str):
+        return
+    try:
+        address_type(src)
+        address_type(dst)
+    except ValueError:
         return
 
     if TCP in packet:
         tcp = packet[TCP]
         flags = int(tcp.flags)
-        # Emit only the initial SYN to avoid logging every TCP packet.
-        if not flags & 0x02 or flags & 0x10:
+        # An initial SYN may negotiate ECN but cannot carry FIN, RST or ACK.
+        if not flags & 0x02 or flags & (0x01 | 0x04 | 0x10):
             return
         protocol, transport = "tcp", tcp
     elif UDP in packet:
@@ -516,7 +529,7 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
         return
 
     now = time.monotonic()
-    flow = (protocol, layer.src, layer.dst, src_port, dst_port)
+    flow = (protocol, src, dst, src_port, dst_port)
     if flow in seen and now - seen[flow] < 15:
         return
     seen[flow] = now
@@ -533,8 +546,8 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
         {
             "event_time": timestamp,
             "event_type": "net.conn",
-            "src_ip": layer.src,
-            "dst_ip": layer.dst,
+            "src_ip": src,
+            "dst_ip": dst,
             "src_port": src_port,
             "dst_port": dst_port,
             "host_id": host,

@@ -1,3 +1,4 @@
+import { Operations, type Readiness } from './Operations'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Activity, BriefcaseBusiness, ChevronDown, Radar, Server, ShieldAlert } from 'lucide-react'
 import CountUp from '../../components/viz/CountUp'
@@ -25,6 +26,8 @@ export function riskIndex(findings: Row[]): number {
 export default function BentoOverview({ language, setSection, setError }: { language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
+  const [readiness,setReadiness] = useState<Readiness|null>(null)
+  const [stale,setStale] = useState(false)
   const [summary, setSummary] = useState<Row | null>(null)
   const [findings, setFindings] = useState<Row[]>([])
   const [sessions, setSessions] = useState<Row[]>([])
@@ -32,25 +35,41 @@ export default function BentoOverview({ language, setSection, setError }: { lang
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    const [s, d, ss, r] = await Promise.allSettled([
-      api<Row>('/dashboard/summary'),
-      api<{ items: Row[] }>('/detections?page_size=30'),
-      api<Row[]>('/ingest/live/sessions?page_size=25'),
-      responses.recent(),
-    ])
-    if (s.status === 'fulfilled') setSummary(s.value)
-    else setError(s.reason instanceof Error ? s.reason.message : 'Unable to load overview')
-    if (d.status === 'fulfilled') setFindings(d.value.items)
-    // The sensor list and response list are role-limited: a missing one simply stays empty.
-    if (ss.status === 'fulfilled') setSessions(ss.value)
-    if (r.status === 'fulfilled') setActions(r.value.items)
-    setLoading(false)
+  const load = useCallback((cycle: AbortSignal) => {
+    const signal = AbortSignal.any([cycle, AbortSignal.timeout(12000)])
+    const health = AbortSignal.any([cycle, AbortSignal.timeout(5000)])
+    void api<Row>('/dashboard/summary', { signal }).then(value => {
+      if (cycle.aborted) return
+      setSummary(value)
+      setStale(false)
+      setLoading(false)
+    }, error => {
+      if (cycle.aborted) return
+      setStale(true)
+      setLoading(false)
+      setError(error instanceof Error ? error.message : 'Unable to load overview')
+    })
+    void api<Readiness>('/ready', { signal: health }).then(
+      value => { if (!cycle.aborted) setReadiness(value) },
+      () => { if (!cycle.aborted) setReadiness(null) },
+    )
+    // Role-limited panels must never hold up the summary or readiness.
+    void api<{ items: Row[] }>('/detections?page_size=30', { signal }).then(
+      value => { if (!cycle.aborted) setFindings(value.items) }, () => {})
+    void api<Row[]>('/ingest/live/sessions?page_size=25', { signal }).then(
+      value => { if (!cycle.aborted) setSessions(value) }, () => {})
+    void responses.recent(signal).then(
+      value => { if (!cycle.aborted) setActions(value.items) }, () => {})
   }, [setError])
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => void load(), 15000)
-    return () => window.clearInterval(timer)
+    let controller = new AbortController()
+    void load(controller.signal)
+    const timer = window.setInterval(() => {
+      controller.abort()
+      controller = new AbortController()
+      void load(controller.signal)
+    }, 15000)
+    return () => { controller.abort(); window.clearInterval(timer) }
   }, [load])
 
   const grouped = useMemo(() => SEVERITY_ORDER.map(level => ({ level, items: findings.filter(f => normalizeSeverity(f.severity) === level) })).filter(group => group.items.length), [findings])
@@ -67,7 +86,7 @@ export default function BentoOverview({ language, setSection, setError }: { lang
           <p>{online.length ? t('Your sensors are reporting. Here is what may need your attention.') : t('Review your workspace status and the latest security findings.')}</p>
         </div>
       </div>
-      {loading && !summary ? <p className="muted-note">{t('Loading workspace data…')}</p> : (
+      {loading && !summary ? <p role="status" className="muted-note">{t('Loading workspace data…')}</p> : (
         <div className="bento">
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>
@@ -153,6 +172,7 @@ export default function BentoOverview({ language, setSection, setError }: { lang
               })}
             </ul>
           </section>
+          <Operations language={language} data={summary?.ingestion} generated={summary?.generated_at} stale={stale} readiness={readiness}/>
           <div className="bento-health"><SystemHealth language={language} apiRequest={api} /></div>
         </div>
       )}
