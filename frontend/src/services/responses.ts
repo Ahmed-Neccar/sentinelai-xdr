@@ -19,7 +19,7 @@ export type ResponseAction = {
 
 export const responses = {
   /** The latest executed actions across all cases (newest first). */
-  recent: () => api<{ items: ResponseAction[] }>('/cases/responses/recent'),
+  recent: (signal?: AbortSignal) => api<{ items: ResponseAction[] }>('/cases/responses/recent', { signal }),
   approve: (caseId: string, id: string) => api<ResponseAction>(`/cases/${caseId}/responses/${id}/approve`, { method: 'POST' }),
 }
 

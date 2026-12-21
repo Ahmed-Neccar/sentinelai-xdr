@@ -35,25 +35,31 @@ export default function BentoOverview({ language, setSection, setError }: { lang
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState<string | null>(null)
 
-  const load = useCallback(async (signal:AbortSignal) => {
-    const [s, d, ss, r, health] = await Promise.allSettled([
-      api<Row>('/dashboard/summary'),
-      api<{ items: Row[] }>('/detections?page_size=30'),
-      api<Row[]>('/ingest/live/sessions?page_size=25'),
-      responses.recent(),
-      api<Readiness>('/ready',{ signal: AbortSignal.timeout(5000) }),
-
-    ])
-    if (signal.aborted) return
-    setReadiness(health.status === 'fulfilled' ? health.value : null)
-    setStale(s.status !== 'fulfilled')
-    if (s.status === 'fulfilled') setSummary(s.value)
-    else setError(s.reason instanceof Error ? s.reason.message : 'Unable to load overview')
-    if (d.status === 'fulfilled') setFindings(d.value.items)
-    // The sensor list and response list are role-limited: a missing one simply stays empty.
-    if (ss.status === 'fulfilled') setSessions(ss.value)
-    if (r.status === 'fulfilled') setActions(r.value.items)
-    setLoading(false)
+  const load = useCallback((cycle: AbortSignal) => {
+    const signal = AbortSignal.any([cycle, AbortSignal.timeout(12000)])
+    const health = AbortSignal.any([cycle, AbortSignal.timeout(5000)])
+    void api<Row>('/dashboard/summary', { signal }).then(value => {
+      if (cycle.aborted) return
+      setSummary(value)
+      setStale(false)
+      setLoading(false)
+    }, error => {
+      if (cycle.aborted) return
+      setStale(true)
+      setLoading(false)
+      setError(error instanceof Error ? error.message : 'Unable to load overview')
+    })
+    void api<Readiness>('/ready', { signal: health }).then(
+      value => { if (!cycle.aborted) setReadiness(value) },
+      () => { if (!cycle.aborted) setReadiness(null) },
+    )
+    // Role-limited panels must never hold up the summary or readiness.
+    void api<{ items: Row[] }>('/detections?page_size=30', { signal }).then(
+      value => { if (!cycle.aborted) setFindings(value.items) }, () => {})
+    void api<Row[]>('/ingest/live/sessions?page_size=25', { signal }).then(
+      value => { if (!cycle.aborted) setSessions(value) }, () => {})
+    void responses.recent(signal).then(
+      value => { if (!cycle.aborted) setActions(value.items) }, () => {})
   }, [setError])
   useEffect(() => {
     let controller = new AbortController()
