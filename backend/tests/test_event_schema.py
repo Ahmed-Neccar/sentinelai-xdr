@@ -305,6 +305,23 @@ def test_suricata_event_type(fields: dict[str, str], expected: str) -> None:
     assert event["event_type"] == expected
 
 
+@pytest.mark.parametrize(
+    ("field", "output"), [("src_port", "src_port"), ("dest_port", "dst_port")]
+)
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(0, 0), (65535, 65535), (-1, None), (65536, None), ("", None), ("abc", None)],
+)
+def test_suricata_eve_port_bounds(
+    field: str, output: str, value: int | str, expected: int | None
+) -> None:
+    raw = {"timestamp": "2026-10-23T10:00:00Z", "event_type": "flow", field: value}
+    event = validate_normalized_event(ADAPTERS["suricata_eve"](raw, 1), 1)
+
+    assert type(event[output]) is type(expected)
+    assert event[output] == expected
+
+
 def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
     raw = {
         "timestamp": "2026-10-23T10:00:00Z",
