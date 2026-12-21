@@ -34,6 +34,33 @@ class FlowQualityTests(unittest.TestCase):
         self.assertNotEqual(key, event_key("host-b", "fake0"))
         self.assertNotEqual(key, event_key("host-a", "fake1"))
 
+    @patch.object(sensor, "time")
+    def test_tcp_syn_and_udp_deduplicate_independently(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        tcp = {sensor.IP: ip, sensor.TCP: SimpleNamespace(sport=12345, dport=53, flags=0x02)}
+        udp = {sensor.IP: ip, sensor.UDP: SimpleNamespace(sport=12345, dport=53)}
+        seen = {}
+        output = SimpleQueue()
+
+        def parse(packet, now):
+            clock.monotonic.return_value = now
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        keys = []
+        for packet, protocol in ((tcp, "tcp"), (udp, "udp")):
+            parse(packet, 30.0)
+            self.assertFalse(output.empty(), protocol)
+            event = output.get_nowait()
+            self.assertEqual(event["event_type"], "net.conn")
+            self.assertEqual(event["protocol"], protocol)
+            keys.append(event["dedup_key"])
+            self.assertTrue(output.empty(), protocol)
+        self.assertNotEqual(*keys)
+
+        for packet in (tcp, udp):
+            parse(packet, 44.0)
+            self.assertTrue(output.empty())
+
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
