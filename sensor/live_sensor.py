@@ -572,7 +572,7 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
     if TCP in packet:
         tcp = packet[TCP]
         raw_flags = getattr(tcp, "flags", None)
-        if isinstance(raw_flags, float):
+        if isinstance(raw_flags, (float, bytes, bytearray)):
             return
         if isinstance(raw_flags, str) and not (raw_flags.isascii() and raw_flags.isdecimal()):
             return
