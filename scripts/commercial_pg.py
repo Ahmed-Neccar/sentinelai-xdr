@@ -82,15 +82,15 @@ def exercise(port, password, config):
                 subprocess.run([sys.executable, "-m", "alembic", "-c", config,
                                 direction, target], env=env, check=True)
                 assert db.execute("SELECT version_num FROM alembic_version").fetchall() == [(expected,)]
-                assert db.execute("SELECT to_regclass('audit_sinks') IS NOT NULL").fetchone()[0] == (expected == "021")
+                assert db.execute("SELECT to_regclass('audit_sinks') IS NOT NULL").fetchone()[0] == (expected != "020")
 
-            migrate("upgrade", initial, "021" if name == "clean" else "020")
+            migrate("upgrade", initial, "025" if name == "clean" else "020")
             if name == "clean":
                 baseline = schema(db)
             else:
                 previous = schema(db)
                 db.execute("CREATE TABLE sentinel_probe AS SELECT 42 AS value")
-                for direction, revision in [("upgrade", "021"), ("downgrade", "020"), ("upgrade", "021")]:
+                for direction, revision in [("upgrade", "025"), ("downgrade", "020"), ("upgrade", "025")]:
                     migrate(direction, revision, revision)
                     assert db.execute("SELECT value FROM sentinel_probe").fetchone() == (42,)
                     actual = [row for row in schema(db) if row[0] != "sentinel_probe"]
@@ -100,7 +100,7 @@ def exercise(port, password, config):
                 db.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lab_api")
                 db.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO lab_api")
                 runtime = url.replace("lab:", "lab_api:")
-                env.update(DATABASE_URL=runtime, MFA_TEST_DATABASE_URL=runtime)
+                env.update(DATABASE_URL=runtime, MFA_TEST_DATABASE_URL=runtime, TENANT_TEST_DATABASE_URL=runtime)
                 env.pop("MIGRATION_DATABASE_URL")
                 regressions(env)
 
