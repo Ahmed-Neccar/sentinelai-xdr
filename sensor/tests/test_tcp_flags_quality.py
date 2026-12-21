@@ -1,5 +1,6 @@
 import sys
 import unittest
+from decimal import Decimal
 from pathlib import Path
 from queue import SimpleQueue
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ class TcpFlagsQualityTests(unittest.TestCase):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         flow = ("tcp", ip.src, ip.dst, 12345, 443)
         for fields in ({}, {"flags": None}, {"flags": "bad"}, {"flags": 2.5},
+                       {"flags": Decimal("2.5")},
                        {"flags": b"2"}, {"flags": bytearray(b"2")},
                        {"flags": -510}, {"flags": 0x202}, {"flags": "+2"},
                        {"flags": " 2 "}, {"flags": "\u0662"}, {"flags": "0_2"}):
