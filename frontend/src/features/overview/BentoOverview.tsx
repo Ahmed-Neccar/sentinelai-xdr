@@ -86,7 +86,7 @@ export default function BentoOverview({ language, setSection, setError }: { lang
           <p>{online.length ? t('Your sensors are reporting. Here is what may need your attention.') : t('Review your workspace status and the latest security findings.')}</p>
         </div>
       </div>
-      {loading && !summary ? <p className="muted-note">{t('Loading workspace data…')}</p> : (
+      {loading && !summary ? <p role="status" className="muted-note">{t('Loading workspace data…')}</p> : (
         <div className="bento">
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>
