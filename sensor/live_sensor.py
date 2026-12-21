@@ -523,8 +523,8 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
     else:
         return
 
-    src_port = _parse_port(transport.sport)
-    dst_port = _parse_port(transport.dport)
+    src_port = _parse_port(getattr(transport, "sport", None))
+    dst_port = _parse_port(getattr(transport, "dport", None))
     if src_port is None or dst_port is None:
         return
 
