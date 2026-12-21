@@ -17,7 +17,18 @@ export default function RiskGauge({ value, size = 132, label }: { value: number;
     const target = full * (1 - clamped / 100)
     if (prefersReducedMotion()) { element.style.strokeDashoffset = String(target); return }
     const tween = gsap.fromTo(element, { strokeDashoffset: full }, { strokeDashoffset: target, duration: 1.1, ease: 'power3.out' })
-    return () => { tween.kill() }
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const stop = () => {
+      preference?.removeEventListener?.('change', onChange)
+      tween.kill()
+    }
+    const onChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) return
+      stop()
+      element.style.strokeDashoffset = String(target)
+    }
+    preference?.addEventListener?.('change', onChange)
+    return stop
   }, [clamped, full])
   return (
     <figure
