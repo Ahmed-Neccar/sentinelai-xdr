@@ -61,6 +61,37 @@ class FlowQualityTests(unittest.TestCase):
             parse(packet, 44.0)
             self.assertTrue(output.empty())
 
+    @patch.object(sensor, "time")
+    def test_reverse_udp_flows_deduplicate_independently(self, clock):
+        seen = {}
+        output = SimpleQueue()
+        client = ("192.0.2.1", 12345)
+        server = ("192.0.2.2", 53)
+
+        def parse(src, dst, now):
+            clock.monotonic.return_value = now
+            packet = {
+                sensor.IP: SimpleNamespace(src=src[0], dst=dst[0]),
+                sensor.UDP: SimpleNamespace(sport=src[1], dport=dst[1]),
+            }
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        directions = ((client, server), (server, client))
+        keys = []
+        for src, dst in directions:
+            parse(src, dst, 30.0)
+            event = output.get_nowait()
+            self.assertEqual(event["protocol"], "udp")
+            self.assertEqual((event["src_ip"], event["src_port"]), src)
+            self.assertEqual((event["dst_ip"], event["dst_port"]), dst)
+            keys.append(event["dedup_key"])
+            self.assertTrue(output.empty())
+        self.assertNotEqual(*keys)
+
+        for src, dst in directions:
+            parse(src, dst, 44.0)
+            self.assertTrue(output.empty(), (src, dst))
+
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
