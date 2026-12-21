@@ -27,3 +27,27 @@ it('shows the summary despite hanging panels and cancels each generation', async
   unmount()
   expect(signals.every(s => s.aborted)).toBe(true)
 })
+
+it('keeps the last summary on failure and clears the warning after recovery', async () => {
+  vi.useFakeTimers()
+  const setError = vi.fn()
+  let attempt = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/dashboard/summary')) {
+      if (++attempt === 2) throw new Error('Summary unavailable')
+      return Response.json({ingestion:{queued:attempt === 1 ? 17 : 19}})
+    }
+    if (url.endsWith('/ready')) return Response.json({status:'ready',database:true,redis:true})
+    return Response.json(url.includes('/sessions') ? [] : {items:[]})
+  }))
+  render(<BentoOverview language="en" setSection={vi.fn()} setError={setError}/>)
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(screen.getByText('17')).toBeTruthy()
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(setError).toHaveBeenCalledWith('Summary unavailable')
+  expect(screen.getByRole('alert').textContent).toContain('Refresh failed')
+  expect(screen.getByText('17')).toBeTruthy()
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('19')).toBeTruthy()
+})
