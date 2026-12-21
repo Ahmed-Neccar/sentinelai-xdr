@@ -10,7 +10,7 @@ import { SEVERITY_ORDER, normalizeSeverity } from '../../design/severity'
 import { translate, type Language } from '../../i18n'
 import { api } from '../../services/http'
 import { LIFECYCLE_STEPS, lifecycleOf, responses, type ResponseAction } from '../../services/responses'
-import { hashForDetection } from '../../app/router'
+import ForensicDrawer from '../detections/ForensicDrawer'
 import SystemHealth from '../../SystemHealth'
 
 type Row = Record<string, any>
@@ -23,7 +23,7 @@ export function riskIndex(findings: Row[]): number {
   return Math.min(100, total)
 }
 
-export default function BentoOverview({ language, setSection, setError }: { language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
+export default function BentoOverview({ language, setSection, setError, canWrite = false }: { canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [readiness,setReadiness] = useState<Readiness|null>(null)
@@ -33,6 +33,8 @@ export default function BentoOverview({ language, setSection, setError }: { lang
   const [sessions, setSessions] = useState<Row[]>([])
   const [actions, setActions] = useState<ResponseAction[]>([])
   const [loading, setLoading] = useState(true)
+  const [detail, setDetail] = useState<{ id: string; title: string } | null>(null)
+  const closeDetail = useCallback(() => setDetail(null), [])
   const [open, setOpen] = useState<string | null>(null)
 
   const load = useCallback((cycle: AbortSignal) => {
@@ -79,6 +81,7 @@ export default function BentoOverview({ language, setSection, setError }: { lang
 
   return (
     <div className="content bento-content">
+      {detail && <ForensicDrawer finding={detail} language={language} canWrite={canWrite} close={closeDetail} />}
       <div className="heading">
         <div>
           <div className="eyebrow">{t('DAILY SECURITY SUMMARY')}</div>
@@ -128,13 +131,18 @@ export default function BentoOverview({ language, setSection, setError }: { lang
                       <button type="button" className="finding-head" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : finding.id)}>
                         <ChevronDown size={16} aria-hidden="true" />
                         <b>{finding.title}</b>
+                        <span className="finding-level">{t(group.level)}</span>
                         <time>{when(finding.created_at)}</time>
                       </button>
                       {expanded && (
                         <div className="finding-body">
                           <p>{finding.summary || t('A security rule noticed an unusual activity.')}</p>
                           {finding.mitre?.length > 0 && <div className="mitre-row">{finding.mitre.map((item: any, position: number) => <MitreBadge key={position} item={item} />)}</div>}
-                          <button type="button" className="primary" onClick={() => { window.location.hash = hashForDetection(finding.id) }}>{t('Investigate in detail')}</button>
+                          <button type="button" className="primary" aria-haspopup="dialog"
+                            onClick={event => {
+                              event.currentTarget.focus()
+                              setDetail({ id: finding.id, title: finding.title })
+                            }}>{t('Investigate in detail')}</button>
                         </div>
                       )}
                     </article>
