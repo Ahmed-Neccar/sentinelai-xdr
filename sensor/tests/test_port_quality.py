@@ -19,6 +19,28 @@ class PortQualityTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(sensor._parse_port(value), expected)
 
+    def test_decimal_and_integer_ports_share_one_flow(self):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
+            with self.subTest(protocol=protocol), patch.object(sensor, "time") as clock:
+                output = SimpleQueue()
+                seen = {}
+                for now, port in ((100, "0053"), (114, 53)):
+                    clock.monotonic.return_value = now
+                    header = SimpleNamespace(sport=port, dport=port, flags=2)
+                    sensor.parse_packet(
+                        {sensor.IP: ip, layer: header},
+                        interface="fake", host="test", seen=seen, output=output,
+                    )
+                    self.assertEqual(len(seen), 1)
+                    self.assertEqual(output.qsize(), 1)
+
+                event = output.get_nowait()
+                self.assertEqual(event["protocol"], protocol)
+                for field in ("src_port", "dst_port"):
+                    self.assertIs(type(event[field]), int)
+                    self.assertEqual(event[field], 53)
+
     def test_missing_ports_do_not_interrupt_capture(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
