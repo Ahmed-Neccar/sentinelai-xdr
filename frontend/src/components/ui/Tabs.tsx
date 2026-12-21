@@ -32,7 +32,7 @@ export default function Tabs({ items, active, onChange, label }: { items: TabIte
             className={position === index ? 'tab active' : 'tab'}
             onClick={() => onChange(item.id)}
           >
-            <i>{String(position + 1).padStart(2, '0')}</i>{item.label}
+            <i aria-hidden="true">{String(position + 1).padStart(2, '0')}</i>{item.label}
           </button>
         ))}
       </div>
