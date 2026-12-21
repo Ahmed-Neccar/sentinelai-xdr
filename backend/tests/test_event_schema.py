@@ -91,6 +91,25 @@ def test_zeek_ignores_untrusted_host_id_and_preserves_connection_uid() -> None:
     assert event["dedup_key"] == "C-unique-connection"
 
 
+@pytest.mark.parametrize(
+    ("severity", "expected"),
+    [(1, "high"), (2, "medium"), (3, "low"), (None, "informational"), (99, "informational")],
+    ids=["high", "medium", "low", "missing", "unknown"],
+)
+def test_suricata_alert_severity_and_metadata(severity: int | None, expected: str) -> None:
+    alert = {"signature": "Synthetic alert", "signature_id": 1000001}
+    if severity is not None:
+        alert["severity"] = severity
+    raw = {"timestamp": "2026-10-23T10:00:00Z", "event_type": "alert", "alert": alert}
+
+    event = validate_normalized_event(ADAPTERS["suricata_eve"](raw, 1), 1)
+
+    assert event["severity"] == expected
+    assert event["event_type"] == "suricata.alert"
+    assert event["attributes"]["message"] == "Synthetic alert"
+    assert event["attributes"]["sid"] == 1000001
+
+
 def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
     event = ADAPTERS["suricata_eve"](
         {
