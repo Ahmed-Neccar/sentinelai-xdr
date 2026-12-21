@@ -87,3 +87,28 @@ def test_ml_off_before_artifact_access(monkeypatch):
     monkeypatch.setattr(infer.settings, "ml_scoring_enabled", False)
     monkeypatch.setattr(infer, "Path", lambda _: pytest.fail("disabled model accessed disk"))
     assert infer.score_events([{}]) == []
+
+
+def test_assistant_disabled_and_scoped(monkeypatch):
+    from app.api.v1 import event_search
+    from app.core.config import settings
+    from app.core.errors import AppError
+
+    actor = SimpleNamespace(organization_id=UUID(int=1))
+    monkeypatch.setattr(settings, "assistant_enabled", False)
+    with pytest.raises(AppError):
+        event_search.summarize(EventSearch(), None, actor)
+
+    def scoped(criteria, db, user, page, size):
+        assert user is actor and size == 10 and page == 1
+        return {
+            "total": 1,
+            "as_of": None,
+            "items": [{"id": UUID(int=2), "event_time": None, "raw_payload": "private"}],
+        }
+
+    monkeypatch.setattr(settings, "assistant_enabled", True)
+    monkeypatch.setattr(event_search, "search", scoped)
+    result = event_search.summarize(EventSearch(), None, actor)
+    assert result["sources"][0]["href"] == f"/api/v1/events/{UUID(int=2)}"
+    assert "private" not in str(result)

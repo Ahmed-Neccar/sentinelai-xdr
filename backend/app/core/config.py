@@ -72,7 +72,8 @@ class Settings(BaseSettings):
     )
     api_heavy_limit_per_minute: int = Field(default=20, ge=1, alias="API_HEAVY_LIMIT_PER_MINUTE")
     upload_dir: str = Field(default=".data/uploads", alias="UPLOAD_DIR")
-    ml_scoring_enabled: bool = Field(default=False, alias='ML_SCORING_ENABLED')
+    assistant_enabled: bool = Field(default=False, alias="ASSISTANT_ENABLED")
+    ml_scoring_enabled: bool = Field(default=False, alias="ML_SCORING_ENABLED")
     ml_artifact_dir: str = Field(default=".data/ml", alias="ML_ARTIFACT_DIR")
 
     @field_validator("job_runner")
@@ -134,9 +135,7 @@ class Settings(BaseSettings):
                 except (ValueError, binascii.Error):
                     mfa_key = None
                 if mfa_key == connector_key:
-                    raise ValueError(
-                        "MFA and cloud connector encryption keys must be different"
-                    )
+                    raise ValueError("MFA and cloud connector encryption keys must be different")
         if self.sentinel_env != "development":
             if (
                 self.secret_key in {"dev-insecure-change-me", "replace-with-a-long-random-string"}

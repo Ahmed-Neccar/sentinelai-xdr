@@ -90,3 +90,23 @@ def search(
         "total": total,
         "items": list(rows),
     }
+
+
+@router.post("/assistant/events")
+def summarize(criteria: EventSearch, db: DbDep, actor: Reader) -> dict:
+    """Return deterministic evidence references without passing event content to a model."""
+    from app.core.config import settings
+    from app.core.errors import AppError
+
+    if not settings.assistant_enabled:
+        raise AppError(404, "disabled", "Assistant disabled")
+    result = search(criteria, db, actor, page=1, size=10)
+    return {
+        "as_of": result["as_of"],
+        "matched": result["total"],
+        "summary": f'{result["total"]} matching events. Showing {len(result["items"])} references.',
+        "sources": [
+            {"time": row["event_time"], "href": f'/api/v1/events/{row["id"]}'}
+            for row in result["items"]
+        ],
+    }
