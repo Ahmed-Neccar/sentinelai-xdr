@@ -1,11 +1,11 @@
 # Controlled pilot · Installation and recovery rehearsal
 
-**Issue #37 · AI-04 · Baseline evidence**
-Tested revision `43cc640083309b020da51a3bb4c496875cb91612` on the master branch. The checks below passed for this revision. Pilot approval is a separate maintainer decision. Repeat the rehearsal if the nominated candidate differs.
+**Issue #37 · AI-04 · Nominated candidate**
+Tested revision `6404fd34a32147831dddf16c5db7b0dcab743b01` on the master branch. The checks below passed for this revision. Pilot approval is a separate maintainer decision. Repeat the rehearsal if the nominated candidate differs.
 
 ## Scope and isolation
 
-A clean Git worktree supplied the backend and frontend Dockerfile build contexts. Local image ID prefixes were `476103cbac5a` and `0e3459471496` respectively. The runtime used a dedicated Docker internal network with no published ports or host data mounts. Two PostgreSQL 16 Alpine instances used independent empty memory-backed data directories. The other components were Redis 7 Alpine, the API and the Nginx frontend. No production records, shared database, external endpoints or real sensors were used.
+A clean Git worktree supplied the backend and frontend Dockerfile build contexts. Local image ID prefixes were `e6942e3bf5d7` and `4822003b9837` respectively. The runtime used a dedicated Docker internal network with no published ports or host data mounts. Two PostgreSQL 16 Alpine instances used independent empty memory-backed data directories. The other components were Redis 7 Alpine, the API and the Nginx frontend. No production records, shared database, external endpoints or real sensors were used.
 
 ## Reproduction and evidence
 
@@ -34,14 +34,14 @@ All 30 sorted source IDs matched. The first three synthetic IDs were:
 
 An in-network Python client checked the frontend's `/ready` route to the source API. After startup and five successful warm-ups it sent 30 sequential requests with a 100 ms pause between requests and a 10 s timeout. Each measurement covered the HTTP request through JSON parsing using a monotonic performance clock. Success required HTTP 200, status ready and both dependency flags true.
 
-**30 passed, 0 failures, 0 skipped.** Median 7.1395 ms (middle pair 7.121 and 7.158). Nearest-rank p95 13.236 ms (29th ordered observation). Maximum 14.395 ms.
+**30 passed, 0 failures, 0 skipped.** Median 6.581 ms (middle pair 6.538 and 6.624). Nearest-rank p95 8.966 ms (29th ordered observation). Maximum 9.509 ms.
 
 Raw elapsed milliseconds in request order:
 
 ```text
-4.700 5.098 6.908 9.098 6.270 9.070 12.615 10.662 6.004 7.761
-13.236 11.537 14.395 8.001 7.158 5.015 6.868 8.502 7.121 7.878
-8.873 5.996 5.241 5.364 5.430 9.246 10.408 6.504 5.976 5.315
+4.588 6.538 5.778 5.234 7.685 6.995 7.391 5.039 5.815 7.148
+5.356 5.627 6.406 7.786 7.589 5.275 6.731 6.071 5.293 7.347
+8.966 7.066 5.969 6.161 9.509 7.666 7.183 7.103 6.624 4.979
 ```
 
 This smoke run covers database recovery and application startup with a small synthetic workload. The restored API had a separate direct readiness check. The timing series applies only to the source stack. Worker processing, scheduled backups, persistent file recovery, TLS, sustained load and production capacity were outside this run.
