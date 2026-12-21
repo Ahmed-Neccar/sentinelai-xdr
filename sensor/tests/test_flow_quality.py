@@ -220,6 +220,34 @@ class FlowQualityTests(unittest.TestCase):
         self.assertNotEqual(before_boundary, key_at(300.0, seen))
 
     @patch.object(sensor, "time")
+    def test_repeat_suppression_survives_dedup_key_rollover(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for protocol, layer, transport in (
+            ("tcp", sensor.TCP, SimpleNamespace(sport=12345, dport=53, flags=0x02)),
+            ("udp", sensor.UDP, SimpleNamespace(sport=12345, dport=53)),
+        ):
+            with self.subTest(protocol=protocol):
+                packet = {sensor.IP: ip, layer: transport}
+                flow = (protocol, ip.src, ip.dst, transport.sport, transport.dport)
+                seen = {}
+                output = SimpleQueue()
+                keys = []
+                for now in (299.0, 300.0, 314.0):
+                    clock.monotonic.return_value = now
+                    sensor.parse_packet(
+                        packet, interface="fake", host="test", seen=seen, output=output,
+                    )
+                    if now == 300.0:
+                        self.assertEqual(seen, {flow: 299.0})
+                    else:
+                        self.assertEqual(seen, {flow: now})
+                        event = output.get_nowait()
+                        self.assertEqual(event["protocol"], protocol)
+                        keys.append(event["dedup_key"])
+                    self.assertTrue(output.empty(), now)
+                self.assertNotEqual(*keys)
+
+    @patch.object(sensor, "time")
     def test_seen_prunes_expired_flows_only_above_20000(self, clock):
         clock.monotonic.return_value = 30.0
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
