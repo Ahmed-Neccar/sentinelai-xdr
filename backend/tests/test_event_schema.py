@@ -1,5 +1,5 @@
 import pytest
-from app.ingestion.parsers import ADAPTERS, RowError, validate_normalized_event
+from app.ingestion.parsers import ADAPTERS, MAX_FIELD, RowError, validate_normalized_event
 
 
 def test_all_ingestion_adapters_produce_valid_schema_v1_events() -> None:
@@ -167,6 +167,21 @@ def test_suricata_alert_severity_and_metadata(severity: int | None, expected: st
     assert event["event_type"] == "suricata.alert"
     assert event["attributes"]["message"] == "Synthetic alert"
     assert event["attributes"]["sid"] == 1000001
+
+
+@pytest.mark.parametrize("suffix", ["", "x"], ids=["at-limit", "one-over-limit"])
+def test_suricata_alert_signature_limit(suffix: str) -> None:
+    expected = "a" * (MAX_FIELD - 1) + "b"
+    raw = {
+        "timestamp": "2026-10-23T10:00:00Z",
+        "event_type": "alert",
+        "alert": {"signature": expected + suffix, "signature_id": 1000042},
+    }
+
+    attributes = ADAPTERS["suricata_eve"](raw, 1)["attributes"]
+
+    assert attributes["message"] == expected
+    assert attributes["sid"] == 1000042
 
 
 @pytest.mark.parametrize(
