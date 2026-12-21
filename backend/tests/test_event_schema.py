@@ -176,6 +176,21 @@ def test_suricata_alert_dedup_key_is_none(context: dict[str, object]) -> None:
     assert event["dedup_key"] is None
 
 
+@pytest.mark.parametrize(
+    "fields, row_number",
+    [({}, 17), ({"timestamp": None}, 29)],
+    ids=["missing", "null"],
+)
+def test_suricata_rejects_missing_timestamp(fields: dict[str, object], row_number: int) -> None:
+    raw = {"event_type": "flow", **fields}
+
+    with pytest.raises(RowError) as error:
+        ADAPTERS["suricata_eve"](raw, row_number)
+
+    assert error.value.row_number == row_number
+    assert "missing timestamp" in error.value.message
+
+
 def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
     raw = {
         "timestamp": "2026-10-23T10:00:00Z",
