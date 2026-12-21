@@ -40,7 +40,22 @@ export default function PasswordDialog({
     box.current?.querySelector<HTMLInputElement>('input')?.focus()
   }, [step])
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !busy) onClose() }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) onClose()
+      if (event.key !== 'Tab' || event.defaultPrevented || !box.current) return
+      const controls = box.current.querySelectorAll<HTMLElement>('button:enabled, input:enabled')
+      if (controls.length === 0) {
+        event.preventDefault()
+        return
+      }
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      const active = document.activeElement
+      if (!box.current.contains(active) || active === (event.shiftKey ? first : last)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      }
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [busy, onClose])
