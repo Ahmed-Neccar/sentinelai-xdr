@@ -13,6 +13,33 @@ function setup(self: boolean, api = vi.fn().mockResolvedValue({})) {
 }
 
 describe('PasswordDialog', () => {
+  it('wraps Tab and Shift+Tab at the enabled controls of each step', async () => {
+    setup(true)
+    const button = (name: string) => screen.getByRole('button', { name })
+    const close = button('Close')
+    function checkBounds(last: HTMLElement) {
+      last.focus()
+      expect(fireEvent.keyDown(last, { key: 'Tab' })).toBe(false)
+      expect(document.activeElement).toBe(close)
+      expect(fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })).toBe(false)
+      expect(document.activeElement).toBe(last)
+    }
+
+    const current = screen.getByLabelText('Your current password')
+    expect(document.activeElement).toBe(current)
+    expect(fireEvent.keyDown(current, { key: 'Tab' })).toBe(true)
+    checkBounds(button('Cancel'))
+    fireEvent.change(current, { target: { value: 'Old-password-123' } })
+    checkBounds(button('Continue'))
+    fireEvent.click(button('Continue'))
+    const next = await screen.findByLabelText('New password')
+    expect(document.activeElement).toBe(next)
+    checkBounds(button('Back'))
+    fireEvent.change(next, { target: { value: 'Brand-new-pass-456' } })
+    fireEvent.change(screen.getByLabelText('Repeat the new password'), { target: { value: 'Brand-new-pass-456' } })
+    checkBounds(button('Save password'))
+  })
+
   it('asks for the administrator password first, then sets the new one', async () => {
     const { api, done } = setup(false)
     expect(screen.queryByLabelText('New password')).toBeNull()
