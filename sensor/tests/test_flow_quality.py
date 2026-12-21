@@ -131,6 +131,39 @@ class FlowQualityTests(unittest.TestCase):
             self.assertTrue(output.empty(), (src, dst))
 
     @patch.object(sensor, "time")
+    def test_tcp_syn_destination_ports_deduplicate_independently(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        packets = {
+            port: {sensor.IP: ip, sensor.TCP: SimpleNamespace(sport=12345, dport=port, flags=0x02)}
+            for port in (443, 8443)
+        }
+        seen = {}
+        output = SimpleQueue()
+        keys = set()
+
+        clock.monotonic.return_value = 30.0
+        for port, packet in packets.items():
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+            self.assertFalse(output.empty(), port)
+            event = output.get_nowait()
+            self.assertEqual(event["event_type"], "net.conn")
+            self.assertEqual(event["protocol"], "tcp")
+            self.assertEqual((event["src_ip"], event["src_port"]), (ip.src, 12345))
+            self.assertEqual((event["dst_ip"], event["dst_port"]), (ip.dst, port))
+            keys.add(event["dedup_key"])
+            self.assertTrue(output.empty(), port)
+
+        self.assertEqual(len(keys), 2)
+        expected = {("tcp", ip.src, ip.dst, 12345, port): 30.0 for port in packets}
+        self.assertEqual(seen, expected)
+
+        clock.monotonic.return_value = 44.0
+        for port, packet in packets.items():
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+            self.assertTrue(output.empty(), port)
+        self.assertEqual(seen, expected)
+
+    @patch.object(sensor, "time")
     def test_udp_flows_differing_by_one_port_deduplicate_independently(self, clock):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         ports = ((12345, 53), (12346, 53), (12345, 54))
