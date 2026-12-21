@@ -15,6 +15,22 @@ with (
 
 
 class FlowQualityTests(unittest.TestCase):
+    def test_tcp_syn_and_udp_connection_event_normalization(self):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for protocol, layer, transport in (
+            ("tcp", sensor.TCP, SimpleNamespace(sport=12345, dport=443, flags=0x02)),
+            ("udp", sensor.UDP, SimpleNamespace(sport=12345, dport=53)),
+        ):
+            with self.subTest(protocol=protocol):
+                output = SimpleQueue()
+                sensor.parse_packet(
+                    {sensor.IP: ip, layer: transport},
+                    interface="fake", host="test", seen={}, output=output,
+                )
+                event = output.get_nowait()
+                self.assertEqual(event["event_type"], "net.conn")
+                self.assertEqual(event["severity"], "informational")
+
     @patch.object(sensor, "datetime")
     def test_tcp_syn_and_udp_event_time_is_utc(self, clock):
         expected = datetime(2025, 6, 12, 14, 23, 45, 123456, tzinfo=UTC)
