@@ -14,6 +14,28 @@ with (
 
 
 class TcpFlagsQualityTests(unittest.TestCase):
+    def test_invalid_flags_do_not_suppress_next_syn(self):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        flow = ("tcp", ip.src, ip.dst, 12345, 443)
+        for fields in ({}, {"flags": None}, {"flags": "bad"}, {"flags": 2.5},
+                       {"flags": -510}, {"flags": 0x202}):
+            with self.subTest(fields=fields):
+                seen = {("udp", ip.src, ip.dst, 12345, 443): 1.0}
+                original = seen.copy()
+                output = SimpleQueue()
+                tcp = SimpleNamespace(sport=12345, dport=443, **fields)
+                packet = {sensor.IP: ip, sensor.TCP: tcp}
+                options = dict(interface="fake", host="test", seen=seen, output=output)
+                sensor.parse_packet(packet, **options)
+                self.assertTrue(output.empty())
+                self.assertEqual(seen, original)
+
+                tcp.flags = 0x02
+                sensor.parse_packet(packet, **options)
+                self.assertEqual(set(seen), set(original) | {flow})
+                self.assertEqual(output.get_nowait()["protocol"], "tcp")
+                self.assertTrue(output.empty())
+
     def test_initial_syn_flags(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for syn in (0x02, 0xC2):  # SYN, SYN with ECE and CWR

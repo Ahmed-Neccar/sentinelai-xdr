@@ -513,7 +513,15 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
 
     if TCP in packet:
         tcp = packet[TCP]
-        flags = int(tcp.flags)
+        raw_flags = getattr(tcp, "flags", None)
+        if isinstance(raw_flags, float):
+            return
+        try:
+            flags = int(raw_flags)
+        except (TypeError, ValueError, OverflowError):
+            return
+        if not 0 <= flags <= 0x1FF:
+            return
         # An initial SYN may negotiate ECN but cannot carry FIN, RST or ACK.
         if not flags & 0x02 or flags & (0x01 | 0x04 | 0x10):
             return
