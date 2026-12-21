@@ -6,6 +6,22 @@ vi.mock('../../SystemHealth', () => ({ default: () => null }))
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
+it('announces loading until the summary arrives', async () => {
+  let resolveSummary!: (response: Response) => void
+  const summary = new Promise<Response>(resolve => { resolveSummary = resolve })
+  vi.stubGlobal('fetch', vi.fn((url: string) =>
+    url.endsWith('/dashboard/summary') ? summary : new Promise<Response>(() => {})
+  ))
+  render(<BentoOverview language="en" setSection={vi.fn()} setError={vi.fn()}/>)
+  const message = 'Loading workspace data…'
+  expect(screen.getByRole('status').textContent).toBe(message)
+
+  await act(async () => { resolveSummary(Response.json({ ingestion: { queued: 17 } })) })
+  expect(screen.getByText('17')).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText(message)).toBeNull()
+})
+
 it('shows the summary despite hanging panels and cancels each generation', async () => {
   vi.useFakeTimers()
   const signals: AbortSignal[] = []
