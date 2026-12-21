@@ -22,14 +22,30 @@ class IPQualityTests(unittest.TestCase):
             for transport, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
                 yield layer, src, dst, wrong, transport, protocol
 
-    def parse(self, layer, addresses, transport, seen):
+    def parse(self, layer, addresses, transport, seen, payload=None):
         output = queue.SimpleQueue()
         packet = {
             layer: SimpleNamespace(**addresses),
             transport: SimpleNamespace(flags=2, sport=12345, dport=443),
         }
+        if payload is not None:
+            packet[transport].payload = payload
+            packet[layer].payload = packet[transport]
+            packet["Raw"] = SimpleNamespace(load=payload)
         sensor.parse_packet(packet, interface="test", host="fixture", seen=seen, output=output)
         return output
+
+    def test_payload_excluded_from_connection_events(self):
+        for layer, src, dst, _, transport, protocol in self.packets():
+            with self.subTest(src=src, protocol=protocol):
+                marker = f"PRIVATE_PAYLOAD_{protocol}_{src}"
+                output = self.parse(layer, dict(src=src, dst=dst), transport, {},
+                                    payload=marker.encode("ascii"))
+                event = output.get_nowait()
+                self.assertTrue(output.empty())
+                self.assertEqual(event["event_type"], "net.conn")
+                self.assertEqual(event["capture_method"], "passive_headers_only")
+                self.assertNotIn(marker, repr(event))
 
     def test_invalid_endpoints(self):
         for layer, src, dst, wrong, transport, protocol in self.packets():
