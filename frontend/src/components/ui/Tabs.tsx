@@ -7,6 +7,7 @@ export default function Tabs({ items, active, onChange, label }: { items: TabIte
   const base = useId()
   const index = Math.max(0, items.findIndex(item => item.id === active))
   const move = (event: KeyboardEvent) => {
+    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return
     let next = index
     if (event.key === 'ArrowRight') next = (index + 1) % items.length
     else if (event.key === 'ArrowLeft') next = (index - 1 + items.length) % items.length
