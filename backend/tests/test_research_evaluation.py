@@ -385,9 +385,9 @@ def test_cicids_timestamps_are_parsed_day_first_with_the_afternoon_fixed() -> No
 def test_cicids_direction_candidates_keep_only_service_like_ports() -> None:
     import run_cicids_parquet as cic
 
-    assert cic.CANDIDATES[0] == "none"  # the unprocessed baseline comes first (the selection rule relies on it)
+    assert cic.CANDIDATES[0] == "none"  # the unprocessed baseline comes first
     assert cic.keep_flow("none", 60000) and cic.keep_flow("none", None)
     assert cic.keep_flow("below1024", 443) and not cic.keep_flow("below1024", 1024)
     assert cic.keep_flow("below32768", 8080) and not cic.keep_flow("below32768", 32768)
     assert cic.keep_flow("below49152", 40000) and not cic.keep_flow("below49152", 49152)
-    assert not cic.keep_flow("below1024", None)  # a flow without a port cannot be called a service flow
+    assert not cic.keep_flow("below1024", None)  # No port means we cannot call it a service flow.

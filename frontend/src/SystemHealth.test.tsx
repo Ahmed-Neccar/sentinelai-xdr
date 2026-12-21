@@ -1,8 +1,11 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SystemHealth from './SystemHealth'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const healthy = {
   sensors: { online: 2, silent: [] },
@@ -33,10 +36,39 @@ describe('SystemHealth', () => {
     expect(screen.getByText(/Authentication failed/)).toBeTruthy()
   })
 
-  it('shows Turkish labels and renders nothing when the request fails', async () => {
-    const { container, rerender } = render(<SystemHealth language="tr" apiRequest={vi.fn().mockResolvedValue(healthy)} />)
-    await waitFor(() => expect(screen.getByText('Her şey normal görünüyor.')).toBeTruthy())
-    rerender(<SystemHealth language="tr" apiRequest={vi.fn().mockRejectedValue(new Error('x'))} />)
-    await waitFor(() => expect(container.querySelector('section')).toBeNull())
+  it.each([
+    ['tr', 'Sistem sağlığı yükleniyor…', 'Sistem sağlığına ulaşılamıyor.', 'Her şey normal görünüyor.'],
+    ['en', 'Loading system health…', 'System health is unavailable.', 'Everything reports normally.'],
+  ] as const)('recovers after an initial failure in %s', async (language, loading, error, normal) => {
+    vi.useFakeTimers()
+    const api = vi.fn().mockRejectedValueOnce(new Error('private')).mockResolvedValue(healthy)
+    render(<SystemHealth language={language} apiRequest={api} />)
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe(loading)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(status.textContent).toContain(error)
+    expect(status.textContent).not.toContain('private')
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+    expect(status.textContent).toBe(normal)
+  })
+
+  it('marks retained results as stale and clears the warning on recovery', async () => {
+    vi.useFakeTimers()
+    const api = vi.fn().mockResolvedValueOnce(healthy).mockRejectedValueOnce(new Error()).mockResolvedValue(healthy)
+    render(<SystemHealth language="tr" apiRequest={api} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+    expect(screen.getByRole('status').textContent).toContain('Bilinen son durum')
+    expect(screen.getByText('azure-prod')).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+    expect(screen.getByRole('status').textContent).toBe('Her şey normal görünüyor.')
+  })
+
+  it('does not count paused connectors as failures', async () => {
+    const api = vi.fn().mockResolvedValue({
+      ...healthy, connectors: [{ ...healthy.connectors[0], enabled: false, healthy: false }],
+    })
+    render(<SystemHealth language="en" apiRequest={api} />)
+    expect(await screen.findByText('Paused')).toBeTruthy()
+    expect(screen.getByText('Everything reports normally.')).toBeTruthy()
   })
 })
