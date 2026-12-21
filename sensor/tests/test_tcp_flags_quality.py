@@ -18,7 +18,8 @@ class TcpFlagsQualityTests(unittest.TestCase):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         flow = ("tcp", ip.src, ip.dst, 12345, 443)
         for fields in ({}, {"flags": None}, {"flags": "bad"}, {"flags": 2.5},
-                       {"flags": -510}, {"flags": 0x202}):
+                       {"flags": -510}, {"flags": 0x202}, {"flags": "+2"},
+                       {"flags": " 2 "}, {"flags": "\u0662"}, {"flags": "0_2"}):
             with self.subTest(fields=fields):
                 seen = {("udp", ip.src, ip.dst, 12345, 443): 1.0}
                 original = seen.copy()
@@ -38,11 +39,12 @@ class TcpFlagsQualityTests(unittest.TestCase):
 
     def test_initial_syn_flags(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
-        for syn in (0x02, 0xC2):  # SYN, SYN with ECE and CWR
+        for syn in (0x02, 0xC2, "2", "002", "194"):  # SYN, SYN with ECE and CWR
             with self.subTest(syn=syn):
                 seen = {}
                 output = SimpleQueue()
-                for flags in (syn | 0x01, syn | 0x04, syn | 0x10, 0, syn):
+                bits = int(syn)
+                for flags in (bits | 0x01, bits | 0x04, bits | 0x10, 0, syn):
                     tcp = SimpleNamespace(sport=12345, dport=443, flags=flags)
                     sensor.parse_packet(
                         {sensor.IP: ip, sensor.TCP: tcp},

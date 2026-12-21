@@ -170,6 +170,29 @@ def test_zeek_connection_id_field_precedence(
     assert (event["src_ip"], event["src_port"], event["dst_ip"], event["dst_port"]) == expected
 
 
+@pytest.mark.parametrize(
+    ("orig_p", "resp_p", "expected"),
+    [
+        (0, 65535, (0, 65535)),
+        (65535, 0, (65535, 0)),
+        (-1, 443, (None, 443)),
+        (65536, 443, (None, 443)),
+        (51000, -1, (51000, None)),
+        (51000, 65536, (51000, None)),
+    ],
+)
+def test_zeek_connection_port_boundaries(
+    orig_p: int, resp_p: int, expected: tuple[int | None, int | None]
+) -> None:
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20", "orig_p": orig_p, "resp_p": resp_p},
+    }
+    event = ADAPTERS["zeek_json"](raw, 1)
+
+    assert (event["src_port"], event["dst_port"]) == expected
+
+
 @pytest.mark.parametrize("suffix", ["", "X"], ids=["at-limit", "over-limit"])
 def test_zeek_connection_uid_length_limit(suffix: str) -> None:
     expected = "C" * (MAX_FIELD - 1) + "Z"

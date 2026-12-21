@@ -516,6 +516,8 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
         raw_flags = getattr(tcp, "flags", None)
         if isinstance(raw_flags, float):
             return
+        if isinstance(raw_flags, str) and not (raw_flags.isascii() and raw_flags.isdecimal()):
+            return
         try:
             flags = int(raw_flags)
         except (TypeError, ValueError, OverflowError):

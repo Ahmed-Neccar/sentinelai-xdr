@@ -5,7 +5,7 @@ import { X } from 'lucide-react'
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
 function isAvailable(control: HTMLElement) {
-  if (control.matches(':disabled,input[type="hidden"]') || control.closest('[hidden],[inert]')) return false
+  if (control.tabIndex < 0 || control.matches(':disabled,input[type="hidden"]') || control.closest('[hidden],[inert]')) return false
   if (getComputedStyle(control).visibility !== 'visible') return false
   for (let node: HTMLElement | null = control; node; node = node.parentElement) {
     if (getComputedStyle(node).display === 'none') return false
@@ -28,7 +28,7 @@ export default function Modal({ title, closeLabel, onClose, children, busy = fal
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) { onClose(); return }
       if (event.key !== 'Tab') return
-      const items = [...element.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      const items = [...element.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(isAvailable)
       if (!items.length) return
       const first = items[0]
       const last = items[items.length - 1]
