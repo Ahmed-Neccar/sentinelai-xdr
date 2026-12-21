@@ -20,7 +20,7 @@ with patch.dict(sys.modules, live_sensor=sensor):
 class Commercial(unittest.TestCase):
     def test_policy(self):
         # Exercise route bodies without starting the application or connecting to a DB.
-        tree = ast.parse(Path("backend/app/api/v1/ingest.py").read_text(encoding="utf8"))
+        tree = ast.parse((Path(__file__).resolve().parents[2] / "backend/app/api/v1/ingest.py").read_text(encoding="utf8"))
         names = {"DeliveryPolicy", "assign_policy", "connection_state", "live_capture_heartbeat",
                  "list_registered_sensors"}
         tree.body = [n for n in tree.body if getattr(n, "name", "") in names]
