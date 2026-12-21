@@ -17,6 +17,11 @@ SentinelAI stores imported and live telemetry using the versioned `NormalizedEve
 | `schema_version` | Canonical contract version | Must equal `1` |
 | `dedup_key` | Source event identity when available | Optional, at most 256 characters |
 
+## How `event_time` is normalized
+
+- Without a time zone, the validator assumes UTC and keeps the clock time. For example, `2026-01-15T12:00:00` becomes `2026-01-15T12:00:00Z`.
+- With a time zone, the validator converts the timestamp to UTC. For example, `2026-01-15T12:00:00+03:00` becomes `2026-01-15T09:00:00Z`.
+
 ## Relationship to ECS / OSSEM
 
 Version 1 is SentinelAI's compatibility envelope, not a claim of full ECS or OSSEM conformance. The current direct mappings are:

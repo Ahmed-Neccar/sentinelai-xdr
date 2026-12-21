@@ -18,8 +18,13 @@ export default function Stepper({ steps, currentIndex, failedAt, label }: { step
         const state = stateOf(position)
         return (
           <li key={step.key} className={`step ${state}`} aria-current={state === 'current' ? 'step' : undefined}>
-            <span className="step-dot">{state === 'done' ? <Check size={12} /> : state === 'failed' ? <X size={12} /> : position + 1}</span>
+            <span className="step-dot">{state === 'done' ? <Check aria-hidden="true" size={12} /> : state === 'failed' ? <X aria-hidden="true" size={12} /> : position + 1}</span>
             <span className="step-label">{step.label}</span>
+            {(state === 'done' || state === 'failed') && (
+              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
+                {state === 'done' ? 'Completed' : 'Failed'}
+              </span>
+            )}
           </li>
         )
       })}

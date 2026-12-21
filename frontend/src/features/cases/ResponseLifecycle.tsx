@@ -19,7 +19,7 @@ export default function ResponseLifecycle({ action, language }: { action: Pick<R
   const steps = LIFECYCLE_STEPS.map(key => ({ key, label: t(({ proposed: 'Proposed', approved: 'Approved', dispatched: 'Dispatched', executed: 'Executed' })[key]) }))
   return (
     <div className="lifecycle">
-      <Stepper steps={steps} currentIndex={index} failedAt={failedAt} label={t('Response action progress')} />
+      <Stepper steps={steps} currentIndex={failedAt ?? index} failedAt={failedAt} label={t('Response action progress')} />
       {ended && <p className={failedAt !== undefined ? 'lifecycle-end bad' : 'lifecycle-end'}>{t(END_TEXT[ended] ?? ended)}{action.enforcement_detail ? ` — ${action.enforcement_detail}` : ''}</p>}
     </div>
   )

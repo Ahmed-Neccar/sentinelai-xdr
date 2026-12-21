@@ -83,3 +83,51 @@ def test_bulk_insert_counts_new_rows_and_duplicates(tmp_path) -> None:
             set_organization_context(db, organization_id)
             db.execute(delete(Organization).where(Organization.id == organization_id))
             db.commit()
+
+
+def test_mixed_pilot_import_quarantines_invalid_row_on_each_attempt(tenant, tmp_path) -> None:
+    records = [
+        {"event_type": "process.start", "host_id": "lab-pc", "process_name": "notepad.exe"},
+        {
+            "event_type": "network.connection",
+            "host_id": "lab-pc",
+            "src_ip": "192.0.2.10",
+            "dst_ip": "198.51.100.20",
+            "dst_port": 443,
+            "protocol": "tcp",
+        },
+        *[
+            {"event_type": "auth.failure", "src_ip": "192.0.2.30", "username": "lab-user"}
+            for _ in range(8)
+        ],
+        {
+            "event_type": "auth.success",
+            "src_ip": "192.0.2.40",
+            "username": "lab-control",
+            "token": "synthetic-marker",
+        },
+        {"event_type": "auth.failure", "src_ip": "invalid"},
+    ]
+    for i, record in enumerate(records):
+        record["event_time"] = f"2026-01-15T12:{i // 6:02d}:{i % 6}0Z"
+        record["dedup_key"] = f"pilot26-{i + 1}"
+
+    for accepted, duplicates in [(11, 0), (0, 11)]:
+        stats = _run(tenant.organization_id, tmp_path, "pilot26.json", records)
+        assert stats["accepted"] == accepted
+        assert stats["duplicates"] == duplicates
+        assert stats["quarantined"] == 1
+        assert stats["quarantine_samples"] == [{"row": 12, "error": "Invalid src_ip"}]
+        with tenant.session() as db:
+            events = db.scalars(select(SecurityEvent)).all()
+            assert len(events) == 11
+            stored = {event.dedup_key: event for event in events}
+            assert set(stored) == {row["dedup_key"] for row in records[:-1]}
+            assert stored["pilot26-1"].attributes["process_name"] == "notepad.exe"
+            assert stored["pilot26-2"].dst_port == 443
+            assert stored["pilot26-2"].attributes["protocol"] == "tcp"
+            assert sum(event.event_type == "auth.failure" for event in events) == 8
+            control = stored["pilot26-11"]
+            assert control.event_type == "auth.success"
+            assert control.raw_payload == {**records[10], "token": "[redacted]"}
+            assert "synthetic-marker" not in str(control.attributes)
