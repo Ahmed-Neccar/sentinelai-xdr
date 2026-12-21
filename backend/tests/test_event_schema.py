@@ -60,6 +60,27 @@ def test_schema_validation_quarantines_bad_fields_without_echoing_values() -> No
     assert "not-an-ip" not in error.value.message
 
 
+@pytest.mark.parametrize(
+    ("byte_fields", "expected"),
+    [
+        ({"orig_bytes": 120, "resp_bytes": 350}, 470),
+        ({"orig_bytes": 120}, 120),
+        ({"resp_bytes": 350}, 350),
+        ({}, 0),
+    ],
+)
+def test_zeek_connection_total_bytes(byte_fields: dict[str, int], expected: int) -> None:
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "uid": "C-byte-count",
+        "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+        **byte_fields,
+    }
+    event = validate_normalized_event(ADAPTERS["zeek_json"](raw, 1), 1)
+
+    assert event["attributes"]["bytes"] == expected
+
+
 def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     event = ADAPTERS["zeek_json"](
         {
