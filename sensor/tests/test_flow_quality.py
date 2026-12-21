@@ -14,6 +14,26 @@ with (
 
 
 class FlowQualityTests(unittest.TestCase):
+    @patch.object(sensor.time, "monotonic", return_value=30.0)
+    def test_dedup_key_depends_on_host_and_interface(self, _monotonic):
+        packet = {
+            sensor.IP: SimpleNamespace(src="192.0.2.1", dst="192.0.2.2"),
+            sensor.UDP: SimpleNamespace(sport=12345, dport=53),
+        }
+
+        def event_key(host, interface):
+            output = SimpleQueue()
+            sensor.parse_packet(packet, interface=interface, host=host, seen={}, output=output)
+            event = output.get_nowait()
+            self.assertEqual(event["src_ip"], "192.0.2.1")
+            self.assertEqual(event["host_id"], host)
+            return event["dedup_key"]
+
+        key = event_key("host-a", "fake0")
+        self.assertEqual(key, event_key("host-a", "fake0"))
+        self.assertNotEqual(key, event_key("host-b", "fake0"))
+        self.assertNotEqual(key, event_key("host-a", "fake1"))
+
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
