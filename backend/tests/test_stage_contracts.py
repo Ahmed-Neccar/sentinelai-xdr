@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -15,15 +15,14 @@ def test_saved_search_is_scoped_and_stable():
             "create table security_events (id text, organization_id text, host_id text, "
             "event_type text, severity text, event_time datetime)"
         )
+        stamp = (datetime.now(UTC) - timedelta(hours=1)).replace(tzinfo=None).isoformat(" ")
         for i in range(1, 5):
             db.connection().exec_driver_sql(
                 "insert into security_events values(?, ?, 'pc_1', 'login', 'low', ?)",
                 (
                     UUID(int=i).hex,
                     UUID(int=1 if i < 4 else 2).hex,
-                    "2020-01-01 00:00:00.000000"
-                    if i == 3
-                    else datetime.now(UTC).replace(tzinfo=None).isoformat(" "),
+                    "2020-01-01 00:00:00.000000" if i == 3 else stamp,
                 ),
             )
         criteria = EventSearch(host="pc_1", query="_")
@@ -51,3 +50,32 @@ def test_source_counts_preserve_unknowns():
         "accepted": 3,
         "quarantined": None,
     }
+
+
+def test_rule_preview_and_revert(monkeypatch):
+    from unittest.mock import Mock
+
+    from app.api.v1 import detections as api
+    from app.core.errors import AppError
+
+    rule = SimpleNamespace(
+        rule_id="test",
+        current_version=2,
+        versions=[
+            SimpleNamespace(version=i, severity="low", spec={"threshold": i}) for i in (1, 2)
+        ],
+    )
+    db = Mock()
+    db.scalar.return_value = rule
+    actor = SimpleNamespace(id=UUID(int=3), organization_id=UUID(int=1))
+    audit = Mock()
+    monkeypatch.setattr(api, "write_audit", audit)
+    args = (UUID(int=2), api.VersionSelection(expected_current=2, target=1), db, actor)
+    assert api.preview_version(*args)["changed_fields"] == ["threshold"]
+    assert rule.current_version == 2
+    api.activate_version(*args)
+    assert rule.current_version == 1
+    db.commit.assert_called_once()
+    audit.assert_called_once()
+    with pytest.raises(AppError):
+        api.activate_version(*args)

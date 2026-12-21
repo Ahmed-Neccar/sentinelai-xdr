@@ -187,3 +187,66 @@ def _rule(rule: DetectionRule) -> dict:
             {"version": v.version, "severity": v.severity, "spec": v.spec} for v in rule.versions
         ],
     }
+
+
+class VersionSelection(BaseModel):
+    expected_current: int
+    target: int
+
+
+def _compare_versions(rule: DetectionRule, selection: VersionSelection) -> dict:
+    if rule.current_version != selection.expected_current:
+        raise AppError(409, "version_changed", "Refresh rule versions before proceeding")
+    versions = {v.version: v for v in rule.versions}
+    current = versions.get(rule.current_version)
+    target = versions.get(selection.target)
+    if current is None or target is None:
+        raise AppError(404, "version_missing", "Rule version unavailable")
+    keys = current.spec.keys() | target.spec.keys()
+    return {
+        "current": current.version,
+        "target": target.version,
+        "severity_before": current.severity,
+        "severity_after": target.severity,
+        "changed_fields": sorted(
+            k
+            for k in keys
+            if k not in current.spec or k not in target.spec or current.spec[k] != target.spec[k]
+        ),
+    }
+
+
+@router.post("/rules/{rule_pk}/preview")
+def preview_version(rule_pk: UUID, payload: VersionSelection, db: DbDep, actor: Admin) -> dict:
+    rule = db.scalar(
+        select(DetectionRule).where(
+            DetectionRule.id == rule_pk, DetectionRule.organization_id == actor.organization_id
+        )
+    )
+    if rule is None:
+        raise AppError(404, "not_found", "Rule not found")
+    return _compare_versions(rule, payload)
+
+
+@router.post("/rules/{rule_pk}/activate")
+def activate_version(rule_pk: UUID, payload: VersionSelection, db: DbDep, actor: Admin) -> dict:
+    rule = db.scalar(
+        select(DetectionRule)
+        .where(DetectionRule.id == rule_pk, DetectionRule.organization_id == actor.organization_id)
+        .with_for_update()
+    )
+    if rule is None:
+        raise AppError(404, "not_found", "Rule not found")
+    change = _compare_versions(rule, payload)
+    if rule.current_version != payload.target:
+        rule.current_version = payload.target
+        write_audit(
+            db,
+            actor_id=actor.id,
+            action="rule.activate",
+            target_type="rule",
+            target_id=rule.rule_id,
+            details={"from": change["current"], "to": payload.target},
+        )
+        db.commit()
+    return change
