@@ -19,6 +19,28 @@ class PortQualityTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(sensor._parse_port(value), expected)
 
+    def test_missing_ports_do_not_interrupt_capture(self):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
+            for ports in ({"sport": 12345}, {"dport": 53}, {}):
+                with self.subTest(protocol=protocol, ports=ports):
+                    output = SimpleQueue()
+                    seen = {}
+
+                    def submit(**fields):
+                        sensor.parse_packet(
+                            {sensor.IP: ip, layer: SimpleNamespace(flags=2, **fields)},
+                            interface="fake", host="test", seen=seen, output=output,
+                        )
+
+                    submit(**ports)
+                    self.assertTrue(output.empty())
+                    self.assertEqual(seen, {})
+                    submit(sport=12345, dport=53)
+                    event = output.get_nowait()
+                    self.assertEqual(event["protocol"], protocol)
+                    self.assertEqual((event["src_port"], event["dst_port"]), (12345, 53))
+
     def test_invalid_ports_do_not_interrupt_capture(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
