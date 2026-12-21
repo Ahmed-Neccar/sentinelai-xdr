@@ -88,7 +88,7 @@ def search(
         "page": page,
         "size": size,
         "total": total,
-        "items": list(rows),
+        "items": [dict(row) for row in rows],
     }
 
 
