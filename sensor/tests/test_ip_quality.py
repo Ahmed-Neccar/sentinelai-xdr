@@ -47,6 +47,27 @@ class IPQualityTests(unittest.TestCase):
                 self.assertEqual(event["capture_method"], "passive_headers_only")
                 self.assertNotIn(marker, repr(event))
 
+    def test_missing_layers_leave_state_ready_for_valid_packet(self):
+        for layer, src, dst, _, transport, protocol in self.packets():
+            with self.subTest(src=src, protocol=protocol):
+                network = {layer: SimpleNamespace(src=src, dst=dst)}
+                segment = {transport: SimpleNamespace(flags=2, sport=12345, dport=443)}
+                seen = {"existing": 1}
+                output = queue.SimpleQueue()
+                for packet in (segment, network):
+                    sensor.parse_packet(packet, interface="test", host="fixture",
+                                        seen=seen, output=output)
+                    self.assertTrue(output.empty())
+                    self.assertEqual(seen, {"existing": 1})
+
+                sensor.parse_packet({**network, **segment}, interface="test", host="fixture",
+                                    seen=seen, output=output)
+                event = output.get_nowait()
+                self.assertEqual(event["event_type"], "net.conn")
+                self.assertEqual(event["protocol"], protocol)
+                self.assertTrue(output.empty())
+                self.assertIn((protocol, src.lower(), dst, 12345, 443), seen)
+
     def test_invalid_endpoints(self):
         for layer, src, dst, wrong, transport, protocol in self.packets():
             for field in ("src", "dst"):
