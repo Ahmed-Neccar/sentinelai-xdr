@@ -114,4 +114,13 @@ Vite + React + TypeScript with project CSS. The SPA talks to `/api/v1` through t
 
 - Worker down: jobs remain `queued`/`failed` with visible status; UI does not fake completion.
 - Model missing: detectors skip ML and record `ml_status=unavailable`.
-- Malformed rows: job completes with `accepted` + `quarantined` counts; details are queryable.
+- If `load_records` raises `ValueError` (including malformed JSON) or `OSError`, the worker marks the job `failed` and sets `accepted`, `quarantined` and `duplicates` to zero.
+- After parsing, the worker quarantines non-object rows and rows for which normalization or validation raises `RowError`. It continues with the next row. Other exceptions can interrupt the job. Reading the file happens before the `load_records` exception handler, so a read error does not follow the counter reset path.
+
+## Import statistics
+
+- `accepted` counts newly inserted events.
+- `quarantined` counts non-object rows and rows rejected with `RowError` during normalization or validation. The job stores the first 50 errors in `quarantine_samples`.
+- `duplicates` counts valid rows whose deduplication key repeats within the same batch or matches an event already stored for the same organization. The database skips both kinds of duplicates without sending them to quarantine.
+
+Synthetic example: an organization already has event B. A batch contains new event A, a second copy of A, a copy of B, and one invalid row. The job reports `accepted=1`, `quarantined=1`, and `duplicates=2`.
