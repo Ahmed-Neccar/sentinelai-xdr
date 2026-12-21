@@ -205,6 +205,9 @@ def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
     event = validate_normalized_event(ADAPTERS["suricata_eve"](raw, 1), 1)
 
     assert event["event_type"] == "suricata.flow"
+    assert event["severity"] == "informational"
+    assert event["attributes"]["message"] is None
+    assert event["attributes"]["sid"] is None
     assert event["src_ip"] == "192.0.2.10"
     assert event["src_port"] == 53001
     assert event["dst_ip"] == "198.51.100.20"
