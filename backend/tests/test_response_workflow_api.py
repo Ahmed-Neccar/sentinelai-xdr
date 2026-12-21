@@ -1,4 +1,4 @@
-"""End-to-end API tests of the executed response workflow against a real database.
+"""End-to-end API tests of simulated and executed responses against a real database.
 
 They cover what unit tests cannot: routing, role checks, separation of duties,
 row-level security, the signed sensor exchange and the audit trail together.
@@ -10,7 +10,7 @@ import json
 import os
 import time
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from app.core.security import hash_password
@@ -99,6 +99,88 @@ class Sensor:
             f"/api/v1/ingest/live/{self.job_id}/actions/{action_id}/result",
             {"result": result, "detail": detail},
         )
+
+
+@pytest.fixture
+def simulation_case(tenant, monkeypatch):
+    from app.api.v1 import cases, ingest
+
+    def unexpected_dispatch(*args, **kwargs):
+        pytest.fail("An audit-only simulation entered the sensor execution path")
+
+    monkeypatch.setattr(cases, "notify_block_event", unexpected_dispatch)
+    monkeypatch.setattr(ingest, "_pending_response_actions", unexpected_dispatch)
+    created = tenant.client.post(
+        "/api/v1/cases", headers=tenant.headers["analyst"], json={"title": "Simulation review"}
+    )
+    assert created.status_code == 201
+    # Case creation lists available sensors. Only guard the response workflow.
+    monkeypatch.setattr(cases, "_enforcing_sensors", unexpected_dispatch)
+    return created.json()["id"]
+
+
+def _propose_simulation(tenant, case_id, role):
+    url = f"/api/v1/cases/{case_id}/responses"
+    response = tenant.client.post(
+        url,
+        headers=tenant.headers[role],
+        json={
+            "action_type": "simulate_host_isolation",
+            "target": "lab-host.example.test",
+            "rationale": "Exercise audit-only review",
+        },
+    )
+    assert response.status_code == 201
+    proposal = response.json()
+    assert proposal["status"] == "proposed"
+    return f"{url}/{proposal['id']}", proposal
+
+
+def test_simulation_requester_cannot_decide(tenant, simulation_case) -> None:
+    admin = tenant.headers["administrator"]
+    path, _ = _propose_simulation(tenant, simulation_case, "administrator")
+    for decision in ("approve", "reject"):
+        assert tenant.client.post(f"{path}/{decision}", headers=admin).status_code == 403
+    assert tenant.client.post(f"{path}/simulate", headers=admin).status_code == 409
+
+
+@pytest.mark.parametrize("decision", ["reject", "approve"])
+def test_simulation_decision_is_audited_without_dispatch(tenant, simulation_case, decision) -> None:
+    admin = tenant.headers["administrator"]
+    path, proposal = _propose_simulation(tenant, simulation_case, "analyst")
+    result = tenant.client.post(f"{path}/{decision}", headers=admin)
+    assert result.status_code == 200
+    rejected = decision == "reject"
+    state = "rejected" if rejected else "approved"
+    assert result.json()["status"] == state
+    reviewer = result.json()[f"{state}_by"]
+    assert reviewer and reviewer != proposal["requested_by"]
+    recorded = tenant.client.post(f"{path}/simulate", headers=admin)
+    expected = ["response.simulation.proposed", f"response.simulation.{state}"]
+    if rejected:
+        assert recorded.status_code == 409
+        assert tenant.client.post(f"{path}/approve", headers=admin).status_code == 409
+    else:
+        assert recorded.status_code == 200
+        assert recorded.json()["status"] == "simulated"
+        assert tenant.client.post(f"{path}/simulate", headers=admin).status_code == 409
+        expected.append("response.simulation.recorded")
+
+    with tenant.session() as db:
+        row = db.get(ResponseSimulation, UUID(proposal["id"]))
+        assert row.status == ("rejected" if rejected else "simulated")
+        assert row.sensor_id is None and row.enforcement_status is None
+        entries = db.scalars(
+            select(AuditLog)
+            .where(AuditLog.target_id == proposal["id"])
+            .order_by(AuditLog.seq)
+        ).all()
+        assert [entry.action for entry in entries] == expected
+        assert str(entries[0].actor_id) == proposal["requested_by"]
+        assert all(str(entry.actor_id) == reviewer for entry in entries[1:])
+        assert all(entry.details["case_id"] == simulation_case for entry in entries)
+        if not rejected:
+            assert entries[-1].details["execution"] == "none; audit record only"
 
 
 def _role(db, name: str) -> Role:
