@@ -1,3 +1,4 @@
+import {localDate} from '../../format'
 import type { Language } from '../../i18n'
 import './Operations.css'
 
@@ -29,7 +30,7 @@ export function Operations({language,data,generated,stale,readiness}: Props) {
   const tr = language === 'tr'
   const t = (en:string, turkish:string) => tr ? turkish : en
   const ready = readiness?.status==='ready' && readiness.database===true
-  const time = generated && Number.isFinite(Date.parse(generated)) ? new Date(generated).toLocaleString(language) : '—'
+  const time = generated && Number.isFinite(Date.parse(generated)) ? localDate(generated, language) : '—'
   return <section className="panel operations" aria-labelledby="operations-heading">
     <h2 id="operations-heading">{t('Service and ingestion','Hizmet ve veri alımı')}</h2>
     {stale && <p role="alert">{t('Refresh failed. Check the last update time.','Yenileme başarısız. Son güncelleme zamanını kontrol edin.')}</p>}

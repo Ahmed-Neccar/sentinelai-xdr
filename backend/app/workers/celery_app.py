@@ -1,7 +1,10 @@
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import after_task_publish, heartbeat_sent
 
 from app.core.config import settings
+
+from .watch import pulse
 
 celery_app = Celery(
     "sentinelai",
@@ -14,6 +17,7 @@ celery_app.conf.update(
     accept_content=["json"],
     result_serializer="json",
     task_acks_late=True,
+    worker_prefetch_multiplier=1,
     task_default_retry_delay=10,
     task_annotations={"app.workers.tasks.process_ingestion_job_task": {"max_retries": 3}},
     beat_schedule={
@@ -49,3 +53,13 @@ celery_app.conf.update(
         },
     },
 )
+
+
+@heartbeat_sent.connect
+def worker_signal(**kwargs):
+    pulse("worker")
+
+
+@after_task_publish.connect(sender="app.workers.tasks.deliver_notifications_task")
+def scheduler_signal(**kwargs):
+    pulse("scheduler")

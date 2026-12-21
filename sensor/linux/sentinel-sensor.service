@@ -1,6 +1,6 @@
 # systemd unit for the SentinelAI network sensor on Linux.
 #
-#   sudo install -d /opt/sentinel-sensor /etc/sentinel
+#   sudo install -d /opt/sentinel-sensor/runtime /opt/sentinel-sensor/spool /etc/sentinel
 #   sudo cp live_sensor.py response_actions.py windows_security.py requirements.lock /opt/sentinel-sensor/
 #   sudo python3 -m venv /opt/sentinel-sensor/venv
 #   sudo /opt/sentinel-sensor/venv/bin/pip install -r /opt/sentinel-sensor/requirements.lock
@@ -26,7 +26,7 @@ CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
 AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/sentinel-sensor/runtime
+ReadWritePaths=/opt/sentinel-sensor/runtime /opt/sentinel-sensor/spool
 ProtectHome=true
 PrivateTmp=true
 

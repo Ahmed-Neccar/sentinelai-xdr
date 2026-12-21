@@ -250,3 +250,28 @@ def activate_version(rule_pk: UUID, payload: VersionSelection, db: DbDep, actor:
         )
         db.commit()
     return change
+
+
+@router.get("/detections/{detection_id}/explanation")
+def explain_detection(
+    detection_id: UUID, db: DbDep, actor: Reader,
+    language: str = "tr", version: str = "local-v2",
+) -> dict:
+    from os import getenv
+
+    from sqlalchemy import text
+
+    from app.core.explanation import report
+
+    if getenv("LOCAL_EXPLANATIONS") != "1":
+        raise AppError(503, "disabled", "Local explanations disabled")
+
+    def fetch(sql, params):
+        return db.execute(text(sql), params).mappings().all()
+
+    try:
+        return report(actor, detection_id, fetch, language, version)
+    except ValueError as exc:
+        raise AppError(422, "invalid_option", "Invalid explanation options") from exc
+    except PermissionError as exc:
+        raise AppError(403, "forbidden", "Access denied") from exc

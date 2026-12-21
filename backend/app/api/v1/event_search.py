@@ -1,15 +1,17 @@
-"""Versioned search definitions are stored by the client and reauthorized on every run."""
+"""Versioned search definitions are optionally saved per user and reauthorized on every run."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal, Self
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.api.deps import DbDep, require_roles
+from app.core.errors import AppError
 from app.core.permissions import READ_EVENTS
+from app.core.scale import BUDGET, event_window
 from app.models import SecurityEvent
 from app.schemas.common import TokenUser
 
@@ -77,6 +79,8 @@ def search(
     size: Annotated[int, Field(ge=1, le=100)] = 20,
 ) -> dict:
     now = datetime.now(UTC)
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text(BUDGET))
     stmt = criteria.statement(actor.organization_id, now)
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     e = SecurityEvent
@@ -110,3 +114,122 @@ def summarize(criteria: EventSearch, db: DbDep, actor: Reader) -> dict:
             for row in result["items"]
         ],
     }
+
+
+class SavedSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=100)
+    criteria: EventSearch
+
+
+def _scope(actor: TokenUser) -> dict:
+    return {"org": str(actor.organization_id), "owner": str(actor.id)}
+
+
+@router.post("/saved-searches", status_code=201)
+def save_search(payload: SavedSearch, db: DbDep, actor: Reader) -> dict:
+    key = uuid4()
+    db.execute(
+        text(
+            "INSERT INTO saved_event_searches (id, organization_id, owner_id, name, criteria) "
+            "VALUES (:id, :org, :owner, :name, :criteria)"
+        ),
+        {
+            **_scope(actor),
+            "id": str(key),
+            "name": payload.name,
+            "criteria": payload.criteria.model_dump_json(),
+        },
+    )
+    db.commit()
+    return {"id": key, **payload.model_dump()}
+
+
+@router.get("/saved-searches")
+def saved_searches(
+    db: DbDep,
+    actor: Reader,
+    page: Annotated[int, Field(ge=1, le=1000000)] = 1,
+    size: Annotated[int, Field(ge=1, le=100)] = 20,
+) -> dict:
+    args = _scope(actor)
+    total = db.scalar(
+        text(
+            "SELECT count(*) FROM saved_event_searches "
+            "WHERE organization_id=:org AND owner_id=:owner"
+        ),
+        args,
+    )
+    rows = db.execute(
+        text(
+            "SELECT id, name, criteria FROM saved_event_searches "
+            "WHERE organization_id=:org AND owner_id=:owner"
+            " ORDER BY name, id LIMIT :size OFFSET :offset"
+        ),
+        {**args, "size": size, "offset": (page - 1) * size},
+    )
+    return {
+        "total": total,
+        "page": page,
+        "size": size,
+        "items": [
+            {"id": key, "name": name, "criteria": EventSearch.model_validate_json(criteria)}
+            for key, name, criteria in rows
+        ],
+    }
+
+
+@router.post("/saved-searches/{key}/run")
+def run_saved_search(
+    key: UUID,
+    db: DbDep,
+    actor: Reader,
+    page: Annotated[int, Field(ge=1, le=1000000)] = 1,
+    size: Annotated[int, Field(ge=1, le=100)] = 20,
+) -> dict:
+    raw = db.scalar(
+        text(
+            "SELECT criteria FROM saved_event_searches "
+            "WHERE organization_id=:org AND owner_id=:owner"
+            " AND id=:id"
+        ),
+        {**_scope(actor), "id": str(key)},
+    )
+    if raw is None:
+        raise AppError(404, "not_found", "Saved search not found")
+    return search(EventSearch.model_validate_json(raw), db, actor, page, size)
+
+
+@router.delete("/saved-searches/{key}")
+def delete_saved_search(key: UUID, db: DbDep, actor: Reader) -> dict:
+    deleted = db.scalar(
+        text(
+            "DELETE FROM saved_event_searches "
+            "WHERE organization_id=:org AND owner_id=:owner AND id=:id RETURNING id"
+        ),
+        {**_scope(actor), "id": str(key)},
+    )
+    if deleted is None:
+        raise AppError(404, "not_found", "Saved search not found")
+    db.commit()
+    return {"id": key, "deleted": True}
+
+
+@router.get("/event-window")
+def window(
+    db: DbDep,
+    actor: Reader,
+    before_time: AwareDatetime | None = None,
+    before_id: UUID | None = None,
+    size: Annotated[int, Field(ge=1, le=100)] = 50,
+) -> dict:
+    if (before_time is None) != (before_id is None):
+        raise AppError(400, "invalid_cursor", "Provide both event time and ID")
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text(BUDGET))
+    return event_window(
+        lambda sql, args: db.execute(text(sql), args).mappings(),
+        actor.organization_id,
+        size,
+        (before_time, before_id) if before_time else None,
+    )

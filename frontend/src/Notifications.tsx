@@ -1,3 +1,4 @@
+import {localDate} from './format'
 import { useCallback, useEffect, useState } from 'react'
 import { Bell, RefreshCw } from 'lucide-react'
 import { translate, type Language } from './i18n'
@@ -128,7 +129,7 @@ export default function Notifications({
   }
 
   const date = (value?: string) => value
-    ? new Date(value).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')
+    ? localDate(value, language)
     : '—'
   const state = (item: Row) => !item.enabled
     ? ['disabled', 'Paused']

@@ -1,3 +1,4 @@
+import {localDate} from '../../format'
 import type { Language } from '../../i18n'
 import { SENSOR_ONLINE_MS, type SensorRow } from '../../services/sensors'
 
@@ -28,7 +29,7 @@ export function SensorContact({ sensor, language, now = Date.now() }: Props) {
   return (
     <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
       <span>{state}</span>
-      <small><time dateTime={stamp}>{new Date(time).toLocaleString(language)}</time></small>
+      <small><time dateTime={stamp}>{localDate(time, language)}</time></small>
     </div>
   )
 }

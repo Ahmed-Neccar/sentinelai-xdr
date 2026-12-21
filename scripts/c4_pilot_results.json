@@ -1,0 +1,35 @@
+{
+  "simulation": true,
+  "script_sha256": "d841bc5bfe7b04451fda0c55109e6ad59c11003585a49896be747bf66c084061",
+  "operator": "AI-04",
+  "runs": [
+    {
+      "run": 1,
+      "metrics": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 1,
+        "tn": 2,
+        "precision": 0.5,
+        "recall": 0.5,
+        "fpr": 0.3333333333333333
+      },
+      "rollback": "baseline restored",
+      "evidence": "cb8665bca5f1076bee5752ccfb826fe86afea76ec3efebbc61e3c841e72ee1d1"
+    },
+    {
+      "run": 2,
+      "metrics": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 1,
+        "tn": 2,
+        "precision": 0.5,
+        "recall": 0.5,
+        "fpr": 0.3333333333333333
+      },
+      "rollback": "baseline restored",
+      "evidence": "cb8665bca5f1076bee5752ccfb826fe86afea76ec3efebbc61e3c841e72ee1d1"
+    }
+  ]
+}

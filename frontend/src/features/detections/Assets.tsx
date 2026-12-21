@@ -1,3 +1,4 @@
+import {localDate} from '../../format'
 import { useState } from 'react'
 import type { Language } from '../../i18n'
 import type { EvidenceEvent } from '../../services/detections'
@@ -24,7 +25,7 @@ export function Assets({ events, language }: { events: EvidenceEvent[]; language
   }
   if (!assets.size) return <p role="status">{tr?'Bağlı olaylarda varlık bulunamadı.':'No assets in linked events.'}</p>
   const active = assets.get(selected)
-  const stamp = (s:string) => Number.isFinite(Date.parse(s)) ? new Date(s).toLocaleString(language) : '—'
+  const stamp = (s:string) => Number.isFinite(Date.parse(s)) ? localDate(s, language) : '—'
   return <div style={{overflowWrap:'anywhere',padding:12}}>
     <label>{tr?'Varlık seç':'Select asset'}
       <select style={{maxWidth:'100%'}} value={active ? selected : ''} onChange={e=>setSelected(e.target.value)}>

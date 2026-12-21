@@ -1,0 +1,80 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {DatabaseSync} from 'node:sqlite'
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {current,upgrade,rollback,pack,install} from './distribution.mjs'
+import {handle,server} from './management.mjs'
+
+const [cert,key]=execFileSync('pwsh',['-NoProfile','-Command',`
+$r=[System.Security.Cryptography.RSA]::Create(2048)
+$q=[System.Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=localhost",$r,"SHA256",[System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$c=$q.CreateSelfSigned([DateTimeOffset]::Now.AddMinutes(-1),[DateTimeOffset]::Now.AddDays(1))
+$c.ExportCertificatePem()
+"---split---"
+$r.ExportPkcs8PrivateKeyPem()
+`],{encoding:'utf8'}).split('---split---').map(x=>x.trim())
+function setup(t) {
+  const tmp=mkdtempSync(resolve('.dist-test-'))
+  t.after(()=>rmSync(tmp,{recursive:true,force:true}))
+  const root=join(tmp,'site')
+  writeFileSync(join(tmp,'cert'),cert)
+  writeFileSync(join(tmp,'key'),key)
+  execFileSync(process.execPath,['scripts/distribution.mjs','install',root,join(tmp,'cert'),join(tmp,'key'),'localhost'])
+  return root
+}
+test('C1-23 TLS and unique admin',async t=>{
+  const root=setup(t)
+  assert.throws(()=>install(root+'bad',cert,key,'wrong.test'))
+  assert.throws(()=>install(root,cert,key,'localhost'))
+  const s=server(current(root),root)
+  assert(!s.listening)
+  await new Promise(done=>{s.once('close',done);s.close()})
+  const db=new DatabaseSync(join(current(root),'commercial.db'))
+  try {
+    assert.equal(db.prepare('SELECT length(digest) n FROM administrator').get().n,32)
+  } finally {db.close()}
+})
+test('C1-22 multi-customer API',t=>{
+  const root=setup(t)
+  const db=new DatabaseSync(join(current(root),'commercial.db'))
+  const auth='Bearer '+readFileSync(join(root,'admin.token'),'utf8')
+  const call=(path,data,token=auth)=>handle(db,data===null?'DELETE':data?'PUT':'GET',
+    '/api/v1/commercial/'+path,token,JSON.stringify(data))
+  try {
+    assert.equal(call('customers',undefined,'Bearer '+'x'.repeat(43))[0],401)
+    for(const id of ['a','b']) assert.equal(call('customers/'+id,{name:id})[0],200)
+    assert.equal(call('customers')[1].length,2)
+    assert.equal(call('organizations/o',{name:'org',customer:'a'})[0],200)
+    assert.equal(call('organizations/o',{name:'org',customer:'b'})[0],409)
+    assert.equal(call('organizations/o')[1].customer,'a')
+    assert.equal(call('support/b',{tier:'priority'})[0],200)
+    assert.equal(call('support/a')[0],404)
+    assert.equal(call('entitlements/o',{plan:'Starter',seats:51})[0],422)
+    assert.equal(call('entitlements/o',{plan:'Starter',seats:50})[0],200)
+    assert.equal(call('customers/a',null)[0],409)
+    assert.equal(call('support/b',null)[0],204)
+  } finally {db.close()}
+})
+test('C1-24 staged migration, health failure and rollback',t=>{
+  const root=setup(t), old=current(root), file=join(root,'release.gz')
+  const digest=pack(file)
+  const db=new DatabaseSync(join(old,'commercial.db'))
+  db.exec("INSERT INTO customers VALUES ('a','Alpha')")
+  db.close()
+  assert.throws(()=>upgrade(root,file,'invalid'))
+  assert.throws(()=>upgrade(root,file,digest,()=>false))
+  assert.equal(current(root),old)
+  upgrade(root,file,digest)
+  for(const [name,v] of [['before.db',1],['commercial.db',2]]) {
+    const copy=new DatabaseSync(join(current(root),name),{readOnly:true})
+    try {
+      assert.equal(copy.prepare('PRAGMA user_version').get().user_version,v)
+      assert.equal(copy.prepare('SELECT name FROM customers').get().name,'Alpha')
+    } finally {copy.close()}
+  }
+  rollback(root)
+  assert.equal(current(root),old)
+})
+

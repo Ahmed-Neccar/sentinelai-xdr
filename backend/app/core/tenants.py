@@ -5,6 +5,7 @@ from getpass import getpass
 
 from sqlalchemy import select
 
+from app.audit.service import write_audit
 from app.core.bootstrap import seed_roles, seed_rules
 from app.core.security import hash_password
 from app.db.session import SessionLocal, set_organization_context
@@ -38,6 +39,9 @@ def create_organization(slug: str, name: str, email: str, password: str) -> None
         if administrator is None:
             raise RuntimeError("Administrator role is missing")
         db.add(UserRole(user_id=user.id, role_id=administrator.id))
+        write_audit(db, actor_id=None, action="organization.create",
+                    target_type="organization", target_id=str(organization.id),
+                    details={"initial_admin_id": str(user.id)})
         db.commit()
 
 

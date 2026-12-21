@@ -1,3 +1,4 @@
+import {localDate} from '../../format'
 import type { Language } from '../../i18n'
 
 type Stats = { accepted?: number; duplicates?: number; quarantined?: number }
@@ -27,7 +28,7 @@ export function Counts({ stats, language }: { stats?: Stats; language: Language 
 export function JobSummary({ job, language }: { job?: Job; language: Language }) {
   if (!job) return <small>{language==='tr'?'Son kayıtlarda eşleşme yok':'No matching recent job'}</small>
   return <>
-    <time dateTime={job.created_at}>{new Date(job.created_at).toLocaleString(language)}</time>
+    <time dateTime={job.created_at}>{localDate(job.created_at, language)}</time>
     <Counts stats={job.stats} language={language}/>
   </>
 }

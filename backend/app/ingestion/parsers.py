@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.ingestion.container_events import docker, kubernetes
 from app.ingestion.normalize import (
     SCHEMA_VERSION,
     first,
@@ -49,7 +50,25 @@ def _dict_or_empty(value: Any) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+# Canonical v1 event types and their coverage families.
+COVERAGE_V1 = {
+    "process.start": "process",
+    "auth.success": "session",
+    "auth.failure": "session",
+    "file.create": "file",
+    "file.modify": "file",
+    "file.delete": "file",
+    "net.conn": "network",
+    "identity.user.create": "identity",
+    "identity.group.change": "identity",
+    "cloud.aws.cloudtrail": "cloud",
+    "cloud.azure.activity": "cloud",
+}
+
+
 def normalize_generic(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
+    if str(raw.get("schema_version", SCHEMA_VERSION)) != str(SCHEMA_VERSION):
+        raise RowError(row_number, "Unsupported event schema version")
     event_time = parse_dt(
         first(raw.get("event_time"), raw.get("timestamp"), raw.get("@timestamp"), raw.get("ts"))
     )
@@ -74,6 +93,10 @@ def normalize_generic(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
         "host_id": _clip(first(raw.get("host_id"), raw.get("host"), raw.get("hostname"))),
         "severity": parse_severity(raw.get("severity")),
         "attributes": {
+            **({"event_family": COVERAGE_V1[str(event_type).strip()]}
+               if str(event_type).strip() in COVERAGE_V1 else {}),
+            "file_name": _clip(raw.get("file_name")),
+            "identity_id": _clip(raw.get("identity_id")),
             "username": _clip(raw.get("username")),
             "message": _clip(raw.get("message")),
             "protocol": _clip(first(raw.get("protocol"), raw.get("proto"))),
@@ -409,6 +432,8 @@ def normalize_suricata_eve(raw: dict[str, Any], row_number: int) -> dict[str, An
 
 
 ADAPTERS = {
+    "docker_events": docker,
+    "kubernetes_audit": kubernetes,
     "generic_json": normalize_generic,
     "generic_csv": normalize_generic,
     "zeek_json": normalize_zeek_conn,

@@ -11,7 +11,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.permissions import ADMIN, ANALYST, INGESTION
+from app.core.scale import FAILED, full
 from app.core.security import hash_password
 from app.ingestion.parsers import RowError, normalize_generic, validate_normalized_event
 from app.ingestion.service import safe_filename
@@ -50,6 +51,8 @@ ALLOWED_EXT = {".json", ".csv", ".log"}
 ALLOWED_ADAPTERS = {
     "generic_json",
     "generic_csv",
+    "docker_events",
+    "kubernetes_audit",
     "zeek_json",
     "suricata_eve",
     "aws_cloudtrail",
@@ -175,6 +178,10 @@ async def upload(
     ext = Path(filename).suffix.lower()
     if ext not in ALLOWED_EXT:
         raise AppError(400, "invalid_type", "Allowed extensions: .json, .csv, .log")
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
+        {"tenant": str(actor.organization_id)},
+    )
     if idempotency_key:
         existing = db.scalar(
             select(IngestionJob).where(IngestionJob.idempotency_key == idempotency_key)
@@ -188,6 +195,8 @@ async def upload(
     content = await file.read(settings.max_upload_bytes + 1)
     if len(content) > settings.max_upload_bytes:
         raise AppError(413, "payload_too_large", "File exceeds size limit")
+    if full(lambda sql, args: db.execute(text(sql), args), actor.organization_id):
+        raise AppError(429, "queue_full", "Upload queue at capacity")
     upload_root = Path(settings.upload_dir).resolve()
     upload_root.mkdir(parents=True, exist_ok=True)
     stored = upload_root / f"{uuid4()}_{filename}"
@@ -236,12 +245,14 @@ async def start_live_capture(
     registration = None
     if sensor_only and sensor_uuid is not None:
         registration = db.scalar(
-            select(SensorRegistration).where(
+            select(SensorRegistration)
+            .where(
                 or_(
                     SensorRegistration.sensor_id == sensor_uuid,
                     SensorRegistration.credential_user_id == actor.id,
                 )
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if registration is not None:
             if registration.status != "active":
@@ -322,9 +333,8 @@ async def start_live_capture(
         ).all()
         for registered_source in sources:
             registered = registered_source.config or {}
-            if (
-                registered.get("sensor_id") == payload.sensor_id
-                and (source is None or registered_source.id != source.id)
+            if registered.get("sensor_id") == payload.sensor_id and (
+                source is None or registered_source.id != source.id
             ):
                 raise AppError(
                     409,
@@ -460,14 +470,22 @@ async def live_capture_heartbeat(
     job.last_heartbeat_at = datetime.now(UTC)
     if registration is not None:
         registration.last_seen_at = job.last_heartbeat_at
+    delivery_policy = None
     if job.data_source_id is not None:
-        source = db.get(DataSource, job.data_source_id)
+        source = db.get(DataSource, job.data_source_id, with_for_update=True)
         if source is not None:
             config = dict(source.config or {})
             config["sensor_diagnostics"] = {
                 **payload.model_dump(mode="json"),
                 "reported_at": job.last_heartbeat_at.isoformat(),
             }
+            candidate = config.get("delivery_policy")
+            if (
+                registration
+                and isinstance(candidate, dict)
+                and candidate.get("sensor_id") == str(registration.sensor_id)
+            ):
+                delivery_policy = candidate
             source.config = config
     response_actions = _pending_response_actions(db, registration, job.last_heartbeat_at)
     db.commit()
@@ -475,6 +493,7 @@ async def live_capture_heartbeat(
         "job_id": job.id,
         "last_heartbeat_at": job.last_heartbeat_at,
         "diagnostics_recorded": True,
+        "delivery_policy": delivery_policy,
         # Work for this sensor only, delivered in the response to its own
         # signed request; the server never opens a connection to a host.
         "response_actions": response_actions,
@@ -610,6 +629,41 @@ def list_live_capture_sessions(db: DbDep, actor: LiveSensorUser, page_size: int 
     return sessions
 
 
+class DeliveryPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    batch_size: int = Field(ge=1, le=100)
+    flush_seconds: int = Field(ge=1, le=60)
+
+
+def connection_state(registration, now):
+    if registration.status == "revoked":
+        return "revoked"
+    seen = registration.last_seen_at
+    if seen is None:
+        return "never_seen"
+    return "online" if -60 <= (now - seen).total_seconds() <= 30 else "offline"
+
+
+@router.put("/ingest/live/sensors/{sensor_id}/policy")
+def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, _: AdminUser) -> dict:
+    device = db.scalar(
+        select(SensorRegistration)
+        .where(SensorRegistration.sensor_id == sensor_id)
+        .with_for_update()
+    )
+    if device is None:
+        raise AppError(404, "sensor_not_found", "Registered sensor not found")
+    if device.status == "revoked":
+        raise AppError(409, "sensor_revoked", "Sensor revoked")
+    source = db.get(DataSource, device.data_source_id, with_for_update=True)
+    if source is None:
+        raise AppError(404, "source_not_found", "Sensor data source not found")
+    value = {**policy.model_dump(), "sensor_id": str(sensor_id)}
+    source.config = {**(source.config or {}), "delivery_policy": value}
+    db.commit()
+    return value
+
+
 @router.get("/ingest/live/sensors")
 def list_registered_sensors(db: DbDep, _: AdminUser) -> list[dict]:
     rows = db.execute(
@@ -628,6 +682,8 @@ def list_registered_sensors(db: DbDep, _: AdminUser) -> list[dict]:
                 if registration.public_key
                 else None
             ),
+            "connection": connection_state(registration, datetime.now(UTC)),
+            "delivery_policy": (source.config or {}).get("delivery_policy"),
             "credential_email": email,
             "source_name": source.name,
             "status": registration.status,
@@ -1127,3 +1183,9 @@ def _job(job: IngestionJob) -> dict:
         "completed_at": job.completed_at,
         "data_source_id": job.data_source_id,
     }
+
+
+@router.get("/ingest/dead-letter")
+def dead_letter(db: DbDep, actor: AdminUser) -> list[dict]:
+    rows = db.execute(text(FAILED), {"org": actor.organization_id}).mappings()
+    return [dict(row) for row in rows]

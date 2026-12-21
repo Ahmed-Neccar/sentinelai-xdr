@@ -1,3 +1,4 @@
+import {localDate} from './format'
 import { useCallback, useEffect, useState } from 'react'
 import { MonitorSmartphone } from 'lucide-react'
 import { translate, type Language } from './i18n'
@@ -47,7 +48,7 @@ export default function Sessions({
     }
   }
 
-  const when = (value: string) => new Date(value).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')
+  const when = (value: string) => localDate(value, language)
   if (!items) return null
   const others = items.filter(item => !item.current)
 

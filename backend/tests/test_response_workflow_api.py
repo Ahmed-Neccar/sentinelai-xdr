@@ -450,3 +450,55 @@ def test_executed_response_actions_end_to_end() -> None:
             set_organization_context(db, organization_id)
             db.execute(delete(Organization).where(Organization.id == organization_id))
             db.commit()
+
+def test_commercial_trace_to_ingestion(tenant, tmp_path):
+    from app.core.bootstrap import seed_rules
+    from app.models.entities import CaseDetection, Detection, DetectionEvidence, SecurityEvent
+
+    from test_bulk_ingest_api import _run
+
+    with tenant.session() as db:
+        seed_rules(db)
+        db.commit()
+    now = datetime.now(UTC)
+    records = [
+        dict(event_time=(now - timedelta(seconds=i)).isoformat(), event_type="auth.failure",
+             src_ip="192.0.2.7", host_id="lab-host.example.test", dedup_key=str(uuid4()))
+        for i in range(10)
+    ]
+    stats = _run(tenant.organization_id, tmp_path, "commercial.json", records)
+    assert stats["accepted"] == len(records)
+    assert stats["duplicates"] == stats["quarantined"] == 0
+    with tenant.session() as db:
+        detection = db.scalars(select(Detection).where(
+            Detection.rule_id == "auth_bruteforce")).one()
+        detection_id = str(detection.id)
+        job = db.scalars(select(SecurityEvent.ingestion_job_id).distinct()).one()
+        assert job is not None
+
+    analyst = tenant.headers["analyst"]
+    admin = tenant.headers["administrator"]
+    client = tenant.client
+    created = client.post("/api/v1/cases", headers=analyst,
+                          json={"title": "Lab review", "detection_ids": [detection_id]})
+    assert created.status_code == 201
+    case_id = created.json()["id"]
+    reviewed = client.patch(f"/api/v1/cases/{case_id}", headers=analyst,
+                            json={"status": "investigating"})
+    assert reviewed.json()["status"] == "investigating"
+    path, proposal = _propose_simulation(tenant, case_id, "analyst")
+    assert client.post(path + "/approve", headers=admin).status_code == 200
+    assert client.post(path + "/simulate", headers=admin).json()["status"] == "simulated"
+
+    with tenant.session() as db:
+        audit = db.scalars(select(AuditLog).where(
+            AuditLog.target_id == proposal["id"],
+            AuditLog.action == "response.simulation.recorded")).one()
+        assert audit.details["execution"] == "none; audit record only"
+        assert audit.details["case_id"] == case_id
+        trace = (select(SecurityEvent.ingestion_job_id)
+                 .join(DetectionEvidence, DetectionEvidence.event_id == SecurityEvent.id)
+                 .join(CaseDetection, CaseDetection.detection_id == DetectionEvidence.detection_id)
+                 .where(CaseDetection.case_id == UUID(audit.details["case_id"]),
+                        CaseDetection.detection_id == UUID(detection_id)))
+        assert set(db.scalars(trace)) == {job}

@@ -1,3 +1,4 @@
+import {localDate} from './format'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { KeyRound, Trash2 } from 'lucide-react'
 import { translate, type Language } from './i18n'
@@ -90,7 +91,7 @@ export default function Identity({
   }
 
   const roleLabel = (value: string) => t(ROLES.find(([key]) => key === value)?.[1] ?? value)
-  const when = (value?: string) => value ? new Date(value).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US') : '—'
+  const when = (value?: string) => value ? localDate(value, language) : '—'
   if (!data) return null
   const scimUrl = `${window.location.origin}${data.scim_base_path}`
 

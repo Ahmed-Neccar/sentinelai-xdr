@@ -1,3 +1,4 @@
+import {localDate} from './format'
 import { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { translate, type Language } from './i18n'
@@ -53,7 +54,7 @@ export default function PendingApprovals({
   }
 
   const date = (value?: string) => value
-    ? new Date(value).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')
+    ? localDate(value, language)
     : '—'
 
   return (

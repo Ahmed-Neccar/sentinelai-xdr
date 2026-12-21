@@ -44,7 +44,8 @@ def safe_filename(name: str) -> str:
 
 
 def process_ingestion_job(
-    job_id: str | UUID, organization_id: str | UUID | None = None, session_factory=None
+    job_id: str | UUID, organization_id: str | UUID | None = None, session_factory=None,
+    *, retrying=False
 ) -> None:
     from app.db.session import SessionLocal
     from app.models import Organization
@@ -62,12 +63,12 @@ def process_ingestion_job(
                 return
             organization_id = organization.id
         set_organization_context(db, UUID(str(organization_id)))
-        job = db.get(IngestionJob, UUID(str(job_id)))
-        if job is None:
+        job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
+        if job is None or job.status != "queued":
             return
         job.status = "running"
         job.started_at = datetime.now(UTC)
-        db.commit()
+        db.flush()
         path = Path(job.stored_path or "")
         content = path.read_bytes() if path.exists() else b"[]"
         adapter = job.adapter if job.adapter in ADAPTERS else "generic_json"
@@ -158,8 +159,8 @@ def process_ingestion_job(
         db.commit()
     except Exception:
         db.rollback()
-        job = db.get(IngestionJob, UUID(str(job_id)))
-        if job:
+        job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
+        if job and job.status == "queued" and not retrying:
             job.status = "failed"
             job.error = "Job failed unexpectedly"
             job.completed_at = datetime.now(UTC)
