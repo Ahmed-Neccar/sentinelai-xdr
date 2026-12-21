@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     )
     api_heavy_limit_per_minute: int = Field(default=20, ge=1, alias="API_HEAVY_LIMIT_PER_MINUTE")
     upload_dir: str = Field(default=".data/uploads", alias="UPLOAD_DIR")
+    ml_scoring_enabled: bool = Field(default=False, alias='ML_SCORING_ENABLED')
     ml_artifact_dir: str = Field(default=".data/ml", alias="ML_ARTIFACT_DIR")
 
     @field_validator("job_runner")

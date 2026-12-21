@@ -79,3 +79,11 @@ def test_rule_preview_and_revert(monkeypatch):
     audit.assert_called_once()
     with pytest.raises(AppError):
         api.activate_version(*args)
+
+
+def test_ml_off_before_artifact_access(monkeypatch):
+    from app.detection.ml import infer
+
+    monkeypatch.setattr(infer.settings, "ml_scoring_enabled", False)
+    monkeypatch.setattr(infer, "Path", lambda _: pytest.fail("disabled model accessed disk"))
+    assert infer.score_events([{}]) == []
