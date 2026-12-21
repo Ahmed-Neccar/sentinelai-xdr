@@ -29,6 +29,13 @@ Out of scope (planned, labeled in UI):
 - Full Sigma language coverage
 - Paid threat-intelligence feeds
 
+## Endpoint identity in network events
+
+Neither a Zeek connection UID nor Suricata source context identifies an endpoint. In both synthetic examples from `backend/tests/test_event_schema.py`, the adapter leaves `host_id` as `None`.
+
+- **Zeek JSON** — For `"uid": "C-unique-connection"`, the adapter stores `C-unique-connection` in both `attributes.connection_id` and `dedup_key`.
+- **Suricata EVE JSON** — For an alert with `"host": "sensor-east"`, the adapter preserves `sensor-east` in `attributes.source_host_context`.
+
 ## Nearby prior work (not forked)
 
 A Flask prototype exists at `C:\Users\ahmed\MiniSIEM`. It uses in-memory counters and is not used as the codebase for this project. SentinelAI XDR is a new modular monolith with a real database and a documented threat model. `docs/TEST_PLAN.md` is a plan; it is not evidence that automated tests exist or pass.
