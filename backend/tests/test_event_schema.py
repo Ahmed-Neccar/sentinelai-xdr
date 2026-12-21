@@ -75,6 +75,21 @@ def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     assert event["dedup_key"] == "C-unique-connection"
 
 
+def test_zeek_preserves_explicit_host_id_with_connection_uid() -> None:
+    event = ADAPTERS["zeek_json"](
+        {
+            "ts": "2026-10-23T10:00:00Z",
+            "uid": "C-unique-connection",
+            "host_id": "endpoint-42",
+            "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+        },
+        1,
+    )
+
+    assert event["host_id"] == "endpoint-42"
+    assert event["attributes"]["connection_id"] == "C-unique-connection"
+
+
 def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
     event = ADAPTERS["suricata_eve"](
         {
