@@ -1,0 +1,12 @@
+.layout-editor{margin:0 0 1rem;line-height:1.5}
+.layout-editor summary{cursor:pointer;font-weight:600;padding:.5rem 0}
+.layout-editor ol{padding:0;max-width:38rem}
+.layout-editor li{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.45rem 0;border-bottom:1px solid var(--prism-border);cursor:grab}
+.layout-editor li span{flex:1 1 8rem}
+.layout-editor label{display:flex;align-items:center;gap:.4rem}
+.layout-editor input[type=checkbox]{width:1rem;height:1rem}
+.layout-editor button[aria-disabled=true]{opacity:.55;cursor:default}
+.layout-editor :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.bento[data-wide~="0"]>.bento-risk,.bento[data-wide~="1"]>.bento-metrics,
+.bento[data-wide~="2"]>.bento-findings,.bento[data-wide~="3"]>.bento-sensors,
+.bento[data-wide~="4"]>.bento-actions{grid-column:1/-1}
