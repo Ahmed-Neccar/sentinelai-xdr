@@ -128,10 +128,10 @@ For `POST /ingest/upload`, both `zeek_json` and `suricata_eve` accept a single J
 
 **Multi-record NDJSON files are not accepted directly.** When the first non-whitespace character is `{`, `_load_json_like` parses the entire file as one JSON document. A second object on another line causes a parsing error. To upload multiple records, separate them with commas and enclose them in square brackets.
 
-Synthetic Zeek conn record (single object, with `ts` in Unix seconds)
+Synthetic Zeek conn record (single object). Convert numeric Unix seconds in `ts` to an ISO 8601 string with an explicit UTC offset before uploading. The trailing `Z` below means UTC.
 
 ```json
-{"ts": 1735689600, "uid": "C1", "id.orig_h": "192.0.2.10", "id.resp_h": "198.51.100.5"}
+{"ts": "2025-01-01T00:00:00Z", "uid": "C1", "id.orig_h": "192.0.2.10", "id.resp_h": "198.51.100.5"}
 ```
 
 Synthetic Suricata EVE records (array of objects, each with a `timestamp`)
