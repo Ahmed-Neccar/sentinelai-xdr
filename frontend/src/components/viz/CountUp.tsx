@@ -6,7 +6,15 @@ export default function CountUp({ value, locale = 'en-US', duration = 900 }: { v
   const [shown, setShown] = useState(prefersReducedMotion() ? value : 0)
   const from = useRef(0)
   useEffect(() => {
-    if (prefersReducedMotion() || duration <= 0) { setShown(value); return }
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const finish = () => {
+      from.current = value
+      setShown(value)
+    }
+    if (motion?.matches || duration <= 0) {
+      finish()
+      return
+    }
     const start = performance.now()
     const origin = from.current
     let frame = 0
@@ -19,7 +27,16 @@ export default function CountUp({ value, locale = 'en-US', duration = 900 }: { v
       if (progress < 1) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
+    const onChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) return
+      cancelAnimationFrame(frame)
+      finish()
+    }
+    motion?.addEventListener?.('change', onChange)
+    return () => {
+      motion?.removeEventListener?.('change', onChange)
+      cancelAnimationFrame(frame)
+    }
   }, [value, duration])
   return (
     <span className="count-up">
