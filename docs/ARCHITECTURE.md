@@ -114,7 +114,8 @@ Vite + React + TypeScript with project CSS. The SPA talks to `/api/v1` through t
 
 - Worker down: jobs remain `queued`/`failed` with visible status; UI does not fake completion.
 - Model missing: detectors skip ML and record `ml_status=unavailable`.
-- Malformed rows go into quarantine while the worker continues processing the remaining rows.
+- If file parsing fails (for example, because a JSON array has invalid syntax), the entire import job is marked `failed` and all three import counters are zero.
+- After successful parsing, the worker quarantines non-object rows and rows that fail normalization or validation, then continues with the remaining rows.
 
 ## Import statistics
 
