@@ -92,6 +92,37 @@ class FlowQualityTests(unittest.TestCase):
             parse(src, dst, 44.0)
             self.assertTrue(output.empty(), (src, dst))
 
+    @patch.object(sensor, "time")
+    def test_udp_flows_differing_by_one_port_deduplicate_independently(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        ports = ((12345, 53), (12346, 53), (12345, 54))
+        seen = {}
+        output = SimpleQueue()
+        keys = set()
+
+        def parse(sport, dport):
+            packet = {
+                sensor.IP: ip,
+                sensor.UDP: SimpleNamespace(sport=sport, dport=dport),
+            }
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        clock.monotonic.return_value = 30.0
+        for pair in ports:
+            parse(*pair)
+            self.assertFalse(output.empty(), pair)
+            event = output.get_nowait()
+            self.assertEqual(event["protocol"], "udp")
+            self.assertEqual((event["src_port"], event["dst_port"]), pair)
+            self.assertNotIn(event["dedup_key"], keys, pair)
+            keys.add(event["dedup_key"])
+            self.assertTrue(output.empty(), pair)
+
+        clock.monotonic.return_value = 44.0
+        for pair in ports:
+            parse(*pair)
+            self.assertTrue(output.empty(), pair)
+
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
