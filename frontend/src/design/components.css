@@ -125,3 +125,28 @@ html[data-theme="light"] .raw pre{background:#F3F4FB}
 .action-state.good{color:#6EE7B7;background:rgba(16,185,129,.15)}.action-state.bad{color:#FDA4AF;background:rgba(244,63,94,.15)}
 @media (max-width:1100px){.bento-risk,.bento-metrics,.bento-findings,.bento-sensors,.bento-actions{grid-column:span 12}.bento-findings{grid-row:auto}}
 @media (max-width:560px){.bento-metrics{grid-template-columns:1fr}.drawer{width:100vw!important}}
+.bento-findings .bento-title { flex-wrap: wrap; font-size: 1.125rem; line-height: 1.4; color: var(--prism-text); }
+.bento-findings .finding-head { flex-wrap: wrap; font-size: .9375rem; line-height: 1.5; }
+.bento-findings .finding-head b { white-space: normal; overflow-wrap: anywhere; flex-basis: 10rem; }
+.bento-findings .finding-head time, .finding-level { font-size: .8125rem; color: var(--prism-text); }
+.finding-level { font-weight: 650; text-transform: uppercase; }
+.bento-findings .finding-row.open { border-color: currentColor; box-shadow: inset 4px 0 currentColor; }
+.bento-findings .finding-body { grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; font-size: .9375rem; color: var(--prism-text); }
+.bento-findings .finding-body .primary { min-height: 44px; height: auto; white-space: normal; max-width: 100%; font-weight: 650; }
+.bento-findings button:focus-visible, .drawer button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.drawer-head > div, .forensic-facts { min-width: 0; overflow-wrap: anywhere; }
+.drawer-head .icon-button { flex: none; }
+.drawer .forensic-summary { font-size: .9375rem; line-height: 1.6; color: var(--prism-text); }
+@media (max-width: 600px) {
+  .bento-findings .finding-head b { flex-basis: calc(100% - 30px); }
+  .bento-findings .finding-body { padding-inline: 14px; }
+  .drawer-head { max-height: 35dvh; overflow: auto; }
+  .drawer [role="tablist"] { flex-wrap: wrap; height: auto; }
+}
+@keyframes finding-reveal { from { opacity: .6; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .bento-findings .finding-body { animation: finding-reveal 150ms ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bento-findings .finding-head svg { transition: none; }
+}

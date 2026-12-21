@@ -32,7 +32,7 @@ export default function Drawer({
     returnTo.current = document.activeElement
     const element = panel.current
     if (!element) return
-    if (!prefersReducedMotion()) gsap.fromTo(element, { x: 56, opacity: 0 }, { x: 0, opacity: 1, duration: 0.38, ease: 'power3.out' })
+    if (!prefersReducedMotion()) gsap.fromTo(element, { x: 20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.18, ease: 'power3.out' })
     element.querySelector<HTMLElement>(FOCUSABLE)?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { onClose(); return }

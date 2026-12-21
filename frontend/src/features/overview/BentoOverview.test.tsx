@@ -1,4 +1,4 @@
-import { render, screen, act, cleanup, within } from '@testing-library/react'
+import { fireEvent, render, screen, act, cleanup, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import BentoOverview from './BentoOverview'
 
@@ -85,4 +85,27 @@ it('keeps View all outside the findings heading and nests severity headings one 
   expect(button.tabIndex).toBe(0)
   expect(await panel.findByRole('heading', { level: 3, name: /high/i })).toBeTruthy()
   expect(panel.getByRole('heading', { level: 3, name: /low/i })).toBeTruthy()
+})
+it('returns from investigation to the expanded overview finding on Escape', async () => {
+  const finding = { id: 'demo', severity: 'high', title: 'Synthetic event', created_at: '2025-01-01T00:00:00Z' }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/detections?')) return Response.json({ items: [finding] })
+    if (url.endsWith('/dashboard/summary')) return Response.json({})
+    return new Promise<Response>(() => {})
+  }))
+  const setSection = vi.fn()
+  const hash = location.hash
+  render(<BentoOverview language="en" setSection={setSection} setError={vi.fn()} />)
+  const row = await screen.findByRole('button', { name: /Synthetic event.*high/i })
+  fireEvent.click(row)
+  const investigate = screen.getByRole('button', { name: 'Investigate in detail' })
+  fireEvent.click(investigate)
+  const dialog = screen.getByRole('dialog', { name: finding.title })
+  expect(dialog.contains(document.activeElement)).toBe(true)
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(investigate)
+  expect(row.getAttribute('aria-expanded')).toBe('true')
+  expect(location.hash).toBe(hash)
+  expect(setSection).not.toHaveBeenCalled()
 })
