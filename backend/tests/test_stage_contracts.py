@@ -41,3 +41,13 @@ def test_saved_search_is_scoped_and_stable():
 def test_reject_unsafe_or_ambiguous_search(bad):
     with pytest.raises(ValidationError):
         EventSearch(**bad)
+
+
+def test_source_counts_preserve_unknowns():
+    from app.api.v1.connectors import _counts
+
+    assert _counts({"duplicates": 0, "accepted": 3, "secret": "hidden"}) == {
+        "duplicates": 0,
+        "accepted": 3,
+        "quarantined": None,
+    }
