@@ -5,7 +5,7 @@ import Drawer from './Drawer'
 
 vi.mock('../../design/motion', () => ({ prefersReducedMotion: () => true }))
 
-it('wraps focus in both directions past hidden inputs and restores focus after Escape', () => {
+it('wraps focus in both directions past hidden inputs, buttons and descendants and restores focus after Escape', () => {
   const opener = document.body.appendChild(document.createElement('button'))
   opener.focus()
   const onClose = vi.fn()
@@ -14,6 +14,8 @@ it('wraps focus in both directions past hidden inputs and restores focus after E
       <button type="button">Save</button>
       <input type="hidden" />
       <input type="hidden" tabIndex={0} />
+      <button type="button" hidden>Delete</button>
+      <div hidden><span><input aria-label="Private note" /></span></div>
     </Drawer>,
   )
   try {
