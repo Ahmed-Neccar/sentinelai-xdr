@@ -37,7 +37,7 @@ export default function CommandPalette<T extends string>({ language, items, sele
       aria-haspopup="dialog" onClick={show}><Search size={17} aria-hidden="true" /></button>
     {open && <Modal title={title} closeLabel={tr ? 'Kapat' : 'Close'} onClose={() => setOpen(false)}>
       <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'minmax(0,1fr)' }} onKeyDown={e => {
-        if (e.nativeEvent.isComposing) return
+        if (e.nativeEvent.isComposing || (e.shiftKey && e.target instanceof HTMLInputElement)) return
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
         const buttons = Array.from(e.currentTarget.querySelectorAll('button'))
         if (!buttons.length) return
