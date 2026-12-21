@@ -45,3 +45,14 @@ it('keeps only the selected text panel in the tab order during arrow navigation'
     checkPanel(to)
   }
 })
+
+it('names each tab and its active panel using only the label', () => {
+  render(<Example />)
+  for (const [name, number] of [['First', '01'], ['Second', '02']]) {
+    const tab = screen.getByRole('tab', { name })
+    expect(tab.textContent).toContain(number)
+    fireEvent.click(tab)
+    const panel = screen.getByRole('tabpanel', { name })
+    expect(panel.getAttribute('aria-labelledby')).toBe(tab.id)
+  }
+})
