@@ -44,3 +44,17 @@ it('does not open over another dialog or navigate to unavailable pages', () => {
   fireEvent.keyDown(input, {key:'Enter'})
   expect(select).toHaveBeenCalledWith('work')
 })
+
+it.each([
+  ['ArrowDown', 'Cases'],
+  ['ArrowUp', 'İşler'],
+])('leaves %s to the IME and resumes navigation after composition', (key, result) => {
+  setup()
+  fireEvent.click(screen.getByRole('button'))
+  const input = screen.getByRole('textbox')
+  expect(document.activeElement).toBe(input)
+  expect(fireEvent.keyDown(input, { key, isComposing: true, cancelable: true })).toBe(true)
+  expect(document.activeElement).toBe(input)
+  expect(fireEvent.keyDown(input, { key, cancelable: true })).toBe(false)
+  expect(document.activeElement).toBe(screen.getByText(result))
+})
