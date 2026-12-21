@@ -1,7 +1,6 @@
 # Stage 11 release checklist
 
-**Hold.** No release candidate has passed every gate. The local implementation
-starts at 0f14bc2. Select a new immutable SHA after integration and record the
+**Hold.** No release candidate has passed every gate. Select a new immutable SHA after integration and record the
 operator, prior verified SHA, dependency lock hashes and image digests.
 
 ## Compatibility scope
@@ -32,9 +31,8 @@ Existing model users must explicitly opt in after verifying their artifacts.
 ## Open gates
 
 - Obtain independent review, passing CI and migrated PostgreSQL tests for this SHA.
-- Resolve pilot plan #38 and recovery #37. Recheck #35 audit traceability and
-  repeat source interruption and recovery against the same candidate.
-- Verify browser integration and legacy pagination #48. New search routes do not
+- Review [pilot plan #38](https://github.com/Ahmed-Neccar/sentinelai-xdr/pull/38) with the maintainer. The [investigation](pilot/investigation.md) at 4e4b183 and [recovery](pilot/rehearsal.md) at 6404fd3 cover different revisions. Repeat both on the same candidate, including source interruption and the audit-to-job trace.
+- Verify browser integration and retain the equal-timestamp regression check from #52. New search routes do not
   change existing UI calls. Require model comparison evidence before opting in.
 - Record actual capacity, independent assessment, outstanding high-impact findings
   and the written pilot decision before release. No live response, third-party
