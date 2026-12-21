@@ -61,6 +61,30 @@ class IPQualityTests(unittest.TestCase):
                         self.assertTrue(self.parse(layer, addresses, transport, seen).empty())
                         self.assertEqual(seen, {"existing": 1})
 
+    def test_ipv6_spellings_share_flow_for_15_seconds(self):
+        forms = (
+            dict(src="2001:DB8::1", dst="2001:DB8::2"),
+            dict(src="2001:0db8:0000:0000:0000:0000:0000:0001",
+                 dst="2001:0db8:0000:0000:0000:0000:0000:0002"),
+            dict(src="2001:db8::1", dst="2001:db8::2"),
+        )
+        for transport, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
+            with self.subTest(protocol=protocol), patch.object(sensor, "time") as clock:
+                clock.monotonic.side_effect = [100, 107, 114.999, 115]
+                seen = {}
+                flow = (protocol, "2001:db8::1", "2001:db8::2", 12345, 443)
+                first = self.parse(sensor.IPv6, forms[0], transport, seen)
+                event = first.get_nowait()
+                self.assertTrue(first.empty())
+                self.assertEqual((event["src_ip"], event["dst_ip"]), flow[1:3])
+                for addresses in forms[1:]:
+                    self.assertTrue(self.parse(sensor.IPv6, addresses, transport, seen).empty())
+                self.assertEqual(seen, {flow: 100})
+                renewed = self.parse(sensor.IPv6, forms[2], transport, seen)
+                self.assertEqual(renewed.get_nowait()["dedup_key"], event["dedup_key"])
+                self.assertTrue(renewed.empty())
+                self.assertEqual(seen, {flow: 115})
+
     def test_valid_fields(self):
         for layer, src, dst, _, transport, protocol in self.packets():
             with self.subTest(src=src, protocol=protocol):
@@ -68,7 +92,7 @@ class IPQualityTests(unittest.TestCase):
                 output = self.parse(layer, dict(src=src, dst=dst), transport, seen)
                 event = output.get_nowait()
                 self.assertTrue(output.empty())
-                flow = (protocol, src, dst, 12345, 443)
+                flow = (protocol, src.lower(), dst, 12345, 443)
                 self.assertEqual(list(seen), [flow])
                 self.assertEqual(tuple(event[k] for k in (
                     "protocol", "src_ip", "dst_ip", "src_port", "dst_port"

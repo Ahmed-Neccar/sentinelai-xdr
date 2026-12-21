@@ -506,8 +506,8 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
     if not isinstance(src, str) or not isinstance(dst, str):
         return
     try:
-        address_type(src)
-        address_type(dst)
+        src = str(address_type(src))
+        dst = str(address_type(dst))
     except ValueError:
         return
 
