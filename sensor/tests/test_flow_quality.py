@@ -16,6 +16,7 @@ with (
 
 class FlowQualityTests(unittest.TestCase):
     def test_tcp_syn_and_udp_connection_event_normalization(self):
+        messages = {"tcp": "Observed initial TCP SYN", "udp": "Observed UDP flow"}
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for protocol, layer, transport in (
             ("tcp", sensor.TCP, SimpleNamespace(sport=12345, dport=443, flags=0x02)),
@@ -27,7 +28,9 @@ class FlowQualityTests(unittest.TestCase):
                     {sensor.IP: ip, layer: transport},
                     interface="fake", host="test", seen={}, output=output,
                 )
+                self.assertEqual(output.qsize(), 1)
                 event = output.get_nowait()
+                self.assertEqual(event["message"], messages[protocol])
                 self.assertEqual(event["event_type"], "net.conn")
                 self.assertEqual(event["severity"], "informational")
 
