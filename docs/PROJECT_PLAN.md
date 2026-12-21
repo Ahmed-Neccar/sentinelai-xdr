@@ -84,7 +84,7 @@ A Flask prototype exists at `C:\Users\ahmed\MiniSIEM`. It uses in-memory counter
 1. Bootstrap a development administrator.
 2. Import `data/samples/auth_and_network_synthetic.json`.
 3. Inspect the normalized events and look for repeated-authentication and distinct-port (port-scan-like) rule matches.
-4. Open a correlated case, add a note, mark investigating.
+4. Open one of the resulting cases, add a note, and mark it as investigating. The demo findings are not guaranteed to appear in a single case. A new finding can join an open case only if it and an existing finding in that case share a source IP or a stable scoped entity, belong to compatible rule families (such as credential and discovery), and were created no more than 30 minutes apart. If no open case matches, the system creates a new case.
 5. With the optional ML dependencies installed, run the offline synthetic evaluation from the repository root. Supply the required `--output` path.
 
    ```sh
