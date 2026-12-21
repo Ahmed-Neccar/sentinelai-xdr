@@ -148,6 +148,38 @@ class FlowQualityTests(unittest.TestCase):
         self.assertEqual(first_key, before_boundary)
         self.assertNotEqual(before_boundary, key_at(300.0, seen))
 
+    @patch.object(sensor, "time")
+    def test_seen_prunes_expired_flows_only_above_20000(self, clock):
+        clock.monotonic.return_value = 30.0
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        output = SimpleQueue()
+
+        def flow(port):
+            return ("udp", ip.src, ip.dst, port, 53)
+
+        recent = {flow(port): 15.001 for port in range(1, 19_998)}
+        seen = {**recent, flow(19_998): 15.0, flow(19_999): 14.0}
+
+        def parse(port):
+            packet = {sensor.IP: ip, sensor.UDP: SimpleNamespace(sport=port, dport=53)}
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        parse(20_000)
+        self.assertEqual(len(seen), 20_000)
+        self.assertEqual(output.get_nowait()["src_port"], 20_000)
+        self.assertTrue(output.empty())
+
+        parse(20_001)
+        self.assertNotIn(flow(19_998), seen)
+        self.assertNotIn(flow(19_999), seen)
+        self.assertEqual(len(seen), 19_999)
+        self.assertTrue(recent.items() <= seen.items())
+        self.assertEqual(seen[flow(20_000)], 30.0)
+        self.assertEqual(seen[flow(20_001)], 30.0)
+        self.assertEqual(output.get_nowait()["src_port"], 20_001)
+        parse(20_001)
+        self.assertTrue(output.empty())
+
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
