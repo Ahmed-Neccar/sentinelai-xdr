@@ -48,3 +48,26 @@ it('wraps Tab in both directions past unavailable trailing controls', () => {
   expect(fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })).toBe(false)
   expect(document.activeElement).toBe(last)
 })
+
+it('keeps focus inside a busy dialog without available controls and restores the opener', () => {
+  render(<button>Open</button>)
+  const opener = screen.getByRole('button', { name: 'Open' })
+  opener.focus()
+  const modal = (busy: boolean) => (
+    <Modal title="Edit" closeLabel="Close" onClose={() => {}} busy={busy}>
+      <input disabled={busy} />
+    </Modal>
+  )
+  const { rerender, unmount } = render(modal(false))
+  expect(document.activeElement).toBe(screen.getByRole('textbox'))
+  rerender(modal(true))
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.tabIndex).toBe(-1)
+  expect(document.activeElement).toBe(dialog)
+  for (const shiftKey of [false, true]) {
+    expect(fireEvent.keyDown(dialog, { key: 'Tab', shiftKey })).toBe(false)
+    expect(document.activeElement).toBe(dialog)
+  }
+  unmount()
+  expect(document.activeElement).toBe(opener)
+})
