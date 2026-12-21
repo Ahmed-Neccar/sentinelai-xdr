@@ -2,7 +2,7 @@ import { useId, type KeyboardEvent, type ReactNode } from 'react'
 
 export type TabItem = { id: string; label: string; content: ReactNode }
 
-/** Accessible tabs: arrow keys, Home and End move between them; only the active panel is mounted. */
+/** Arrow keys, Home and End move between tabs. Only the active panel mounts its content. */
 export default function Tabs({ items, active, onChange, label }: { items: TabItem[]; active: string; onChange: (id: string) => void; label: string }) {
   const base = useId()
   const index = Math.max(0, items.findIndex(item => item.id === active))
@@ -36,9 +36,18 @@ export default function Tabs({ items, active, onChange, label }: { items: TabIte
           </button>
         ))}
       </div>
-      <div className="tab-panel" role="tabpanel" id={`${base}-panel-${items[index].id}`} aria-labelledby={`${base}-tab-${items[index].id}`}>
-        {items[index].content}
-      </div>
+      {items.map((item, position) => (
+        <div
+          key={item.id}
+          className="tab-panel"
+          role="tabpanel"
+          id={`${base}-panel-${item.id}`}
+          aria-labelledby={`${base}-tab-${item.id}`}
+          hidden={position !== index}
+        >
+          {position === index && item.content}
+        </div>
+      ))}
     </div>
   )
 }
