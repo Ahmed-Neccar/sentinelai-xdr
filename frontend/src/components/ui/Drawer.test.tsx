@@ -35,3 +35,22 @@ it('wraps focus in both directions past hidden inputs and restores focus after E
     expect(restored).toBe(opener)
   }
 })
+
+it('names each dialog from its own visible text or JSX heading', () => {
+  const view = render(
+    <>
+      <Drawer title="Overview" closeLabel="Close" onClose={vi.fn()}>First</Drawer>
+      <Drawer title={<span>Alert <strong>details</strong></span>} closeLabel="Close" onClose={vi.fn()}>Second</Drawer>
+    </>,
+  )
+  try {
+    for (const name of ['Overview', 'Alert details']) {
+      const dialog = screen.getByRole('dialog', { name })
+      const heading = screen.getByRole('heading', { level: 2, name })
+      expect(heading.id).toBeTruthy()
+      expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id)
+    }
+  } finally {
+    view.unmount()
+  }
+})

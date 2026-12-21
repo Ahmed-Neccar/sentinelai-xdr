@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import gsap from 'gsap'
 import { X } from 'lucide-react'
@@ -25,6 +25,7 @@ export default function Drawer({
   children: ReactNode
   width?: number
 }) {
+  const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const returnTo = useRef<Element | null>(null)
 
@@ -56,11 +57,11 @@ export default function Drawer({
   // Rendered on the body: a parent with a blur filter would otherwise become the containing block of this fixed layer.
   return createPortal(
     <div className="drawer-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="drawer" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} ref={panel} style={{ width: `min(${width}px, 100vw)` }}>
+      <div className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={panel} style={{ width: `min(${width}px, 100vw)` }}>
         <header className="drawer-head">
           <div>
             {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-            <h2>{title}</h2>
+            <h2 id={titleId}>{title}</h2>
           </div>
           <button type="button" className="icon-button" aria-label={closeLabel} onClick={onClose}><X size={18} /></button>
         </header>
