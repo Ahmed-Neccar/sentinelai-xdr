@@ -112,3 +112,28 @@ def test_assistant_disabled_and_scoped(monkeypatch):
     result = event_search.summarize(EventSearch(), None, actor)
     assert result["sources"][0]["href"] == f"/api/v1/events/{UUID(int=2)}"
     assert "private" not in str(result)
+
+
+def test_http_role_boundaries():
+    from app.api.deps import get_current_user, get_db
+    from app.api.v1 import connectors, detections, event_search
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    for module in (connectors, detections, event_search):
+        app.include_router(module.router)
+    app.dependency_overrides[get_db] = lambda: None
+    actor = SimpleNamespace(roles=["ingestion_service"])
+    app.dependency_overrides[get_current_user] = lambda: actor
+    client = TestClient(app)
+    for path in ("/event-search", "/assistant/events"):
+        assert client.post(path, json={}).status_code == 403
+    actor.roles = ["auditor"]
+    assert client.get(f"/cloud-connectors/{UUID(int=1)}/health").status_code == 403
+    actor.roles = ["analyst"]
+    for operation in ("activate", "preview"):
+        response = client.post(
+            f"/rules/{UUID(int=1)}/{operation}", json={"expected_current": 2, "target": 1}
+        )
+        assert response.status_code == 403
