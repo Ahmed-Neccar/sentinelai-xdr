@@ -31,24 +31,26 @@ def seed_rules(db: Session) -> None:
         if rule is not None:
             if rule.current_version >= version:
                 continue
-            rule.title = spec["title"]
-            rule.description = spec["description"]
-            rule.current_version = version
             existing_version = db.scalar(
                 select(DetectionRuleVersion.id).where(
                     DetectionRuleVersion.rule_pk == rule.id,
                     DetectionRuleVersion.version == version,
                 )
             )
-            if existing_version is None:
-                db.add(
-                    DetectionRuleVersion(
-                        rule_pk=rule.id,
-                        version=version,
-                        severity=spec["severity"],
-                        spec=spec,
-                    )
+            # Preserve explicit rollback when this snapshot is already installed.
+            if existing_version is not None:
+                continue
+            rule.title = spec["title"]
+            rule.description = spec["description"]
+            rule.current_version = version
+            db.add(
+                DetectionRuleVersion(
+                    rule_pk=rule.id,
+                    version=version,
+                    severity=spec["severity"],
+                    spec=spec,
                 )
+            )
             continue
         rule = DetectionRule(
             rule_id=spec["rule_id"],

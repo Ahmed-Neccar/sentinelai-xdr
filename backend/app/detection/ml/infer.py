@@ -7,11 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from app.core.config import settings
-from app.detection.ml.features import FEATURE_VERSION, extract_entity_features
+from app.detection.ml.features import FEATURE_NAMES, FEATURE_VERSION, extract_entity_features
 
 
 def score_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Isolation Forest scoring. Score is not a probability."""
+    if not settings.ml_scoring_enabled:
+        return []
     artifact = Path(settings.ml_artifact_dir) / "isolation_forest.json"
     model_path = Path(settings.ml_artifact_dir) / "isolation_forest.joblib"
     if not artifact.exists() or not model_path.exists():
@@ -25,6 +27,8 @@ def score_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     except (OSError, ValueError, TypeError):
         return []
     if not isinstance(meta, dict) or meta.get("preprocessing_version") != FEATURE_VERSION:
+        return []
+    if meta.get("feature_names") != FEATURE_NAMES or meta.get("model_version") != "iforest-v1":
         return []
     expected_checksum = meta.get("checksum_sha256")
     if not isinstance(expected_checksum, str) or len(expected_checksum) != 64:

@@ -11,7 +11,7 @@ from app.audit.service import write_audit
 from app.connectors.secrets import encrypt_credentials
 from app.core.errors import AppError
 from app.core.permissions import ADMIN, ANALYST
-from app.models import CloudConnector, DataSource
+from app.models import CloudConnector, DataSource, IngestionJob
 from app.schemas.common import TokenUser
 
 router = APIRouter(prefix="/cloud-connectors", tags=["cloud connectors"])
@@ -307,3 +307,48 @@ def _view(connector: CloudConnector) -> dict:
         "credentials_configured": bool(connector.credentials_encrypted)
         and connector.status != "revoked",
     }
+
+
+@router.get("/{connector_id}/health")
+def source_health(connector_id: UUID, db: DbDep, actor: Reader) -> dict:
+    source = db.scalar(
+        select(CloudConnector).where(
+            CloudConnector.id == connector_id,
+            CloudConnector.organization_id == actor.organization_id,
+        )
+    )
+    if source is None:
+        raise AppError(404, "connector_not_found", "Cloud connector not found")
+    job = db.scalar(
+        select(IngestionJob)
+        .where(
+            IngestionJob.organization_id == actor.organization_id,
+            IngestionJob.data_source_id == source.data_source_id,
+        )
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(1)
+    )
+    return {
+        "version": "v1",
+        "revision": source.updated_at,
+        "enabled": source.enabled,
+        "status": source.status,
+        "last_success": source.last_success_at,
+        "error": bool(source.last_error),
+        "latest_job": None
+        if job is None
+        else {
+            "id": job.id,
+            "status": job.status,
+            "created": job.created_at,
+            "counts": _counts(job.stats),
+        },
+    }
+
+
+def _counts(stats: dict | None) -> dict:
+    result = {}
+    for key in ("accepted", "duplicates", "quarantined"):
+        count = (stats or {}).get(key)
+        result[key] = count if type(count) is int and count >= 0 else None
+    return result
