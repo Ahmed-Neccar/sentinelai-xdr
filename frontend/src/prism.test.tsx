@@ -71,14 +71,34 @@ describe('Stepper', () => {
 })
 
 describe('Tabs', () => {
-  it('moves with the arrow keys and shows only the active panel', () => {
+  it('moves with the arrow keys and shows only the active panel', async () => {
     const change = vi.fn()
     const items = [{ id: 'one', label: 'One', content: <p>first</p> }, { id: 'two', label: 'Two', content: <p>second</p> }]
-    render(<Tabs label="t" items={items} active="one" onChange={change} />)
+    const { rerender } = render(<Tabs label="t" items={items} active="one" onChange={change} />)
+    const tabs = screen.getAllByRole('tab')
+    const panels = screen.getAllByRole('tabpanel', { hidden: true })
+    expect(panels).toHaveLength(items.length)
+    const checkPanels = (selected: number) => {
+      items.forEach((item, i) => {
+        expect(panels[i].id.endsWith(`-panel-${item.id}`)).toBe(true)
+        expect(tabs[i].getAttribute('aria-controls')).toBe(panels[i].id)
+        expect(panels[i].getAttribute('aria-labelledby')).toBe(tabs[i].id)
+        expect(panels[i].hidden).toBe(i !== selected)
+        expect(tabs[i].getAttribute('aria-selected')).toBe(String(i === selected))
+      })
+      expect(screen.getByRole('tabpanel')).toBe(panels[selected])
+    }
+    checkPanels(0)
     expect(screen.getByText('first')).toBeTruthy()
     expect(screen.queryByText('second')).toBeNull()
-    fireEvent.keyDown(screen.getAllByRole('tab')[0], { key: 'ArrowRight' })
+    tabs[0].focus()
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
     expect(change).toHaveBeenCalledWith('two')
+    rerender(<Tabs label="t" items={items} active="two" onChange={change} />)
+    checkPanels(1)
+    expect(screen.queryByText('first')).toBeNull()
+    expect(screen.getByText('second')).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(tabs[1]))
   })
 })
 
