@@ -1,3 +1,4 @@
+import { Operations, type Readiness } from './Operations'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Activity, BriefcaseBusiness, ChevronDown, Radar, Server, ShieldAlert } from 'lucide-react'
 import CountUp from '../../components/viz/CountUp'
@@ -25,6 +26,8 @@ export function riskIndex(findings: Row[]): number {
 export default function BentoOverview({ language, setSection, setError }: { language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
+  const [readiness,setReadiness] = useState<Readiness|null>(null)
+  const [stale,setStale] = useState(false)
   const [summary, setSummary] = useState<Row | null>(null)
   const [findings, setFindings] = useState<Row[]>([])
   const [sessions, setSessions] = useState<Row[]>([])
@@ -32,13 +35,18 @@ export default function BentoOverview({ language, setSection, setError }: { lang
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    const [s, d, ss, r] = await Promise.allSettled([
+  const load = useCallback(async (signal:AbortSignal) => {
+    const [s, d, ss, r, health] = await Promise.allSettled([
       api<Row>('/dashboard/summary'),
       api<{ items: Row[] }>('/detections?page_size=30'),
       api<Row[]>('/ingest/live/sessions?page_size=25'),
       responses.recent(),
+      api<Readiness>('/ready',{ signal: AbortSignal.timeout(5000) }),
+
     ])
+    if (signal.aborted) return
+    setReadiness(health.status === 'fulfilled' ? health.value : null)
+    setStale(s.status !== 'fulfilled')
     if (s.status === 'fulfilled') setSummary(s.value)
     else setError(s.reason instanceof Error ? s.reason.message : 'Unable to load overview')
     if (d.status === 'fulfilled') setFindings(d.value.items)
@@ -48,9 +56,14 @@ export default function BentoOverview({ language, setSection, setError }: { lang
     setLoading(false)
   }, [setError])
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => void load(), 15000)
-    return () => window.clearInterval(timer)
+    let controller = new AbortController()
+    void load(controller.signal)
+    const timer = window.setInterval(() => {
+      controller.abort()
+      controller = new AbortController()
+      void load(controller.signal)
+    }, 15000)
+    return () => { controller.abort(); window.clearInterval(timer) }
   }, [load])
 
   const grouped = useMemo(() => SEVERITY_ORDER.map(level => ({ level, items: findings.filter(f => normalizeSeverity(f.severity) === level) })).filter(group => group.items.length), [findings])
@@ -153,6 +166,7 @@ export default function BentoOverview({ language, setSection, setError }: { lang
               })}
             </ul>
           </section>
+          <Operations language={language} data={summary?.ingestion} generated={summary?.generated_at} stale={stale} readiness={readiness}/>
           <div className="bento-health"><SystemHealth language={language} apiRequest={api} /></div>
         </div>
       )}
