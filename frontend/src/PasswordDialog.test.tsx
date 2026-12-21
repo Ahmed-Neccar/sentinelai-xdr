@@ -13,6 +13,34 @@ function setup(self: boolean, api = vi.fn().mockResolvedValue({})) {
 }
 
 describe('PasswordDialog', () => {
+  it('returns escaped focus to the first or last enabled control by Tab direction', () => {
+    setup(true)
+    render(<button>Outside</button>)
+    const outside = screen.getByRole('button', { name: 'Outside' })
+
+    outside.focus()
+    expect(document.activeElement).toBe(outside)
+    expect(fireEvent.keyDown(outside, { key: 'Tab' })).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
+
+    outside.focus()
+    expect(document.activeElement).toBe(outside)
+    expect(fireEvent.keyDown(outside, { key: 'Tab', shiftKey: true })).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('blocks both Tab directions safely when all controls are disabled', () => {
+    setup(true)
+    const dialog = screen.getByRole('dialog')
+    screen.getByLabelText('Your current password').blur()
+    dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach(control => {
+      control.disabled = true
+    })
+    for (const shiftKey of [false, true]) {
+      expect(fireEvent.keyDown(document.body, { key: 'Tab', shiftKey })).toBe(false)
+    }
+  })
+
   it('wraps Tab and Shift+Tab at the enabled controls of each step', async () => {
     setup(true)
     const button = (name: string) => screen.getByRole('button', { name })

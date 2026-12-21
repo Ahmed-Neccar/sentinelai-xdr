@@ -44,6 +44,10 @@ export default function PasswordDialog({
       if (event.key === 'Escape' && !busy) onClose()
       if (event.key !== 'Tab' || event.defaultPrevented || !box.current) return
       const controls = box.current.querySelectorAll<HTMLElement>('button:enabled, input:enabled')
+      if (controls.length === 0) {
+        event.preventDefault()
+        return
+      }
       const first = controls[0]
       const last = controls[controls.length - 1]
       const active = document.activeElement
