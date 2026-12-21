@@ -37,7 +37,7 @@ it('keeps only the selected text panel in the tab order during arrow navigation'
   }
 
   checkPanel(0)
-  for (const [key, from, to] of [['ArrowRight', 0, 1], ['ArrowLeft', 1, 0]] as const) {
+  for (const [key, from, to] of [['ArrowRight', 0, 1], ['ArrowLeft', 1, 0], ['End', 0, 1], ['Home', 1, 0]] as const) {
     tabs[from].focus()
     fireEvent.keyDown(tabs[from], { key })
     await waitFor(() => expect(document.activeElement).toBe(tabs[to]))
@@ -55,4 +55,16 @@ it('names each tab and its active panel using only the label', () => {
     const panel = screen.getByRole('tabpanel', { name })
     expect(panel.getAttribute('aria-labelledby')).toBe(tab.id)
   }
+})
+
+it.each(['ArrowLeft', 'ArrowRight'])('leaves Alt+%s to the browser', async key => {
+  render(<Example />)
+  const first = screen.getByRole('tab', { selected: true })
+  first.focus()
+  const event = new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true })
+  fireEvent(first, event)
+  expect(event.defaultPrevented).toBe(false)
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  expect(screen.getByRole('tab', { selected: true })).toBe(first)
+  expect(document.activeElement).toBe(first)
 })
