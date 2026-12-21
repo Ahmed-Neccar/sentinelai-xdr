@@ -2,7 +2,6 @@ import json
 from datetime import UTC, datetime
 
 import pytest
-
 from app.ingestion.parsers import (
     load_records,
     normalize_aws_cloudtrail,
