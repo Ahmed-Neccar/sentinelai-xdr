@@ -21,5 +21,12 @@ export default function CountUp({ value, locale = 'en-US', duration = 900 }: { v
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [value, duration])
-  return <span className="count-up">{shown.toLocaleString(locale)}</span>
+  return (
+    <span className="count-up">
+      <span aria-hidden="true">{shown.toLocaleString(locale)}</span>
+      <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
+        {value.toLocaleString(locale)}
+      </span>
+    </span>
+  )
 }
