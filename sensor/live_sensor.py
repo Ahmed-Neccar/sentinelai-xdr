@@ -501,8 +501,8 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
     if TCP in packet:
         tcp = packet[TCP]
         flags = int(tcp.flags)
-        # Emit only the initial SYN to avoid logging every TCP packet.
-        if not flags & 0x02 or flags & 0x10:
+        # An initial SYN may negotiate ECN but cannot carry FIN, RST or ACK.
+        if not flags & 0x02 or flags & (0x01 | 0x04 | 0x10):
             return
         protocol, transport = "tcp", tcp
     elif UDP in packet:
