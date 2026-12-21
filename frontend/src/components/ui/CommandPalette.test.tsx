@@ -58,3 +58,17 @@ it.each([
   expect(fireEvent.keyDown(input, { key, cancelable: true })).toBe(false)
   expect(document.activeElement).toBe(screen.getByText(result))
 })
+
+it.each([
+  ['ArrowDown', 'Cases'],
+  ['ArrowUp', 'İşler'],
+])('preserves Shift+%s selection and navigates with the plain arrow', (key, result) => {
+  setup()
+  fireEvent.click(screen.getByRole('button'))
+  const input = screen.getByRole('textbox')
+  expect(document.activeElement).toBe(input)
+  expect(fireEvent.keyDown(input, { key, shiftKey: true, cancelable: true })).toBe(true)
+  expect(document.activeElement).toBe(input)
+  expect(fireEvent.keyDown(input, { key, cancelable: true })).toBe(false)
+  expect(document.activeElement).toBe(screen.getByText(result))
+})
