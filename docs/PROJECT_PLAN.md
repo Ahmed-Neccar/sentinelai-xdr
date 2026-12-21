@@ -13,6 +13,7 @@ In scope:
 - Local Docker Compose lab bound to localhost
 - JSON/CSV ingestion with job tracking
 - Zeek JSON and Suricata EVE JSON adapters
+- AWS CloudTrail (`aws_cloudtrail`) and Azure Activity Log (`azure_activity`) file adapters accept a single JSON event, an array of events, or an object containing an event array. The loader uses the first array it finds in this order: `events`, `Records`, `records`, `value`, `items`.
 - Versioned rule-based detection with evidence
 - Optional Isolation Forest anomaly scoring (separate from request handlers)
 - Case management and conservative correlation
