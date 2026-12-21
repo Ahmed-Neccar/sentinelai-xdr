@@ -110,6 +110,27 @@ def test_suricata_alert_severity_and_metadata(severity: int | None, expected: st
     assert event["attributes"]["sid"] == 1000001
 
 
+def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
+    raw = {
+        "timestamp": "2026-10-23T10:00:00Z",
+        "event_type": "flow",
+        "src_ip": "192.0.2.10",
+        "src_port": 53001,
+        "dest_ip": "198.51.100.20",
+        "dest_port": 53,
+        "proto": "UDP",
+    }
+
+    event = validate_normalized_event(ADAPTERS["suricata_eve"](raw, 1), 1)
+
+    assert event["event_type"] == "suricata.flow"
+    assert event["src_ip"] == "192.0.2.10"
+    assert event["src_port"] == 53001
+    assert event["dst_ip"] == "198.51.100.20"
+    assert event["dst_port"] == 53
+    assert event["attributes"]["protocol"] == "UDP"
+
+
 def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
     event = ADAPTERS["suricata_eve"](
         {
