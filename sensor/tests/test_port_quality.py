@@ -41,6 +41,34 @@ class PortQualityTests(unittest.TestCase):
                     self.assertIs(type(event[field]), int)
                     self.assertEqual(event[field], 53)
 
+    def test_oversized_ascii_ports_do_not_interrupt_capture(self):
+        oversized = "9" * 5000
+        self.assertIsNone(sensor._parse_port(oversized))
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
+            for field in ("sport", "dport"):
+                with self.subTest(protocol=protocol, field=field):
+                    output = SimpleQueue()
+                    seen = {}
+                    valid = {"sport": 12345, "dport": 53}
+
+                    def submit(ports):
+                        header = SimpleNamespace(flags=2, **ports)
+                        sensor.parse_packet(
+                            {sensor.IP: ip, layer: header},
+                            interface="fake", host="test", seen=seen, output=output,
+                        )
+
+                    submit({**valid, field: oversized})
+                    self.assertTrue(output.empty())
+                    self.assertEqual(seen, {})
+                    submit(valid)
+                    self.assertEqual(len(seen), 1)
+                    self.assertEqual(output.qsize(), 1)
+                    event = output.get_nowait()
+                    self.assertEqual(event["protocol"], protocol)
+                    self.assertEqual((event["src_port"], event["dst_port"]), (12345, 53))
+
     def test_missing_ports_do_not_interrupt_capture(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
