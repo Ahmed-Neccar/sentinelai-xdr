@@ -481,6 +481,8 @@ def replay_spool(api: ApiClient, job_id: str, spool: Path, batch_size: int) -> i
 def _parse_port(value: Any) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, str)):
         return None
+    if isinstance(value, str) and not (value.isascii() and value.isdecimal()):
+        return None
     try:
         port = int(value)
     except ValueError:
