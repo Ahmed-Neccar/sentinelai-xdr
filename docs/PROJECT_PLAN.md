@@ -31,10 +31,12 @@ Out of scope (planned, labeled in UI):
 
 ## Endpoint identity in network events
 
-Neither a Zeek connection UID nor Suricata source context identifies an endpoint. In both synthetic examples from `backend/tests/test_event_schema.py`, the adapter leaves `host_id` as `None`.
+Both synthetic records in `backend/tests/test_event_schema.py` report the same source IP. That match alone cannot verify that the events came from the same endpoint.
 
-- **Zeek JSON** — For `"uid": "C-unique-connection"`, the adapter stores `C-unique-connection` in both `attributes.connection_id` and `dedup_key`.
-- **Suricata EVE JSON** — For an alert with `"host": "sensor-east"`, the adapter preserves `sensor-east` in `attributes.source_host_context`.
+| Adapter | Supplied network metadata (selected fields) | Normalized fields | Verified endpoint identity |
+| --- | --- | --- | --- |
+| Zeek conn | `id.orig_h="192.0.2.10"`, `uid="C-unique-connection"` | `src_ip="192.0.2.10"`, `attributes.connection_id="C-unique-connection"`, `dedup_key="C-unique-connection"` | `host_id=None` |
+| Suricata EVE alert | `src_ip="192.0.2.10"`, `host="sensor-east"` | `src_ip="192.0.2.10"`, `attributes.source_host_context="sensor-east"`, `dedup_key=None` | `host_id=None` |
 
 ## Nearby prior work (not forked)
 
