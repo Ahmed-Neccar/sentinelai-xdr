@@ -19,7 +19,7 @@ SentinelAI stores imported and live telemetry using the versioned `NormalizedEve
 
 ## Synthetic validation examples
 
-Only `event_time` and `event_type` are required. This minimal event passes validation.
+These examples use the normalized object after adapter mapping. Source records can have adapter-specific fields. Only `event_time` and `event_type` are required on the normalized object. This minimal event passes validation.
 
 ```json
 {
@@ -30,7 +30,7 @@ Only `event_time` and `event_type` are required. This minimal event passes valid
 
 When omitted, `severity` defaults to `"informational"`, `schema_version` defaults to `1`, and `attributes` and `raw_payload` each default to an empty JSON object (`{}`).
 
-`NormalizedEventV1` rejects unknown top-level fields. Adding `test_id` to the same event causes validation to fail with `extra_forbidden` on `test_id`.
+`NormalizedEventV1` rejects unknown top-level fields. Adding `test_id` to the same event causes validation to fail with `extra_forbidden` on `test_id`. A key named `test_id` inside `attributes` is allowed.
 
 ```json
 {
