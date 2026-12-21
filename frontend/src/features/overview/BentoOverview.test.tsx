@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, act, cleanup, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { translate } from '../../i18n'
 import BentoOverview from './BentoOverview'
 
 vi.mock('../../SystemHealth', () => ({ default: () => null }))
@@ -108,4 +109,32 @@ it('returns from investigation to the expanded overview finding on Escape', asyn
   expect(row.getAttribute('aria-expanded')).toBe('true')
   expect(location.hash).toBe(hash)
   expect(setSection).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['en', '1,234', '5,678'],
+  ['tr', '1.234', '5.678'],
+] as const)('describes metric buttons in %s after refresh', async (language, initial, updated) => {
+  vi.useFakeTimers()
+  let count = 1234
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/dashboard/summary')) return Response.json({ detection_count: count, open_cases: 42 })
+    return new Promise<Response>(() => {})
+  }))
+  const setSection = vi.fn()
+  render(<BentoOverview language={language} setSection={setSection} setError={vi.fn()} />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  const button = (label: string, description: string) => screen.getByRole('button', {
+    name: `${translate(label, language)}: ${translate('open', language)}`, description,
+  })
+  const findings = button('Findings to review', initial)
+  fireEvent.click(findings)
+  expect(setSection).toHaveBeenCalledWith('Detections')
+  fireEvent.click(button('Open cases', '42'))
+  expect(setSection).toHaveBeenCalledWith('Cases')
+  fireEvent.click(button('Sensors reporting', '0'))
+  expect(setSection).toHaveBeenCalledWith('Sensors')
+  count = 5678
+  await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+  expect(button('Findings to review', updated)).toBe(findings)
 })

@@ -1,5 +1,5 @@
 import { Operations, type Readiness } from './Operations'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Activity, BriefcaseBusiness, ChevronDown, Radar, Server, ShieldAlert } from 'lucide-react'
 import CountUp from '../../components/viz/CountUp'
 import Pulse from '../../components/viz/Pulse'
@@ -25,6 +25,7 @@ export function riskIndex(findings: Row[]): number {
 
 export default function BentoOverview({ language, setSection, setError, canWrite = false }: { canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
+  const metricId = useId()
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [readiness,setReadiness] = useState<Readiness|null>(null)
   const [stale,setStale] = useState(false)
@@ -108,8 +109,9 @@ export default function BentoOverview({ language, setSection, setError, canWrite
                 <metric.icon size={18} aria-hidden="true" />
                 <small>{t(metric.label)}</small>
                 <strong><CountUp value={metric.value} locale={locale} /></strong>
+                {metric.go && <span hidden id={`${metricId}-${metric.go}`}>{Number(metric.value).toLocaleString(locale)}</span>}
                 <span>{t(metric.note)}</span>
-                {metric.go && <button type="button" className="bento-link" onClick={() => setSection(metric.go)} aria-label={`${t(metric.label)}: ${t('open')}`} />}
+                {metric.go && <button type="button" className="bento-link" aria-describedby={`${metricId}-${metric.go}`} onClick={() => setSection(metric.go)} aria-label={`${t(metric.label)}: ${t('open')}`} />}
               </Spotlight>
             ))}
           </div>
