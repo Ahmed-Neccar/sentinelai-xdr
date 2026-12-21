@@ -170,6 +170,20 @@ def test_zeek_connection_id_field_precedence(
     assert (event["src_ip"], event["src_port"], event["dst_ip"], event["dst_port"]) == expected
 
 
+@pytest.mark.parametrize("suffix", ["", "X"], ids=["at-limit", "over-limit"])
+def test_zeek_connection_uid_length_limit(suffix: str) -> None:
+    expected = "C" * (MAX_FIELD - 1) + "Z"
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "uid": expected + suffix,
+        "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+    }
+    event = ADAPTERS["zeek_json"](raw, 1)
+
+    assert event["attributes"]["connection_id"] == event["dedup_key"] == expected
+    assert event["host_id"] is None
+
+
 def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     event = ADAPTERS["zeek_json"](
         {
