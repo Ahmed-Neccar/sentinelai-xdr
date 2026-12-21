@@ -162,6 +162,39 @@ class FlowQualityTests(unittest.TestCase):
             self.assertTrue(output.empty(), pair)
 
     @patch.object(sensor, "time")
+    def test_flows_differing_by_one_ip_deduplicate_independently(self, clock):
+        for network, prefix in ((sensor.IP, "192.0.2."), (sensor.IPv6, "2001:db8::")):
+            src, dst = prefix + "1", prefix + "2"
+            pairs = ((src, dst), (prefix + "3", dst), (src, prefix + "4"))
+            for protocol, layer, transport in (
+                ("tcp", sensor.TCP, SimpleNamespace(sport=12345, dport=53, flags=0x02)),
+                ("udp", sensor.UDP, SimpleNamespace(sport=12345, dport=53)),
+            ):
+                with self.subTest(prefix=prefix, protocol=protocol):
+                    seen = {}
+                    output = SimpleQueue()
+                    keys = set()
+                    for now in (30.0, 44.0):
+                        clock.monotonic.return_value = now
+                        for source, destination in pairs:
+                            packet = {
+                                network: SimpleNamespace(src=source, dst=destination),
+                                layer: transport,
+                            }
+                            sensor.parse_packet(
+                                packet, interface="fake", host="test", seen=seen, output=output,
+                            )
+                            if now == 30.0:
+                                self.assertFalse(output.empty(), (source, destination))
+                                event = output.get_nowait()
+                                self.assertEqual(event["event_type"], "net.conn")
+                                self.assertEqual(event["protocol"], protocol)
+                                self.assertEqual((event["src_ip"], event["dst_ip"]), (source, destination))
+                                self.assertNotIn(event["dedup_key"], keys)
+                                keys.add(event["dedup_key"])
+                            self.assertTrue(output.empty(), (now, source, destination))
+
+    @patch.object(sensor, "time")
     def test_udp_dedup_key_changes_at_300_second_boundary(self, clock):
         packet = {
             sensor.IP: SimpleNamespace(src="192.0.2.1", dst="192.0.2.2"),
