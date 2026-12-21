@@ -43,6 +43,7 @@ export default function Tabs({ items, active, onChange, label }: { items: TabIte
           role="tabpanel"
           id={`${base}-panel-${item.id}`}
           aria-labelledby={`${base}-tab-${item.id}`}
+          tabIndex={position === index ? 0 : -1}
           hidden={position !== index}
         >
           {position === index && item.content}
