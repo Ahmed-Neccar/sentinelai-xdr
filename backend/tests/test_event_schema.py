@@ -134,6 +134,42 @@ def test_zeek_connection_requires_ts(fields: dict[str, object], row_number: int)
     assert error.value.message == "Zeek conn record missing ts"
 
 
+@pytest.mark.parametrize(
+    ("nested", "expected"),
+    [
+        pytest.param(
+            {"orig_h": "192.0.2.10", "orig_p": 51000, "resp_h": "192.0.2.20", "resp_p": 443},
+            ("192.0.2.10", 51000, "192.0.2.20", 443),
+            id="nested-wins-all-conflicts",
+        ),
+        pytest.param(
+            {"orig_h": "192.0.2.10", "resp_p": 443},
+            ("192.0.2.10", 52000, "198.51.100.20", 443),
+            id="fallback-source-port-and-destination-ip",
+        ),
+        pytest.param(
+            {"orig_p": 51000, "resp_h": "192.0.2.20"},
+            ("198.51.100.10", 51000, "192.0.2.20", 8443),
+            id="fallback-source-ip-and-destination-port",
+        ),
+    ],
+)
+def test_zeek_connection_id_field_precedence(
+    nested: dict[str, object], expected: tuple[str, int, str, int]
+) -> None:
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "id": nested,
+        "id.orig_h": "198.51.100.10",
+        "id.orig_p": 52000,
+        "id.resp_h": "198.51.100.20",
+        "id.resp_p": 8443,
+    }
+    event = validate_normalized_event(ADAPTERS["zeek_json"](raw, 1), 1)
+
+    assert (event["src_ip"], event["src_port"], event["dst_ip"], event["dst_port"]) == expected
+
+
 def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     event = ADAPTERS["zeek_json"](
         {
