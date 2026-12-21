@@ -85,7 +85,13 @@ A Flask prototype exists at `C:\Users\ahmed\MiniSIEM`. It uses in-memory counter
 2. Import `data/samples/auth_and_network_synthetic.json`.
 3. Inspect the normalized events and look for repeated-authentication and distinct-port (port-scan-like) rule matches.
 4. Open a correlated case, add a note, mark investigating.
-5. View ML evaluation artifacts generated offline (if the optional extra is installed).
+5. With the optional ML dependencies installed, run the offline synthetic evaluation from the repository root. Supply the required `--output` path.
+
+   ```sh
+   python scripts/ml/evaluate_ml.py --output ml-evaluation.json
+   ```
+
+   Open `ml-evaluation.json` in the repository root. The metrics reflect the synthetic generator's assumptions and cannot establish a real network's false-positive rate.
 6. Export a report that states limitations.
 
 ## Success for a 2–4 week competition demo
