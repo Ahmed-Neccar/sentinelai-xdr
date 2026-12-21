@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -572,7 +573,7 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
     if TCP in packet:
         tcp = packet[TCP]
         raw_flags = getattr(tcp, "flags", None)
-        if isinstance(raw_flags, (float, bytes, bytearray)):
+        if isinstance(raw_flags, (float, Decimal, bytes, bytearray)):
             return
         if isinstance(raw_flags, str) and not (raw_flags.isascii() and raw_flags.isdecimal()):
             return
