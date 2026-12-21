@@ -1,5 +1,6 @@
 import sys
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from queue import SimpleQueue
 from types import SimpleNamespace
@@ -14,6 +15,27 @@ with (
 
 
 class FlowQualityTests(unittest.TestCase):
+    @patch.object(sensor, "datetime")
+    def test_tcp_syn_and_udp_event_time_is_utc(self, clock):
+        expected = datetime(2025, 6, 12, 14, 23, 45, 123456, tzinfo=UTC)
+        clock.now.side_effect = lambda tz=None: expected.astimezone(tz) if tz else expected.replace(tzinfo=None)
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for protocol, layer, transport in (
+            ("tcp", sensor.TCP, SimpleNamespace(sport=12345, dport=53, flags=0x02)),
+            ("udp", sensor.UDP, SimpleNamespace(sport=12345, dport=53)),
+        ):
+            with self.subTest(protocol=protocol):
+                output = SimpleQueue()
+                sensor.parse_packet(
+                    {sensor.IP: ip, layer: transport},
+                    interface="fake", host="test", seen={}, output=output,
+                )
+                event = output.get_nowait()
+                self.assertEqual(event["protocol"], protocol)
+                timestamp = datetime.fromisoformat(event["event_time"])
+                self.assertEqual(timestamp.utcoffset(), timedelta(0))
+                self.assertEqual(timestamp, expected)
+
     @patch.object(sensor.time, "monotonic", return_value=30.0)
     def test_dedup_key_depends_on_host_and_interface(self, _monotonic):
         packet = {
