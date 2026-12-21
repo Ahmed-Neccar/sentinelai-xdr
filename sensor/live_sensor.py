@@ -517,7 +517,7 @@ def parse_packet(packet, *, interface: str, host: str, seen: dict, output: queue
 
     now = time.monotonic()
     flow = (protocol, layer.src, layer.dst, src_port, dst_port)
-    if now - seen.get(flow, 0) < 15:
+    if flow in seen and now - seen[flow] < 15:
         return
     seen[flow] = now
     if len(seen) > 20_000:
