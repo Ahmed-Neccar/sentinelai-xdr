@@ -132,7 +132,7 @@ class FlowQualityTests(unittest.TestCase):
         seen = {}
         output = SimpleQueue()
 
-        def key_at(now):
+        def key_at(now, seen):
             clock.monotonic.return_value = now
             sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
             self.assertFalse(output.empty(), now)
@@ -141,9 +141,12 @@ class FlowQualityTests(unittest.TestCase):
             self.assertTrue(output.empty(), now)
             return event["dedup_key"]
 
-        first_key = key_at(30.0)
-        self.assertEqual(first_key, key_at(284.0))
-        self.assertNotEqual(first_key, key_at(300.0))
+        first_key = key_at(30.0, seen)
+        self.assertEqual(first_key, key_at(284.0, seen))
+        # Isolate the last millisecond so it cannot suppress the event at 300.
+        before_boundary = key_at(299.999, {})
+        self.assertEqual(first_key, before_boundary)
+        self.assertNotEqual(before_boundary, key_at(300.0, seen))
 
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
