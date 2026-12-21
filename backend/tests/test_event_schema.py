@@ -81,6 +81,29 @@ def test_zeek_connection_total_bytes(byte_fields: dict[str, int], expected: int)
     assert event["attributes"]["bytes"] == expected
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"proto": "tcp", "service": "ssl", "conn_state": "SF"},
+        {"proto": "udp", "conn_state": "S0"},
+        {},
+    ],
+)
+def test_zeek_connection_attributes(fields: dict[str, str]) -> None:
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "uid": "C-attributes",
+        "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+        **fields,
+    }
+    event = validate_normalized_event(ADAPTERS["zeek_json"](raw, 1), 1)
+    attributes = event["attributes"]
+
+    assert attributes["protocol"] == fields.get("proto")
+    assert attributes["service"] == fields.get("service")
+    assert attributes["conn_state"] == fields.get("conn_state")
+
+
 def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     event = ADAPTERS["zeek_json"](
         {
