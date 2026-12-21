@@ -280,6 +280,21 @@ def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
     assert event["attributes"]["source_host_context"] == "sensor-east"
 
 
+@pytest.mark.parametrize("suffix", ["", "x"], ids=["at-limit", "one-over-limit"])
+def test_suricata_source_host_context_limit(suffix: str) -> None:
+    expected = "a" * (MAX_FIELD - 1) + "b"
+    raw = {
+        "timestamp": "2026-10-23T10:00:00Z",
+        "event_type": "alert",
+        "host": expected + suffix,
+    }
+
+    event = ADAPTERS["suricata_eve"](raw, 1)
+
+    assert event["attributes"]["source_host_context"] == expected
+    assert event["host_id"] is None
+
+
 def test_generic_json_masks_nested_secrets_without_losing_context() -> None:
     raw = {
         "event_time": "2026-01-15T12:01:40Z",
