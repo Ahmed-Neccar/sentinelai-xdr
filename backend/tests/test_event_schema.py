@@ -104,6 +104,21 @@ def test_zeek_connection_attributes(fields: dict[str, str]) -> None:
     assert attributes["conn_state"] == fields.get("conn_state")
 
 
+@pytest.mark.parametrize(
+    "fields, row_number",
+    [({}, 13), ({"ts": None}, 27)],
+    ids=["missing", "null"],
+)
+def test_zeek_connection_requires_ts(fields: dict[str, object], row_number: int) -> None:
+    raw = {"uid": "C-test", "id.orig_h": "192.0.2.10", "id.resp_h": "192.0.2.20", **fields}
+
+    with pytest.raises(RowError) as error:
+        ADAPTERS["zeek_json"](raw, row_number)
+
+    assert error.value.row_number == row_number
+    assert error.value.message == "Zeek conn record missing ts"
+
+
 def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     event = ADAPTERS["zeek_json"](
         {
