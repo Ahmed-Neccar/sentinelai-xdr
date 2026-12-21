@@ -112,7 +112,11 @@ export default function BentoOverview({ language, setSection, setError }: { lang
           </div>
 
           <section className="bento-card bento-findings" aria-label={t('Categorised findings')}>
-            <div className="bento-title"><ShieldAlert size={16} /> {t('Categorised findings')} <button type="button" className="secondary" onClick={() => setSection('Detections')}>{t('View all')} →</button></div>
+            <div className="bento-title">
+              <ShieldAlert size={16} aria-hidden="true" />
+              <h2 style={{ margin: 0, font: 'inherit', color: 'inherit' }}>{t('Categorised findings')}</h2>
+              <button type="button" className="secondary" onClick={() => setSection('Detections')}>{t('View all')} <span aria-hidden="true">→</span></button>
+            </div>
             {grouped.length === 0 && <p className="muted-note">{t('No detections yet. Import sample telemetry to get started.')}</p>}
             {grouped.map(group => (
               <div className="finding-group" key={group.level}>

@@ -1,4 +1,4 @@
-import { render, screen, act, cleanup } from '@testing-library/react'
+import { render, screen, act, cleanup, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import BentoOverview from './BentoOverview'
 
@@ -66,4 +66,23 @@ it('keeps the last summary on failure and clears the warning after recovery', as
   await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('19')).toBeTruthy()
+})
+
+it('keeps View all outside the findings heading and nests severity headings one level below', async () => {
+  const items = ['high', 'low'].map(severity => ({
+    id: severity, title: severity, severity, created_at: '2025-01-01T00:00:00Z',
+  }))
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('/detections?')) return Response.json({ items })
+    if (url.endsWith('/dashboard/summary')) return Response.json({})
+    return new Promise<Response>(() => {})
+  }))
+  render(<BentoOverview language="en" setSection={vi.fn()} setError={vi.fn()} />)
+  const panel = within(await screen.findByRole('region', { name: 'Categorised findings' }))
+  const heading = panel.getByRole('heading', { level: 2, name: 'Categorised findings' })
+  const button = panel.getByRole('button', { name: 'View all' })
+  expect(heading.contains(button)).toBe(false)
+  expect(button.tabIndex).toBe(0)
+  expect(await panel.findByRole('heading', { level: 3, name: /high/i })).toBeTruthy()
+  expect(panel.getByRole('heading', { level: 3, name: /low/i })).toBeTruthy()
 })
