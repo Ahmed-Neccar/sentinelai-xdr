@@ -57,6 +57,37 @@ def _populate(tenant) -> dict[str, str]:
     return ids
 
 
+def test_auditors_can_only_read_their_own_cases(tenant, other_tenant) -> None:
+    tenants = (tenant, other_tenant)
+    cases = []
+    for org in tenants:
+        created = org.client.post(
+            "/api/v1/cases",
+            headers=org.headers["analyst"],
+            json={"title": f"case of {org.slug}"},
+        )
+        assert created.is_success
+        cases.append(created.json())
+
+    for index, org in enumerate(tenants):
+        reader = org.headers["auditor"]
+        own, other = cases[index], cases[1 - index]
+        url = f"/api/v1/cases/{own['id']}"
+        listed = org.client.get("/api/v1/cases", headers=reader)
+        assert listed.status_code == 200
+        assert [row["id"] for row in listed.json()["items"]] == [own["id"]]
+        detail = org.client.get(url, headers=reader)
+        assert detail.status_code == 200
+        assert detail.json()["title"] == own["title"]
+        foreign = org.client.get(f"/api/v1/cases/{other['id']}", headers=reader)
+        assert foreign.status_code == 404
+        denied = org.client.patch(url, headers=reader, json={"status": "resolved"})
+        assert denied.status_code == 403
+        after = org.client.get(url, headers=org.headers["analyst"])
+        assert after.status_code == 200
+        assert after.json()["status"] == own["status"] != "resolved"
+
+
 def test_an_organization_never_sees_or_changes_the_others_data(tenant, other_tenant) -> None:
     hosts._hosts_cache.clear()
     mine = _populate(tenant)
