@@ -4,7 +4,7 @@ import gsap from 'gsap'
 import { X } from 'lucide-react'
 import { prefersReducedMotion } from '../../design/motion'
 
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = ':is(a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])):not(input[type="hidden"])'
 
 /**
  * A panel that slides in from the right over the page. It scrolls on its own, traps the keyboard
