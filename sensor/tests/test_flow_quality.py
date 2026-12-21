@@ -123,6 +123,31 @@ class FlowQualityTests(unittest.TestCase):
             parse(*pair)
             self.assertTrue(output.empty(), pair)
 
+    @patch.object(sensor, "time")
+    def test_udp_dedup_key_changes_at_300_second_boundary(self, clock):
+        packet = {
+            sensor.IP: SimpleNamespace(src="192.0.2.1", dst="192.0.2.2"),
+            sensor.UDP: SimpleNamespace(sport=12345, dport=53),
+        }
+        seen = {}
+        output = SimpleQueue()
+
+        def key_at(now, seen):
+            clock.monotonic.return_value = now
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+            self.assertFalse(output.empty(), now)
+            event = output.get_nowait()
+            self.assertEqual(event["protocol"], "udp")
+            self.assertTrue(output.empty(), now)
+            return event["dedup_key"]
+
+        first_key = key_at(30.0, seen)
+        self.assertEqual(first_key, key_at(284.0, seen))
+        # Isolate the last millisecond so it cannot suppress the event at 300.
+        before_boundary = key_at(299.999, {})
+        self.assertEqual(first_key, before_boundary)
+        self.assertNotEqual(before_boundary, key_at(300.0, seen))
+
     def test_first_event_and_repeat_boundary(self):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
