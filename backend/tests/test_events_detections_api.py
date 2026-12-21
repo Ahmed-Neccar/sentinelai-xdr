@@ -36,6 +36,39 @@ def _seed_events(tenant) -> list[SecurityEvent]:
     return events
 
 
+def test_event_pages_keep_timestamp_ties_in_stable_order(tenant) -> None:
+    events = [
+        SecurityEvent(
+            event_time=NOW - timedelta(seconds=i % 2),
+            event_type="auth.failure" if i % 3 else "net.conn",
+            host_id="lab-host",
+        )
+        for i in range(51)
+    ]
+    with tenant.session() as db:
+        db.add_all(events)
+        db.flush()
+        ordered = sorted(events, key=lambda e: (e.event_time, e.id), reverse=True)
+        rows = [(str(e.id), e.event_type) for e in ordered]
+        db.commit()
+
+    for filters in ({}, {"q": "lab-"}, {"event_type": "auth.failure"}):
+        kind = filters.get("event_type")
+        expected = [key for key, event_type in rows if not kind or event_type == kind]
+        seen = []
+        for offset in range(0, len(expected), 20):
+            response = tenant.client.get(
+                "/api/v1/events",
+                headers=tenant.headers["analyst"],
+                params={**filters, "page_size": 20, "page": offset // 20 + 1},
+            )
+            assert response.status_code == 200
+            body = response.json()
+            assert body["total"] == len(expected)
+            seen.extend(item["id"] for item in body["items"])
+        assert seen == expected
+
+
 def test_event_listing_filters_pagination_and_detail(tenant) -> None:
     client, h = tenant.client, tenant.headers["analyst"]
     events = _seed_events(tenant)

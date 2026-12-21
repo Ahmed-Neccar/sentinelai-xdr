@@ -1,0 +1,68 @@
+import queue
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+
+with patch.dict(sys.modules, {"scapy.all": MagicMock()}), patch.object(
+    sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]
+):
+    sys.modules.pop("live_sensor", None)
+    import live_sensor as sensor
+
+
+class IPQualityTests(unittest.TestCase):
+    def packets(self):
+        for layer, src, dst, wrong in (
+            (sensor.IP, "192.0.2.1", "198.51.100.2", "::1"),
+            (sensor.IPv6, "2001:DB8::1", "2001:db8::2", "192.0.2.1"),
+        ):
+            for transport, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
+                yield layer, src, dst, wrong, transport, protocol
+
+    def parse(self, layer, addresses, transport, seen):
+        output = queue.SimpleQueue()
+        packet = {
+            layer: SimpleNamespace(**addresses),
+            transport: SimpleNamespace(flags=2, sport=12345, dport=443),
+        }
+        sensor.parse_packet(packet, interface="test", host="fixture", seen=seen, output=output)
+        return output
+
+    def test_invalid_endpoints(self):
+        for layer, src, dst, wrong, transport, protocol in self.packets():
+            for field in ("src", "dst"):
+                for value in ("", " ", "999.0.0.1", "2001:::1", wrong, None, 1, [], ...):
+                    with self.subTest(src=src, protocol=protocol, field=field, value=value):
+                        addresses = dict(src=src, dst=dst)
+                        if value is ...:
+                            del addresses[field]
+                        else:
+                            addresses[field] = value
+                        seen = {"existing": 1}
+                        self.assertTrue(self.parse(layer, addresses, transport, seen).empty())
+                        self.assertEqual(seen, {"existing": 1})
+
+    def test_valid_fields(self):
+        for layer, src, dst, _, transport, protocol in self.packets():
+            with self.subTest(src=src, protocol=protocol):
+                seen = {}
+                output = self.parse(layer, dict(src=src, dst=dst), transport, seen)
+                event = output.get_nowait()
+                self.assertTrue(output.empty())
+                flow = (protocol, src, dst, 12345, 443)
+                self.assertEqual(list(seen), [flow])
+                self.assertEqual(tuple(event[k] for k in (
+                    "protocol", "src_ip", "dst_ip", "src_port", "dst_port"
+                )), flow)
+                self.assertEqual(event["host_id"], "fixture")
+                self.assertEqual(event["capture_interface"], "test")
+                self.assertEqual(event["event_type"], "net.conn")
+                self.assertTrue(event["event_time"])
+                self.assertEqual(len(event["dedup_key"]), 64)
+
+
+if __name__ == "__main__":
+    unittest.main()

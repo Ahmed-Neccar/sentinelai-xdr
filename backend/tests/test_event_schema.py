@@ -60,6 +60,50 @@ def test_schema_validation_quarantines_bad_fields_without_echoing_values() -> No
     assert "not-an-ip" not in error.value.message
 
 
+@pytest.mark.parametrize(
+    ("byte_fields", "expected"),
+    [
+        ({"orig_bytes": 120, "resp_bytes": 350}, 470),
+        ({"orig_bytes": 120}, 120),
+        ({"resp_bytes": 350}, 350),
+        ({}, 0),
+    ],
+)
+def test_zeek_connection_total_bytes(byte_fields: dict[str, int], expected: int) -> None:
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "uid": "C-byte-count",
+        "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+        **byte_fields,
+    }
+    event = validate_normalized_event(ADAPTERS["zeek_json"](raw, 1), 1)
+
+    assert event["attributes"]["bytes"] == expected
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"proto": "tcp", "service": "ssl", "conn_state": "SF"},
+        {"proto": "udp", "conn_state": "S0"},
+        {},
+    ],
+)
+def test_zeek_connection_attributes(fields: dict[str, str]) -> None:
+    raw = {
+        "ts": "2026-10-23T10:00:00Z",
+        "uid": "C-attributes",
+        "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+        **fields,
+    }
+    event = validate_normalized_event(ADAPTERS["zeek_json"](raw, 1), 1)
+    attributes = event["attributes"]
+
+    assert attributes["protocol"] == fields.get("proto")
+    assert attributes["service"] == fields.get("service")
+    assert attributes["conn_state"] == fields.get("conn_state")
+
+
 def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     event = ADAPTERS["zeek_json"](
         {
@@ -73,6 +117,102 @@ def test_zeek_connection_uid_is_not_misclassified_as_endpoint_host() -> None:
     assert event["host_id"] is None
     assert event["attributes"]["connection_id"] == "C-unique-connection"
     assert event["dedup_key"] == "C-unique-connection"
+
+
+def test_zeek_ignores_untrusted_host_id_and_preserves_connection_uid() -> None:
+    event = ADAPTERS["zeek_json"](
+        {
+            "ts": "2026-10-23T10:00:00Z",
+            "uid": "C-unique-connection",
+            "host_id": "endpoint-42",
+            "id": {"orig_h": "192.0.2.10", "resp_h": "192.0.2.20"},
+        },
+        1,
+    )
+
+    assert event["host_id"] is None
+    assert event["attributes"]["connection_id"] == "C-unique-connection"
+    assert event["dedup_key"] == "C-unique-connection"
+
+
+@pytest.mark.parametrize(
+    ("severity", "expected"),
+    [(1, "high"), (2, "medium"), (3, "low"), (None, "informational"), (99, "informational")],
+    ids=["high", "medium", "low", "missing", "unknown"],
+)
+def test_suricata_alert_severity_and_metadata(severity: int | None, expected: str) -> None:
+    alert = {"signature": "Synthetic alert", "signature_id": 1000001}
+    if severity is not None:
+        alert["severity"] = severity
+    raw = {"timestamp": "2026-10-23T10:00:00Z", "event_type": "alert", "alert": alert}
+
+    event = validate_normalized_event(ADAPTERS["suricata_eve"](raw, 1), 1)
+
+    assert event["severity"] == expected
+    assert event["event_type"] == "suricata.alert"
+    assert event["attributes"]["message"] == "Synthetic alert"
+    assert event["attributes"]["sid"] == 1000001
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        pytest.param({}, id="neither"),
+        pytest.param({"host": "sensor-east"}, id="host-only"),
+        pytest.param({"flow_id": 12345}, id="flow-only"),
+        pytest.param({"host": "sensor-east", "flow_id": 12345}, id="both"),
+    ],
+)
+def test_suricata_alert_dedup_key_is_none(context: dict[str, object]) -> None:
+    raw = {
+        "timestamp": "2026-10-23T10:00:00Z",
+        "event_type": "alert",
+        "alert": {"signature": "Synthetic alert", "signature_id": 1000001},
+        **context,
+    }
+
+    event = ADAPTERS["suricata_eve"](raw, 1)
+
+    assert event["dedup_key"] is None
+
+
+@pytest.mark.parametrize(
+    "fields, row_number",
+    [({}, 17), ({"timestamp": None}, 29)],
+    ids=["missing", "null"],
+)
+def test_suricata_rejects_missing_timestamp(fields: dict[str, object], row_number: int) -> None:
+    raw = {"event_type": "flow", **fields}
+
+    with pytest.raises(RowError) as error:
+        ADAPTERS["suricata_eve"](raw, row_number)
+
+    assert error.value.row_number == row_number
+    assert "missing timestamp" in error.value.message
+
+
+def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
+    raw = {
+        "timestamp": "2026-10-23T10:00:00Z",
+        "event_type": "flow",
+        "src_ip": "192.0.2.10",
+        "src_port": 53001,
+        "dest_ip": "198.51.100.20",
+        "dest_port": 53,
+        "proto": "UDP",
+    }
+
+    event = validate_normalized_event(ADAPTERS["suricata_eve"](raw, 1), 1)
+
+    assert event["event_type"] == "suricata.flow"
+    assert event["severity"] == "informational"
+    assert event["attributes"]["message"] is None
+    assert event["attributes"]["sid"] is None
+    assert event["src_ip"] == "192.0.2.10"
+    assert event["src_port"] == 53001
+    assert event["dst_ip"] == "198.51.100.20"
+    assert event["dst_port"] == 53
+    assert event["attributes"]["protocol"] == "UDP"
 
 
 def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
@@ -89,3 +229,16 @@ def test_suricata_source_host_context_is_not_endpoint_identity() -> None:
 
     assert event["host_id"] is None
     assert event["attributes"]["source_host_context"] == "sensor-east"
+
+
+def test_generic_json_masks_nested_secrets_without_losing_context() -> None:
+    raw = {
+        "event_time": "2026-01-15T12:01:40Z",
+        "event_type": "auth.success",
+        "username": "lab-control",
+        "context": [{"api_key": "synthetic-marker", "result": "ok"}],
+    }
+    event = validate_normalized_event(ADAPTERS["generic_json"](raw, 1), 1)
+    assert event["attributes"]["username"] == "lab-control"
+    assert event["raw_payload"]["context"] == [{"api_key": "[redacted]", "result": "ok"}]
+    assert "synthetic-marker" not in str(event)

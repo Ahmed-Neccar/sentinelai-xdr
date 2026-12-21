@@ -125,6 +125,61 @@ def test_no_channel_means_no_alerts() -> None:
             db.commit()
 
 
+def test_health_snapshot_empty_tenant(tenant) -> None:
+    from app.notifications.health import health_snapshot
+
+    now = datetime.now(UTC)
+    with tenant.session() as db:
+        snapshot = health_snapshot(db, now)
+
+    assert snapshot["generated_at"] == now
+    assert snapshot["sensors"] == {"online": 0, "silent": []}
+    assert snapshot["connectors"] == []
+    assert snapshot["notifications"] == {"enabled_channels": 0, "pending": 0, "failed_24h": 0}
+
+
+def test_health_snapshot_disabled_connector_and_delivery_window(tenant) -> None:
+    from app.notifications.health import health_snapshot
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    with tenant.session() as db:
+        source = DataSource(name="paused-source", source_type="cloud")
+        channel = NotificationChannel(name="ops", kind="slack", target_encrypted="unused")
+        db.add_all([source, channel])
+        db.flush()
+        db.add_all([
+            CloudConnector(
+                data_source_id=source.id,
+                name="paused",
+                provider="azure_activity",
+                credentials_encrypted="unused",
+                enabled=False,
+                status="idle",
+            ),
+            NotificationChannel(name="off", kind="slack", target_encrypted="unused", enabled=False),
+            _live_job("active", timedelta(seconds=10), now),
+            _live_job("quiet", timedelta(minutes=10), now),
+        ])
+        for status, hours in [
+            ("pending", 1), ("pending", 23), ("pending", 25), ("failed", 2), ("failed", 24)
+        ]:
+            db.add(NotificationDelivery(
+                channel_id=channel.id, kind="test", status=status,
+                created_at=now - timedelta(hours=hours),
+            ))
+        db.flush()
+        snapshot = health_snapshot(db, now)
+
+    assert snapshot["sensors"]["online"] == 1
+    assert [row["name"] for row in snapshot["sensors"]["silent"]] == ["quiet"]
+    [connector] = snapshot["connectors"]
+    assert connector["name"] == "paused"
+    assert connector["status"] == "idle"
+    assert connector["enabled"] is False
+    assert connector["healthy"] is False
+    assert snapshot["notifications"] == {"enabled_channels": 1, "pending": 2, "failed_24h": 1}
+
+
 def test_health_snapshot_and_endpoint(tenant) -> None:
     from app.notifications.health import health_snapshot
 

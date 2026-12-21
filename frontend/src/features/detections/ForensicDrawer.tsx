@@ -1,3 +1,7 @@
+import { AnalystFeedback } from './AnalystFeedback'
+import { RiskContext } from './RiskContext'
+import { Assets, chronological } from './Assets'
+import { RuleEvidence } from './RuleEvidence'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Copy, Fingerprint, Globe, KeyRound, Terminal } from 'lucide-react'
 import Drawer from '../../components/ui/Drawer'
@@ -22,7 +26,7 @@ export const riskPercent = (score: unknown, severity?: unknown): number => {
 const EVENT_ICON = (type: string) => (type.startsWith('auth.') ? KeyRound : type === 'process.start' ? Terminal : type.startsWith('net.') ? Globe : Activity)
 
 /** Slide-over investigation of one finding: summary and risk, timeline, process and network, raw record. */
-export default function ForensicDrawer({ finding, language, close }: { finding: { id: string; title?: string }; language: Language; close: () => void }) {
+export default function ForensicDrawer({ finding, language, close, canWrite = false }: { canWrite?: boolean; finding: { id: string; title?: string }; language: Language; close: () => void }) {
   const t = (text: string) => translate(text, language)
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [detail, setDetail] = useState<DetectionDetail | null>(null)
@@ -41,7 +45,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
   }, [finding.id])
 
   const when = (value?: string) => (value ? new Date(value).toLocaleString(locale) : '—')
-  const events: EvidenceEvent[] = [...(detail?.evidence_events ?? [])].sort((a, b) => a.event_time.localeCompare(b.event_time))
+  const events: EvidenceEvent[] = chronological(detail?.evidence_events ?? [])
   const network = events.filter(event => event.src_ip || event.dst_ip)
   const processes = events.filter(event => event.event_type === 'process.start' || event.attributes?.process_name)
   const accounts = events.filter(event => event.event_type.startsWith('auth.'))
@@ -51,7 +55,9 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
     <div className="reading" ref={reading}>
       <div ref={readingInner}>
         <div className="forensic-top">
-          <RiskGauge value={riskPercent(detail?.score, detail?.severity)} label={t('Risk')} />
+          {detail?.score_kind==='isolation_forest_decision_function' || (detail?.score ?? 0)<0
+            ? <div><b>{language==='tr'?'Karar puanı':'Decision score'}</b><p>{detail?.score ?? '—'}</p></div>
+            : <RiskGauge value={riskPercent(detail?.score, detail?.severity)} label={t('Risk')} />}
           <div className="forensic-facts">
             <SeverityPill severity={detail?.severity} label={t(String(detail?.severity ?? ''))} />
             <p className="forensic-summary">{detail?.summary || t('A security rule noticed an unusual activity.')}</p>
@@ -62,15 +68,14 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
             </dl>
           </div>
         </div>
+        {detail && <RiskContext detail={detail} language={language}/>}
         <h3 className="forensic-h">{t('ATT&CK mapping')}</h3>
         {detail?.mitre?.length
           ? <div className="mitre-row">{detail.mitre.map((item, position) => <MitreBadge key={position} item={item} />)}</div>
           : <p className="muted-note">{t('This rule does not declare an ATT&CK technique.')}</p>}
         {detail?.attribution_note && <p className="muted-note">{detail.attribution_note}</p>}
         <h3 className="forensic-h">{t('Evidence the rule used')}</h3>
-        {detail?.evidence && Object.keys(detail.evidence).length
-          ? <dl className="evidence-list">{Object.entries(detail.evidence).filter(([key]) => !/(^|_)ids?$/.test(key)).map(([key, value]) => <div key={key}><dt>{key.replace(/_/g, ' ')}</dt><dd><code>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</code></dd></div>)}</dl>
-          : <p className="muted-note">{t('No extra evidence was recorded.')}</p>}
+        <RuleEvidence evidence={detail?.evidence} language={language} />
       </div>
     </div>
   )
@@ -82,14 +87,14 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
         <li key={event.id}>
           <span className="timeline-dot"><Icon size={13} /></span>
           <div>
-            <time>{when(event.event_time)}</time>
+            <time dateTime={event.event_time}>{when(event.event_time)}</time>
             <b>{label(event.event_type)}</b>
             <small><code>{[event.src_ip && `${event.src_ip}${event.src_port ? ':' + event.src_port : ''}`, event.dst_ip && `${event.dst_ip}${event.dst_port ? ':' + event.dst_port : ''}`].filter(Boolean).join(' → ') || event.host_id || '—'}</code></small>
           </div>
         </li>
       )
     })}</ol>
-    : <p className="muted-note">{t('No events are linked to this finding.')}</p>
+    : <p role="status" className="muted-note">{t('No events are linked to this finding.')}</p>
 
   const flows = (
     <div className="flows">
@@ -117,7 +122,7 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
 
   return (
     <Drawer title={detail?.title ?? finding.title ?? t('Finding')} eyebrow={t('FORENSIC REVIEW')} closeLabel={t('Close')} onClose={close} width={720}>
-      {error ? <p className="field-error" role="alert">{error}</p> : !detail ? <p className="muted-note">{t('Loading…')}</p> : (
+      {error ? <p className="field-error" role="alert">{error}</p> : !detail ? <p role="status" className="muted-note">{t('Loading…')}</p> : (
         <Tabs
           label={t('Finding sections')}
           active={tab}
@@ -125,7 +130,9 @@ export default function ForensicDrawer({ finding, language, close }: { finding: 
           items={[
             { id: 'summary', label: t('Summary & risk'), content: summary },
             { id: 'timeline', label: t('Forensic timeline'), content: timeline },
+            { id: 'assets', label: language==='tr'?'Varlıklar':'Assets', content: <Assets events={events} language={language}/> },
             { id: 'flows', label: t('Process & network'), content: flows },
+            { id: 'feedback', label: language==='tr'?'Geri bildirim':'Feedback', content: <AnalystFeedback detail={detail} language={language} canWrite={canWrite}/> },
             { id: 'raw', label: t('Raw JSON'), content: raw },
           ]}
         />

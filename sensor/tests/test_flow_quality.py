@@ -1,0 +1,145 @@
+import sys
+import unittest
+from pathlib import Path
+from queue import SimpleQueue
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+with (
+    patch.object(sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]),
+    patch.dict(sys.modules, {"scapy": MagicMock(), "scapy.all": MagicMock()}),
+):
+    sys.modules.pop("live_sensor", None)
+    import live_sensor as sensor
+
+
+class FlowQualityTests(unittest.TestCase):
+    @patch.object(sensor.time, "monotonic", return_value=30.0)
+    def test_dedup_key_depends_on_host_and_interface(self, _monotonic):
+        packet = {
+            sensor.IP: SimpleNamespace(src="192.0.2.1", dst="192.0.2.2"),
+            sensor.UDP: SimpleNamespace(sport=12345, dport=53),
+        }
+
+        def event_key(host, interface):
+            output = SimpleQueue()
+            sensor.parse_packet(packet, interface=interface, host=host, seen={}, output=output)
+            event = output.get_nowait()
+            self.assertEqual(event["src_ip"], "192.0.2.1")
+            self.assertEqual(event["host_id"], host)
+            return event["dedup_key"]
+
+        key = event_key("host-a", "fake0")
+        self.assertEqual(key, event_key("host-a", "fake0"))
+        self.assertNotEqual(key, event_key("host-b", "fake0"))
+        self.assertNotEqual(key, event_key("host-a", "fake1"))
+
+    @patch.object(sensor, "time")
+    def test_tcp_syn_and_udp_deduplicate_independently(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        tcp = {sensor.IP: ip, sensor.TCP: SimpleNamespace(sport=12345, dport=53, flags=0x02)}
+        udp = {sensor.IP: ip, sensor.UDP: SimpleNamespace(sport=12345, dport=53)}
+        seen = {}
+        output = SimpleQueue()
+
+        def parse(packet, now):
+            clock.monotonic.return_value = now
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        keys = []
+        for packet, protocol in ((tcp, "tcp"), (udp, "udp")):
+            parse(packet, 30.0)
+            self.assertFalse(output.empty(), protocol)
+            event = output.get_nowait()
+            self.assertEqual(event["event_type"], "net.conn")
+            self.assertEqual(event["protocol"], protocol)
+            keys.append(event["dedup_key"])
+            self.assertTrue(output.empty(), protocol)
+        self.assertNotEqual(*keys)
+
+        for packet in (tcp, udp):
+            parse(packet, 44.0)
+            self.assertTrue(output.empty())
+
+    @patch.object(sensor, "time")
+    def test_reverse_udp_flows_deduplicate_independently(self, clock):
+        seen = {}
+        output = SimpleQueue()
+        client = ("192.0.2.1", 12345)
+        server = ("192.0.2.2", 53)
+
+        def parse(src, dst, now):
+            clock.monotonic.return_value = now
+            packet = {
+                sensor.IP: SimpleNamespace(src=src[0], dst=dst[0]),
+                sensor.UDP: SimpleNamespace(sport=src[1], dport=dst[1]),
+            }
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        directions = ((client, server), (server, client))
+        keys = []
+        for src, dst in directions:
+            parse(src, dst, 30.0)
+            event = output.get_nowait()
+            self.assertEqual(event["protocol"], "udp")
+            self.assertEqual((event["src_ip"], event["src_port"]), src)
+            self.assertEqual((event["dst_ip"], event["dst_port"]), dst)
+            keys.append(event["dedup_key"])
+            self.assertTrue(output.empty())
+        self.assertNotEqual(*keys)
+
+        for src, dst in directions:
+            parse(src, dst, 44.0)
+            self.assertTrue(output.empty(), (src, dst))
+
+    @patch.object(sensor, "time")
+    def test_udp_flows_differing_by_one_port_deduplicate_independently(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        ports = ((12345, 53), (12346, 53), (12345, 54))
+        seen = {}
+        output = SimpleQueue()
+        keys = set()
+
+        def parse(sport, dport):
+            packet = {
+                sensor.IP: ip,
+                sensor.UDP: SimpleNamespace(sport=sport, dport=dport),
+            }
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        clock.monotonic.return_value = 30.0
+        for pair in ports:
+            parse(*pair)
+            self.assertFalse(output.empty(), pair)
+            event = output.get_nowait()
+            self.assertEqual(event["protocol"], "udp")
+            self.assertEqual((event["src_port"], event["dst_port"]), pair)
+            self.assertNotIn(event["dedup_key"], keys, pair)
+            keys.add(event["dedup_key"])
+            self.assertTrue(output.empty(), pair)
+
+        clock.monotonic.return_value = 44.0
+        for pair in ports:
+            parse(*pair)
+            self.assertTrue(output.empty(), pair)
+
+    def test_first_event_and_repeat_boundary(self):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        for layer, protocol in ((sensor.TCP, "tcp"), (sensor.UDP, "udp")):
+            with self.subTest(protocol=protocol), patch.object(sensor, "time") as clock:
+                packet = {sensor.IP: ip, layer: SimpleNamespace(sport=12345, dport=53, flags=0x02)}
+                seen = {}
+                output = SimpleQueue()
+                for now, emit in ((0.0, True), (14.999, False), (15.0, True)):
+                    clock.monotonic.return_value = now
+                    sensor.parse_packet(
+                        packet, interface="fake", host="test", seen=seen, output=output,
+                    )
+                    if emit:
+                        self.assertFalse(output.empty(), now)
+                        self.assertEqual(output.get_nowait()["protocol"], protocol)
+                    self.assertTrue(output.empty(), now)
+
+
+if __name__ == "__main__":
+    unittest.main()

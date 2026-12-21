@@ -57,10 +57,26 @@ def dashboard(db: DbDep, _: Reader) -> dict:
     sev_rows = db.execute(
         select(Detection.severity, func.count()).group_by(Detection.severity)
     ).all()
+    queued, oldest = db.execute(
+        select(func.count(), func.min(IngestionJob.created_at)).where(
+            IngestionJob.status == "queued"
+        )
+    ).one()
+    newest = db.execute(
+        select(SecurityEvent.event_time, SecurityEvent.ingested_at)
+        .order_by(SecurityEvent.event_time.desc(), SecurityEvent.ingested_at.desc())
+        .limit(1)
+    ).first()
     jobs = db.scalars(select(IngestionJob).order_by(IngestionJob.created_at.desc()).limit(8)).all()
     return {
         "generated_at": datetime.now(UTC),
         "event_count": events,
+        "ingestion": {
+            "queued": queued,
+            "oldest_queued_at": oldest,
+            "latest_event_at": newest.event_time if newest else None,
+            "latest_ingested_at": newest.ingested_at if newest else None,
+        },
         "detection_count": detections,
         "open_cases": open_cases,
         "severity_distribution": {row[0]: row[1] for row in sev_rows},

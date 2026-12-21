@@ -1,5 +1,7 @@
+import json
 from datetime import UTC, datetime
 
+import pytest
 from app.ingestion.parsers import (
     load_records,
     normalize_aws_cloudtrail,
@@ -81,6 +83,27 @@ def test_cloud_provider_export_wrappers_are_unpacked() -> None:
         b'{"Records":[{"eventName":"DescribeInstances"}]}', "events.json", "aws_cloudtrail", 10
     )
     assert rows == [{"eventName": "DescribeInstances"}]
+
+
+@pytest.mark.parametrize(
+    ("adapter", "id_field"),
+    [("aws_cloudtrail", "eventID"), ("azure_activity", "eventDataId")],
+)
+@pytest.mark.parametrize("first", ["events", "Records", "records", "value", "items"])
+@pytest.mark.parametrize("empty", [False, True])
+def test_cloud_export_uses_first_array_even_when_empty(
+    adapter: str, id_field: str, first: str, empty: bool
+) -> None:
+    priority = ("events", "Records", "records", "value", "items")
+    # Reverse JSON key order so iteration order cannot satisfy the priority check.
+    payload: dict[str, object] = {key: [{id_field: key}] for key in reversed(priority)}
+    skipped = priority[:priority.index(first)]
+    payload.update(zip(skipped, ({"ignored": True}, "ignored", None, 42), strict=False))
+    expected = [] if empty else [{id_field: "one"}, {id_field: "two"}]
+    payload[first] = expected
+
+    rows = load_records(json.dumps(payload).encode(), "events.json", adapter, 10)
+    assert rows == expected
 
 
 def test_cloud_control_plane_rules_match_successful_changes_only() -> None:

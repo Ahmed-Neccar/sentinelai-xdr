@@ -1,0 +1,7 @@
+.operations {grid-column:span 12;padding:18px;min-width:0;overflow-wrap:anywhere}
+.operations dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:16px;margin:16px 0}
+.operations dl>div {border-inline-start:3px solid #489bbd;padding-inline-start:12px}
+.operations dt {font-size:13px}
+.operations dd {margin:6px 0;font-weight:650;font-size:22px;font-variant-numeric:tabular-nums}
+.operations small {font-size:12px}
+.operations [role=alert] {font-weight:600}
