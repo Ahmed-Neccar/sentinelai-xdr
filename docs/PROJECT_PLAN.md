@@ -29,6 +29,15 @@ Out of scope (planned, labeled in UI):
 - Full Sigma language coverage
 - Paid threat-intelligence feeds
 
+## Endpoint identity in network events
+
+Both synthetic records in `backend/tests/test_event_schema.py` report the same source IP. That match alone cannot verify that the events came from the same endpoint.
+
+| Adapter | Supplied network metadata (selected fields) | Normalized fields | Verified endpoint identity |
+| --- | --- | --- | --- |
+| Zeek conn | `id.orig_h="192.0.2.10"`, `uid="C-unique-connection"` | `src_ip="192.0.2.10"`, `attributes.connection_id="C-unique-connection"`, `dedup_key="C-unique-connection"` | `host_id=None` |
+| Suricata EVE alert | `src_ip="192.0.2.10"`, `host="sensor-east"` | `src_ip="192.0.2.10"`, `attributes.source_host_context="sensor-east"`, `dedup_key=None` | `host_id=None` |
+
 ## Nearby prior work (not forked)
 
 A Flask prototype exists at `C:\Users\ahmed\MiniSIEM`. It uses in-memory counters and is not used as the codebase for this project. SentinelAI XDR is a new modular monolith with a real database and a documented threat model. `docs/TEST_PLAN.md` is a plan; it is not evidence that automated tests exist or pass.
