@@ -17,6 +17,29 @@ SentinelAI stores imported and live telemetry using the versioned `NormalizedEve
 | `schema_version` | Canonical contract version | Must equal `1` |
 | `dedup_key` | Source event identity when available | Optional, at most 256 characters |
 
+## Synthetic validation examples
+
+Only `event_time` and `event_type` are required. This minimal event passes validation.
+
+```json
+{
+  "event_time": "2026-01-15T12:00:00Z",
+  "event_type": "synthetic.test"
+}
+```
+
+When omitted, `severity` defaults to `"informational"`, `schema_version` defaults to `1`, and `attributes` and `raw_payload` each default to an empty JSON object (`{}`).
+
+`NormalizedEventV1` rejects unknown top-level fields. Adding `test_id` to the same event causes validation to fail with `extra_forbidden` on `test_id`.
+
+```json
+{
+  "event_time": "2026-01-15T12:00:00Z",
+  "event_type": "synthetic.test",
+  "test_id": "sample-01"
+}
+```
+
 ## How `event_time` is normalized
 
 - Without a time zone, the validator assumes UTC and keeps the clock time. For example, `2026-01-15T12:00:00` becomes `2026-01-15T12:00:00Z`.
