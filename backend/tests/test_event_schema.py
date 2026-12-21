@@ -44,6 +44,21 @@ def test_all_ingestion_adapters_produce_valid_schema_v1_events() -> None:
         assert validated["event_time"].utcoffset().total_seconds() == 0
 
 
+@pytest.mark.parametrize("field", ["src_port", "dst_port"])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("0", 0), ("65535", 65535), ("-1", None), ("65536", None), ("", None), ("abc", None)],
+)
+def test_generic_csv_port_bounds(field: str, value: str, expected: int | None) -> None:
+    raw = {"event_time": "2026-10-23T10:00:00Z", "event_type": "net.conn", field: value}
+    normalized = ADAPTERS["generic_csv"](raw, 1)
+    assert type(normalized[field]) is type(expected)
+    assert normalized[field] == expected
+
+    event = validate_normalized_event(normalized, 1)
+    assert event[field] == expected
+
+
 def test_schema_validation_quarantines_bad_fields_without_echoing_values() -> None:
     normalized = ADAPTERS["generic_json"](
         {"event_time": "2026-10-23T10:00:00Z", "event_type": "net.conn"}, 1
