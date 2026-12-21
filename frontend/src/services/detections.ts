@@ -29,6 +29,8 @@ export type DetectionDetail = {
   detector_kind?: string
   created_at: string
   attribution_note?: string | null
+  linked_events?: string[]
+  related_cases?: { id: string; title: string }[]
   evidence_events: EvidenceEvent[]
 }
 
