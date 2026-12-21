@@ -134,6 +134,36 @@ class FlowQualityTests(unittest.TestCase):
             self.assertTrue(output.empty(), (src, dst))
 
     @patch.object(sensor, "time")
+    def test_tcp_syn_source_ports_deduplicate_independently(self, clock):
+        ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
+        seen = {}
+        output = SimpleQueue()
+        keys = set()
+
+        def parse(port, now):
+            clock.monotonic.return_value = now
+            packet = {
+                sensor.IP: ip,
+                sensor.TCP: SimpleNamespace(sport=port, dport=443, flags=0x02),
+            }
+            sensor.parse_packet(packet, interface="fake", host="test", seen=seen, output=output)
+
+        ports = (12345, 12346)
+        for port in ports:
+            parse(port, 30.0)
+            self.assertEqual(output.qsize(), 1, port)
+            event = output.get_nowait()
+            self.assertEqual(event["event_type"], "net.conn")
+            self.assertEqual(event["protocol"], "tcp")
+            self.assertEqual((event["src_port"], event["dst_port"]), (port, 443))
+            keys.add(event["dedup_key"])
+        self.assertEqual(len(keys), 2)
+
+        for port in ports:
+            parse(port, 44.999)
+            self.assertTrue(output.empty(), port)
+
+    @patch.object(sensor, "time")
     def test_tcp_syn_destination_ports_deduplicate_independently(self, clock):
         ip = SimpleNamespace(src="192.0.2.1", dst="192.0.2.2")
         packets = {
