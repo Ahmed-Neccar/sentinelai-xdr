@@ -4,6 +4,15 @@ import { X } from 'lucide-react'
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
+function isAvailable(control: HTMLElement) {
+  if (control.matches(':disabled,input[type="hidden"]') || control.closest('[hidden],[inert]')) return false
+  if (getComputedStyle(control).visibility !== 'visible') return false
+  for (let node: HTMLElement | null = control; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === 'none') return false
+  }
+  return true
+}
+
 /** A centred dialog with a focus trap, Escape to close and focus returned to what opened it. */
 export default function Modal({ title, closeLabel, onClose, children, busy = false }: { title: string; closeLabel: string; onClose: () => void; children: ReactNode; busy?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
@@ -12,7 +21,9 @@ export default function Modal({ title, closeLabel, onClose, children, busy = fal
     returnTo.current = document.activeElement
     const element = box.current
     if (!element) return
-    const first = element.querySelector<HTMLElement>('input,select,textarea') ?? element.querySelector<HTMLElement>(FOCUSABLE)
+    const controls = [...element.querySelectorAll<HTMLElement>(FOCUSABLE)]
+    const first = controls.find(control => control.matches('input,select,textarea') && isAvailable(control))
+      ?? controls.find(isAvailable)
     first?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !busy) { onClose(); return }
