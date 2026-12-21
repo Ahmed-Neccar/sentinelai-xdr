@@ -191,6 +191,25 @@ def test_suricata_rejects_missing_timestamp(fields: dict[str, object], row_numbe
     assert "missing timestamp" in error.value.message
 
 
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        pytest.param({}, "suricata.unknown", id="missing"),
+        pytest.param({"event_type": "dns"}, "suricata.dns", id="normal"),
+        pytest.param(
+            {"event_type": "a" * 118 + "bc"},
+            "suricata." + "a" * 118 + "b",
+            id="truncated-at-128-including-prefix",
+        ),
+    ],
+)
+def test_suricata_event_type(fields: dict[str, str], expected: str) -> None:
+    raw = {"timestamp": "2026-10-23T10:00:00Z", **fields}
+    event = ADAPTERS["suricata_eve"](raw, 1)
+
+    assert event["event_type"] == expected
+
+
 def test_suricata_flow_without_alert_preserves_endpoints_and_protocol() -> None:
     raw = {
         "timestamp": "2026-10-23T10:00:00Z",
