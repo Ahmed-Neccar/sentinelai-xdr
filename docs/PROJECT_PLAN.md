@@ -83,7 +83,7 @@ A Flask prototype exists at `C:\Users\ahmed\MiniSIEM`. It uses in-memory counter
 
 1. Bootstrap a development administrator.
 2. Import `data/samples/auth_and_network_synthetic.json`.
-3. Observe normalized events and rule detections (brute-force, port-scan-like, volume).
+3. Inspect the normalized events and look for repeated-authentication and distinct-port (port-scan-like) rule matches.
 4. Open a correlated case, add a note, mark investigating.
 5. View ML evaluation artifacts generated offline (if the optional extra is installed).
 6. Export a report that states limitations.
