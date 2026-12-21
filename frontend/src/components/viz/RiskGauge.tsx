@@ -20,7 +20,15 @@ export default function RiskGauge({ value, size = 132, label }: { value: number;
     return () => { tween.kill() }
   }, [clamped, full])
   return (
-    <figure className="risk-gauge" style={{ width: size, height: size }} aria-label={`${label ?? 'Risk'} ${Math.round(clamped)} / 100`}>
+    <figure
+      className="risk-gauge"
+      style={{ width: size, height: size }}
+      role="meter"
+      aria-label={label?.trim() || 'Risk'}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={clamped}
+    >
       <svg viewBox="0 0 132 132" aria-hidden="true">
         <g transform="rotate(135 66 66)">
           <circle cx="66" cy="66" r={radius} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${full} ${circumference}`} />
