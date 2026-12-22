@@ -17,6 +17,41 @@ from app.detection.ml.features import FEATURE_NAMES, FEATURE_VERSION, extract_en
 MAX_EVENTS = 512
 MAX_MODEL_BYTES = 8 * 1024 * 1024
 
+# Synthetic per-entity batch reference counts for the local lab only.
+_REFERENCE = {
+    "auth_failure_count": 4,
+    "auth_success_count": 20,
+    "conn_count": 64,
+    "unique_dst_ports": 12,
+    "unique_dst_ips": 32,
+    "high_severity_count": 2,
+}
+
+
+def _lab_baseline(events, tenant):
+    """Signed margin to the largest normalized count. Negative means unusual."""
+    sample = [e for e in events[:MAX_EVENTS] if str(e.get("organization_id")) == str(tenant)]
+    rows = extract_entity_features(sample)
+    stats = dict(
+        status="empty",
+        events=len(sample),
+        truncated=len(events) > MAX_EVENTS,
+        entities=len(rows),
+        model_version="lab-counts-v1",
+    )
+    if not rows:
+        return stats, []
+    findings = []
+    minimum = 1.0
+    for row in rows:
+        ratio = max(row["features"][name] / limit for name, limit in _REFERENCE.items())
+        margin = (1 - ratio) / (1 + ratio)
+        minimum = min(minimum, margin)
+        if margin < 0:
+            findings.append({"entity": row["entity"], "score": margin})
+    stats.update(status="scored", anomalies=len(findings), min_score=minimum, threshold=0.0)
+    return stats, findings
+
 
 def _verified(path, limit, digest):
     with path.open("rb") as stream:
@@ -86,7 +121,12 @@ def shadow(events, organization_id):
     if not organization_id:
         return {"status": "unscoped"}, []
     try:
-        return _evaluate(events, UUID(str(organization_id)))
+        tenant = UUID(str(organization_id))
+        if os.getenv("ML_LAB_BASELINE") == "1":
+            if settings.sentinel_env != "development":
+                return {"status": "disabled"}, []
+            return _lab_baseline(events, tenant)
+        return _evaluate(events, tenant)
     except FileNotFoundError:
         return {"status": "missing"}, []
     except (ValueError, KeyError, TypeError, AttributeError):

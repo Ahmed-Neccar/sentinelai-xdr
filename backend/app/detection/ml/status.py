@@ -25,6 +25,6 @@ def ml_status(
     return {
         "status": "loaded" if stats["status"] == "empty" else stats["status"],
         "version": stats.get("model_version"),
-        "benchmark": report,
+        "benchmark": None if stats.get("model_version") == "lab-counts-v1" else report,
         "production_approved": False,
     }
