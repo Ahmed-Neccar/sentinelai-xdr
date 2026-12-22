@@ -10,5 +10,6 @@ import './design/prism.css'
 import './design/components.css'
 import './design/motion.css'
 import './design/workspace.css'
+import './design/dashboard.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)

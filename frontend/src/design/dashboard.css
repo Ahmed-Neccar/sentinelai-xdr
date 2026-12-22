@@ -1,0 +1,152 @@
+/* Workspace surfaces and motion */
+.shell {
+  --signal: #08758c;
+  --urgent: #b5133a;
+  --layer: #fff;
+  --enter: 320ms var(--prism-ease);
+  --shift: 180ms var(--prism-ease);
+}
+html[data-theme="dark"] body:has(.shell) {
+  background: radial-gradient(ellipse 80% 54% at 85% 0%, #102942, transparent), #080d19;
+}
+html[data-theme="dark"] .shell {
+  --signal: #55def0;
+  --urgent: #ff8399;
+  --layer: #101b2e;
+  --prism-surface: #101827ed;
+  --prism-border: #24344c;
+  --prism-border-strong: #39637c;
+  --prism-muted: #afbed4;
+  --prism-faint: #91a4bd;
+}
+html[data-theme="contrast"] .shell {--signal:cyan;--urgent:#ffa8bb;--layer:black}
+html[data-theme="dark"] .shell .sidebar {background:#0b1322;border-radius:0}
+html[data-theme="dark"] .shell .brand-icon,
+html[data-theme="dark"] .shell .nav-item.active {
+  background:linear-gradient(105deg,#134057,#112439);
+  color:var(--signal);
+  border-color:#285468;
+  box-shadow:inset 3px 0 var(--signal);
+}
+html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {color:var(--signal)}
+.shell .nav-item {transition:background var(--shift), color var(--shift)}
+.shell .nav-item svg {transition:transform var(--shift);flex:none}
+.shell .nav-item:hover svg {transform:translateX(2px)}
+.shell .nav-item em {animation:signal-in var(--enter)}
+.shell .rail-toggle {display:none}
+@media(min-width:701px) {
+  .shell .sidebar {transition:width var(--enter);padding:18px 12px 12px;overflow-y:auto}
+  .shell .main {transition:margin-left var(--enter)}
+  .shell .brand {padding:0 4px 10px}
+  .shell .brand small {font-size:10px}
+  .shell .rail-toggle {
+    display:grid;place-items:center;position:absolute;top:20px;right:12px;
+    width:32px;height:32px;border:1px solid var(--prism-border);border-radius:8px;
+    color:var(--prism-muted);background:var(--prism-surface);
+  }
+  .shell .rail-toggle:hover {color:var(--signal)}
+  .shell .sidebar nav {gap:2px}
+  .shell .sidebar .nav-caption {text-transform:uppercase;padding:15px 10px 6px;font-size:10px}
+  .shell .nav-item {min-height:36px;padding:8px 10px;white-space:nowrap}
+  .shell .lab-note {margin:12px 0 6px;padding:10px}
+  .shell.compact .sidebar {width:74px;padding-inline:9px}
+  .shell.compact .main {margin-left:74px}
+  .compact .sidebar :is(.brand>div:last-child,.lab-note,.profile-text,.avatar) {display:none}
+  .compact .sidebar .rail-toggle {position:static;margin:0 auto 6px;flex:none}
+  .compact .sidebar .nav-caption {font-size:0;padding:0;border-top:1px solid var(--prism-border);margin:6px}
+  .compact .sidebar :is(.nav-item,.brand,.profile) {justify-content:center;gap:0;font-size:0;position:relative}
+  .compact .sidebar .nav-item em {position:absolute;right:0;top:0;font-size:10px}
+}
+.shell .main>header {position:sticky;top:0;z-index:3;background:var(--layer);min-height:58px;height:auto}
+.alarm-anchor {position:relative}
+.shell .alarm-trigger {position:relative;color:var(--prism-text);width:36px;height:36px}
+.shell .alarm-trigger b,.shell .alarm-trigger span {
+  position:absolute;top:-3px;right:-4px;margin:0;border-radius:12px;padding:2px 5px;
+  font:700 11px var(--prism-mono);background:var(--urgent);color:var(--layer)
+}
+.shell .alarm-trigger span {left:-3px;right:auto}
+.alarm-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.shell .alarm-menu {
+  position:absolute;right:0;top:calc(100% + 8px);padding:18px;
+  width:min(360px,calc(100vw - 32px));max-height:65vh;overflow:auto;
+  color:var(--prism-text);background:var(--layer);border:1px solid var(--prism-border-strong);
+  box-shadow:0 18px 54px #0004;border-radius:14px;animation:signal-in var(--shift)
+}
+.alarm-menu strong {display:block;font-size:18px;margin-bottom:6px}
+.alarm-menu p,.alarm-menu small {color:var(--prism-muted);font-size:12px}
+.shell .alarm-menu button {display:block;text-align:left;color:var(--signal);padding:10px 4px}
+.shell .alarm-menu .alarm-row {
+  width:100%;border-top:1px solid var(--prism-border);border-radius:0;color:var(--prism-text);
+  line-height:1.5;overflow-wrap:anywhere;font-size:14px
+}
+.shell .alarm-menu button:hover {background:var(--prism-surface-strong)}
+.alarm-menu .alarm-row small {display:block;color:var(--urgent)}
+.bento-content .heading {margin-bottom:18px}
+.alarm-strip {
+  display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:24px;
+  padding:20px 22px;margin-bottom:18px;animation:signal-in var(--enter);
+  border:1px solid var(--prism-border);border-radius:var(--prism-radius);
+  background:linear-gradient(108deg,color-mix(in srgb,var(--signal) 7%,transparent),transparent 70%),var(--prism-surface)
+}
+.alarm-strip strong {display:inline-flex;align-items:center;gap:8px;margin-right:14px;font-size:16px}
+.alarm-strip strong svg {color:var(--signal)}
+.alarm-strip small {font:12px var(--prism-mono);color:var(--prism-muted)}
+.alarm-strip .interrupted,.alarm-strip.incoming .alarm-focus button {color:var(--urgent)}
+.alarm-track {display:flex;height:8px;background:var(--prism-border);border-radius:5px;overflow:hidden;margin:14px 0 10px}
+.alarm-track i {flex-basis:0;transition:flex-grow 650ms var(--prism-ease)}
+.alarm-legend {display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--prism-muted)}
+.alarm-legend i {display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.alarm-legend b {color:var(--prism-text);font-variant-numeric:tabular-nums}
+.alarm-focus {min-width:0;border-inline-start:1px solid var(--prism-border);padding-left:22px}
+.alarm-focus button {
+  display:flex;align-items:center;gap:10px;margin-top:8px;padding:12px;width:100%;
+  background:var(--prism-surface-strong);border:1px solid var(--prism-border);border-radius:9px;
+  text-align:left;font:600 15px var(--prism-font);color:var(--prism-text);animation:signal-in var(--enter)
+}
+.alarm-focus button span {overflow-wrap:anywhere}
+.alarm-focus svg {flex:none;color:var(--urgent)}
+.alarm-focus svg:last-child {margin-left:auto;color:var(--signal)}
+.alarm-focus button:hover {border-color:var(--signal)}
+.alarm-strip.incoming,.finding-row.unread {border-color:var(--urgent);box-shadow:inset 3px 0 var(--urgent);animation:alarm-glow 1.15s ease-out 2}
+.alarm-trigger:has(b) svg,.incoming .alarm-focus svg:first-child {animation:alarm-ring .58s ease-in-out 3;transform-origin:50% 15%}
+.bento-content :is(.bento-card,.bento-metric,.finding-body) {animation:signal-in var(--enter) backwards}
+.bento-metric:nth-child(2) {animation-delay:55ms}
+.bento-metric:nth-child(3) {animation-delay:110ms}
+.bento-metric:nth-child(4) {animation-delay:165ms}
+.bento-content .bento-metric {transition:transform var(--shift),border-color var(--shift)}
+.bento-content .bento-metric:has(button):is(:hover,:focus-within) {transform:translateY(-3px);border-color:var(--signal)}
+@keyframes signal-in {from {opacity:0;transform:translateY(7px)}}
+@keyframes alarm-glow {50% {box-shadow:inset 3px 0 var(--urgent),0 0 22px color-mix(in srgb,var(--urgent) 24%,transparent)}}
+@keyframes alarm-ring {20%,60% {transform:rotate(14deg)} 40%,80% {transform:rotate(-14deg)}}
+@media(max-width:1000px) {
+  .alarm-strip {grid-template-columns:1fr;gap:14px;padding:15px}
+  .alarm-focus {padding:0;border:0}
+}
+@media(max-width:700px) {
+  .shell .sidebar .nav-caption {display:none}
+  html[data-theme] .shell .main > header {position:relative}
+  .shell .alarm-anchor {position:static}
+  .shell .alarm-menu {top:100%;right:0;max-width:100%}
+}
+@media(prefers-reduced-motion:reduce) {
+  .shell :is(.alarm-strip,.alarm-focus button,.alarm-trigger svg,.alarm-focus svg,.alarm-menu,.bento-card,.bento-metric,.finding-body,.finding-row,.nav-item em) {animation:none}
+  .shell .bento-metric:has(button):hover,.shell .nav-item:hover svg {transform:none}
+}
+.shell .brand small {max-width:calc(100% - 4px);white-space:normal;letter-spacing:.7px}
+.shell .brand>div:last-child {max-width:calc(100% - 84px)}
+.bento-content>.decision-summary+button,.bento-content .first-run button {
+  color:var(--signal);background:var(--prism-surface);border:1px solid var(--prism-border-strong);
+  border-radius:8px;padding:8px 12px;font-weight:500
+}
+.bento-content>.decision-summary+button {float:right}
+.bento-content .layout-editor {clear:none}
+@media(max-width:540px) {.bento-content>.decision-summary+button {float:none}}
+.alarm-audio {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.shell .alarm-menu .alarm-audio button {
+  display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--prism-border);
+  border-radius:8px;font-size:13px;min-height:40px
+}
+.shell .alarm-menu .alarm-audio [role=switch] {grid-column:1/-1;justify-content:flex-start;padding:8px 12px;color:var(--prism-text)}
+.alarm-audio small {grid-column:1/-1}
+.shell .alarm-audio [role=switch] b {margin-left:auto;color:var(--prism-muted)}
+.shell .alarm-audio [aria-checked=true] :is(b,svg) {color:var(--signal)}

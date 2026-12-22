@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { AlarmContext, AlarmStrip, useAlarmFeed } from './Alarms'
 import {localDate} from '../../format'
 import {Welcome} from '../../Welcome'
 import DashboardLayout from './DashboardLayout'
@@ -34,7 +36,10 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
   const [readiness,setReadiness] = useState<Readiness|null>(null)
   const [stale,setStale] = useState(false)
   const [summary, setSummary] = useState<Row | null>(null)
-  const [findings, setFindings] = useState<Row[]>([])
+  const shared = useContext(AlarmContext)
+  const standalone = useAlarmFeed(shared ? '' : storage)
+  const feed = shared ?? standalone
+  const findings = feed.items
   const [sessions, setSessions] = useState<Row[]>([])
   const [actions, setActions] = useState<ResponseAction[]>([])
   const [loading, setLoading] = useState(true)
@@ -61,8 +66,6 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
       () => { if (!cycle.aborted) setReadiness(null) },
     )
     // Role-limited panels must never hold up the summary or readiness.
-    void api<{ items: Row[] }>('/detections?page_size=30', { signal }).then(
-      value => { if (!cycle.aborted) setFindings(value.items) }, () => {})
     void api<Row[]>('/ingest/live/sessions?page_size=25', { signal }).then(
       value => { if (!cycle.aborted) setSessions(value) }, () => {})
     void responses.recent(signal).then(
@@ -94,6 +97,7 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
           <p>{online.length ? t('Your sensors are reporting. Here is what may need your attention.') : t('Review your workspace status and the latest security findings.')}</p>
         </div>
       </div>
+      <AlarmStrip feed={feed} language={language} inspect={setDetail}/>
       {loading && !summary ? <p role="status" className="muted-note loading-lines">{t('Loading workspace data…')}</p> : (
         <>
         <section className="decision-summary">
@@ -112,7 +116,7 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
         <DashboardLayout key={storage} storageKey={storage} language={language}>
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>
-            <RiskGauge value={risk} size={170} label={t('Risk index')} />
+             {feed.updated ? <RiskGauge value={risk} size={170} label={t('Risk index')} /> : <p>—</p>}
             <p className="muted-note">{t('Weighted by the severity of the latest findings. It is a guide for attention, not a probability of attack.')}</p>
           </section>
 
@@ -140,15 +144,15 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
               <h2 style={{ margin: 0, font: 'inherit', color: 'inherit' }}>{t('Categorised findings')}</h2>
               <button type="button" className="secondary" onClick={() => setSection('Detections')}>{t('View all')} <span aria-hidden="true">→</span></button>
             </div>
-            {grouped.length === 0 && <p className="muted-note">{t('No detections yet. Import sample telemetry to get started.')}</p>}
+            {!!feed.updated && grouped.length === 0 && <p className="muted-note">{t('No detections yet. Import sample telemetry to get started.')}</p>}
             {grouped.map(group => (
               <div className="finding-group" key={group.level}>
                 <h3><SeverityPill severity={group.level} label={t(group.level)} /> <span>{group.items.length}</span></h3>
                 {group.items.slice(0, 4).map(finding => {
                   const expanded = open === finding.id
                   return (
-                    <article className={`finding-row ${expanded ? 'open' : ''}`} key={finding.id}>
-                      <button type="button" className="finding-head" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : finding.id)}>
+                    <article className={`finding-row ${feed.unread.includes(finding.id) ? 'unread' : ''} ${expanded ? 'open' : ''}`} key={finding.id}>
+                      <button type="button" className="finding-head" aria-expanded={expanded} onClick={() => {feed.read(finding.id); setOpen(expanded ? null : finding.id)}}>
                         <ChevronDown size={16} aria-hidden="true" />
                         <b>{finding.title}</b>
                         <span className="finding-level">{t(group.level)}</span>
@@ -157,7 +161,7 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
                       {expanded && (
                         <div className="finding-body">
                           <p>{finding.summary || t('A security rule noticed an unusual activity.')}</p>
-                          {finding.mitre?.length > 0 && <div className="mitre-row">{finding.mitre.map((item: any, position: number) => <MitreBadge key={position} item={item} />)}</div>}
+                          {!!finding.mitre?.length && <div className="mitre-row">{finding.mitre.map((item: any, position: number) => <MitreBadge key={position} item={item} />)}</div>}
                           <button type="button" className="primary" aria-haspopup="dialog"
                             onClick={event => {
                               event.currentTarget.focus()
