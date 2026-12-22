@@ -11,9 +11,33 @@ from sqlalchemy.orm import Session, make_transient_to_detached
 
 @pytest.fixture
 def tenant(monkeypatch, tmp_path):
+    monkeypatch.delenv("ML_LAB_BASELINE", raising=False)
     monkeypatch.setattr(infer.settings, "ml_scoring_enabled", True)
     monkeypatch.setattr(infer.settings, "ml_artifact_dir", str(tmp_path))
     return uuid4()
+
+
+def test_lab_job_is_shadow_only(tenant, monkeypatch):
+    monkeypatch.setenv("ML_LAB_BASELINE", "1")
+    monkeypatch.setattr(infer.settings, "sentinel_env", "development")
+    db = Session(info={"organization_id": tenant})
+    job = IngestionJob(id=uuid4(), organization_id=tenant, stats={"accepted": 5})
+    make_transient_to_detached(job)
+    db.add(job)
+
+    def window(db, job_id, lookback, batch):
+        batch.extend(
+            dict(id=uuid4(), organization_id=tenant, host_id="sample", event_type="auth.failure")
+            for _ in range(5)
+        )
+        return batch
+
+    monkeypatch.setattr(db, "scalar", lambda _: uuid4())
+    monkeypatch.setattr(run, "load_detection_window", window)
+    monkeypatch.setattr(run, "load_enabled_specs", lambda *_: [])
+    assert run.run_detection_for_job(db, job.id) == 0
+    assert job.stats["ml_shadow"]["anomalies"] == 1
+    assert job.stats["accepted"] == 5 and not db.new
 
 
 def test_signed_input_boundary(tenant, tmp_path, monkeypatch):

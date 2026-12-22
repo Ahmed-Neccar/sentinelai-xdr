@@ -7,6 +7,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, selectinload
 
+from app.audit.service import write_audit
 from app.core.config import settings
 from app.correlation.service import entity_keys_from_events, should_group
 from app.detection.builtin_rules import BUILTIN_RULES
@@ -16,6 +17,7 @@ from app.detection.ml.ueba import summarize
 from app.models import (
     Case,
     CaseDetection,
+    CaseStatusHistory,
     Detection,
     DetectionEvidence,
     DetectionRule,
@@ -23,6 +25,7 @@ from app.models import (
     SecurityEvent,
 )
 from app.notifications.service import enqueue_detection_notifications
+from app.response.auto_cases import auto_case_priority
 
 
 def event_to_dict(event: SecurityEvent) -> dict:
@@ -215,6 +218,34 @@ def persist_finding(
 
 
 def correlate_new(db: Session, detection: Detection) -> None:
+    tenant = db.info.get("organization_id")
+    if tenant is None or tenant != detection.organization_id:
+        return
+    enqueue_detection_notifications(db, detection)
+    priority = auto_case_priority(tenant, detection.organization_id, detection.severity)
+    if priority is None:
+        return
+    # persist_finding owns the inserted row or locks it on fingerprint conflict.
+    # Include closed cases so a retry never reverses an analyst's decision.
+    if db.scalar(
+        select(CaseDetection.case_id)
+        .where(CaseDetection.organization_id == tenant, CaseDetection.detection_id == detection.id)
+        .limit(1)
+    ) is not None:
+        return
+
+    def link_case(case: Case, action: str) -> None:
+        db.add(CaseDetection(organization_id=tenant, case_id=case.id, detection_id=detection.id))
+        write_audit(
+            db,
+            actor_id=None,
+            action=action,
+            target_type="case",
+            target_id=str(case.id),
+            details={"detection_id": str(detection.id), "severity": detection.severity},
+        )
+        db.flush()
+
     payload = {
         "rule_id": detection.rule_id,
         "evidence": detection.evidence,
@@ -223,7 +254,11 @@ def correlate_new(db: Session, detection: Detection) -> None:
             db.scalars(
                 select(SecurityEvent)
                 .join(DetectionEvidence, DetectionEvidence.event_id == SecurityEvent.id)
-                .where(DetectionEvidence.detection_id == detection.id)
+                .where(
+                    DetectionEvidence.organization_id == tenant,
+                    SecurityEvent.organization_id == tenant,
+                    DetectionEvidence.detection_id == detection.id,
+                )
             ).all()
         ),
     }
@@ -235,9 +270,8 @@ def correlate_new(db: Session, detection: Detection) -> None:
             .selectinload(Detection.event_links)
             .selectinload(DetectionEvidence.event)
         )
-        .where(Case.status.in_(("new", "investigating")))
+        .where(Case.organization_id == tenant, Case.status.in_(("new", "investigating")))
     ).all()
-    enqueue_detection_notifications(db, detection)
     for case in open_cases:
         if not case.detections:
             continue
@@ -258,23 +292,23 @@ def correlate_new(db: Session, detection: Detection) -> None:
                 },
             )
             if ok:
-                db.add(CaseDetection(case_id=case.id, detection_id=detection.id))
                 case.correlation_reason = reason
                 case.updated_at = datetime.now(UTC)
+                link_case(case, "case.auto_link")
                 return
     case = Case(
-        title=f"Investigation: {detection.title}",
+        organization_id=tenant,
+        priority=priority,
+        title=f"Investigation: {detection.title}"[:400],
         status="new",
         severity=detection.severity,
-        correlation_reason=(
-            "New case opened because no open case shared source IP, related family, "
-            "and time window."
-        ),
+        correlation_reason="Automatically opened for a high or critical detection.",
         correlation_evidence={"seed_detection": str(detection.id)},
     )
     db.add(case)
     db.flush()
-    db.add(CaseDetection(case_id=case.id, detection_id=detection.id))
+    db.add(CaseStatusHistory(organization_id=tenant, case_id=case.id, to_status="new"))
+    link_case(case, "case.auto_create")
 
 
 def run_detection_for_job(db: Session, job_id: UUID) -> int:
