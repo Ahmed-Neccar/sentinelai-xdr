@@ -125,7 +125,7 @@ The remote Windows sensor posts to the API over the URL you give it. Once a prox
 - `backend/requirements.lock` pins every direct and transitive package with SHA-256 hashes. The container image and CI install from it with `--require-hashes`, so a rebuild cannot silently pull a newer transitive release. It is resolved for Linux and Python 3.12; on a Windows development machine keep installing `requirements.txt`.
 - `sensor/requirements.lock` records the exact versions of the Windows sensor environment.
 - `frontend/package-lock.json` pins the console; the image build uses `npm ci`.
-- `backend/requirements-ml.txt` (optional anomaly model) is not locked and not installed in the image.
+- The image includes hash-pinned scikit-learn, joblib, NumPy, SciPy and threadpoolctl. Additional research dependencies in `backend/requirements-ml.txt` remain optional. Shadow scoring requires a trusted per-tenant manifest and model.
 
 To change or update a backend dependency, edit `requirements.txt`, then regenerate the lock from the repository root:
 

@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import Lenis from 'lenis'
-import { prefersReducedMotion } from '../../design/motion'
+
 
 /**
  * Smooth scrolling for one long reading container only (a threat summary or case report).
@@ -13,17 +13,20 @@ export function useScopedLenis(wrapper: RefObject<HTMLElement | null>, content: 
   useEffect(() => {
     const outer = wrapper.current
     const inner = content.current
-    if (!outer || !inner || prefersReducedMotion()) return
-    const lenis = new Lenis({ wrapper: outer, content: inner, lerp: 0.12, smoothWheel: true })
-    let frame = 0
-    const raf = (time: number) => {
-      lenis.raf(time)
-      frame = requestAnimationFrame(raf)
+    if (!outer || !inner) return
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    let instance: Lenis | undefined
+    function sync() {
+      instance?.destroy()
+      instance = preference?.matches ? undefined : new Lenis({
+        wrapper: outer!, content: inner!, lerp: 0.12, smoothWheel: true, autoRaf: true
+      })
     }
-    frame = requestAnimationFrame(raf)
+    sync()
+    preference?.addEventListener?.('change', sync)
     return () => {
-      cancelAnimationFrame(frame)
-      lenis.destroy()
+      preference?.removeEventListener?.('change', sync)
+      instance?.destroy()
     }
   }, [wrapper, content])
 }

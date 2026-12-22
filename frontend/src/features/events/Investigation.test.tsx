@@ -1,0 +1,123 @@
+import {afterEach,expect,it,vi} from 'vitest'
+import {cleanup,render,screen,fireEvent as f} from '@testing-library/react'
+import Investigation from './Investigation'
+afterEach(cleanup)
+const rows=[2,1].map(id=>({id,host_id:'lab',src_ip:'a',dst_ip:'b',event_type:'flow',event_time:'2026-01-0'+id+'T00:00:00Z'}))
+it('groups directed observations and preserves node and text filters across views',()=>{
+ const inspect=vi.fn()
+ render(<Investigation tr={false} rows={[...rows,{...rows[0],id:3,src_ip:'c',dst_ip:'d'}]} inspect={inspect}/>)
+ const panel=screen.getByText(/Investigate events/)
+ f.click(panel)
+ f.click(screen.getByText('× 2 →'))
+ expect(inspect).toHaveBeenCalledWith(rows[1])
+ f.click(screen.getByText('a'))
+ f.keyDown(panel,{key:'/'})
+ const input=screen.getByRole('searchbox')
+ expect(document.activeElement).toBe(input)
+ f.change(input,{target:{value:'LAB'}})
+ f.keyDown(panel,{key:'2'})
+ f.click(screen.getByText('flow · 2'))
+ expect(inspect).toHaveBeenLastCalledWith(rows[0])
+ f.keyDown(panel,{key:'3'})
+ expect(screen.getAllByRole('listitem')).toHaveLength(2)
+ f.keyDown(panel,{key:'4'})
+ expect(screen.getAllByRole('row')).toHaveLength(3)
+ f.keyDown(input,{key:'Escape'})
+ expect(screen.getAllByRole('row')).toHaveLength(4)
+})
+it('explains absent endpoints and empty results',()=>{
+ render(<Investigation tr rows={[{host_id:'lab'}]} inspect={vi.fn()}/>)
+ f.click(screen.getByText(/Olayları incele/))
+ expect(screen.getByText(/Uç nokta/)).toBeTruthy()
+ f.change(screen.getByRole('searchbox'),{target:{value:'missing'}})
+ expect(screen.getByText(/Eşleşme yok/)).toBeTruthy()
+})
+
+import {InvestigationSession} from './Investigation'
+it('retains filters on navigation and discards them on session change',()=>{
+ const view=(key:number,visible=true)=><InvestigationSession key={key}>
+   {visible&&<Investigation rows={rows} tr={false} inspect={vi.fn()}/>}
+ </InvestigationSession>
+ const {rerender}=render(view(1))
+ const open=()=>f.keyDown(screen.getByText(/Investigate events/),{key:'/'})
+ open()
+ f.click(screen.getByText('a'))
+ f.change(screen.getByRole('searchbox'),{target:{value:'lab'}})
+ f.click(screen.getByText(/4 · Table/))
+ rerender(view(1,false))
+ rerender(view(1))
+ open()
+ expect(screen.getByDisplayValue('lab')).toBeTruthy()
+ expect(screen.getByText(/a × Clear/)).toBeTruthy()
+ expect(screen.getByRole('table')).toBeTruthy()
+ rerender(view(2))
+ open()
+ expect(screen.queryByDisplayValue('lab')).toBeNull()
+ expect(screen.getByText('× 2 →')).toBeTruthy()
+})
+it('distinguishes pending and failed loads and avoids phantom endpoints',()=>{
+ const props={tr:false,inspect:vi.fn(),rows:[]}
+ const {rerender}=render(<Investigation {...props} loading/>)
+ f.click(screen.getByText(/Investigate events/))
+ expect(screen.getByText(/Loading events/)).toBeTruthy()
+ rerender(<Investigation {...props} failed/>)
+ expect(screen.getByText(/Events unavailable/)).toBeTruthy()
+ rerender(<Investigation {...props} rows={[{src_ip:'lab',event_type:'flow'}]}/>)
+ f.click(screen.getByText(/2 · Event relationships/))
+ expect(screen.getAllByText('lab')).toHaveLength(1)
+})
+it('returns to the first page when narrowing results and keeps severity accessible',()=>{
+ const many=Array.from({length:11},(_,id)=>({...rows[0],id,severity:id?'low':'high'}))
+ render(<Investigation tr={false} inspect={vi.fn()} rows={many}/>)
+ f.keyDown(screen.getByText(/Investigate events/),{key:'4'})
+ f.click(screen.getByText('Next'))
+ expect(screen.getByText('11–11 / 11')).toBeTruthy()
+ f.change(screen.getByRole('searchbox'),{target:{value:'HIGH'}})
+ expect(screen.getByRole('cell',{name:'high'})).toBeTruthy()
+ expect(screen.getByText('1–1 / 1')).toBeTruthy()
+})
+it('follows a directed pair across views, retaining unavailable choices and keyboard help',()=>{
+ const reverse={...rows[0],id:3,src_ip:'b',dst_ip:'a'}
+ render(<Investigation tr={false} inspect={vi.fn()} rows={[...rows,reverse].map(r=>({...r,dst_port:443,attributes:{protocol:'TCP'}}))}/>)
+ const panel=screen.getByText(/Investigate events/)
+ f.click(panel)
+ f.keyDown(panel,{key:'?'})
+ expect(screen.getByText(/Press .* for help/).closest('details')?.open).toBe(true)
+ const select=screen.getByRole('combobox') as HTMLSelectElement
+ f.change(select,{target:{value:(screen.getByText('a → b (2)') as HTMLOptionElement).value}})
+ f.keyDown(panel,{key:'4'})
+ const search=screen.getByRole('searchbox')
+ for(const value of ['443','tcp']){
+   f.change(search,{target:{value}})
+   expect(screen.getAllByRole('row')).toHaveLength(3)
+   expect(screen.queryByText('flow · 3')).toBeNull()
+ }
+ f.change(search,{target:{value:'absent'}})
+ expect(select.selectedOptions[0].textContent).toBe('a → b (0)')
+ f.keyDown(search,{key:'Escape'})
+ expect(screen.getAllByRole('row')).toHaveLength(4)
+})
+it('provides a named keyboard scroll region and event caption for the table',()=>{
+ render(<Investigation rows={rows} tr inspect={vi.fn()}/>)
+ f.keyDown(screen.getByText(/Olayları incele/),{key:'4'})
+ const region=screen.getByRole('region',{name:'Tablo'})
+ region.focus()
+ expect(document.activeElement).toBe(region)
+ expect(region.contains(screen.getByRole('table',{name:'Eşleşen olaylar'}))).toBe(true)
+ expect(screen.getAllByRole('columnheader')).toHaveLength(6)
+})
+
+it('keeps keyboard focus when replacing a graph and respects native select dismissal',()=>{
+ render(<Investigation rows={rows} tr={false} inspect={vi.fn()}/>)
+ f.click(screen.getByText(/Investigate events/))
+ const select=screen.getByRole('combobox') as HTMLSelectElement
+ f.change(select,{target:{value:select.options[1].value}})
+ f.keyDown(select,{key:'Escape'})
+ expect(select.selectedIndex).toBe(1)
+ const edge=screen.getByText('× 2 →')
+ edge.focus()
+ f.keyDown(edge,{key:'3'})
+ expect(document.activeElement).toBe(screen.getByRole('button',{name:/Timeline/}))
+ f.keyDown(document.activeElement!,{key:'/'})
+ expect(document.activeElement).toBe(screen.getByRole('searchbox'))
+})

@@ -461,7 +461,9 @@ def spool_events(spool: Path, events: list[dict]) -> Path:
     if len(data) > SPOOL_MAX_BYTES:
         raise ValueError("Batch exceeds spool capacity")
     _enforce_spool_limits(spool, len(data))
-    name = f"unsent-{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}-{uuid4().hex[:6]}.json"
+    # Windows can return the same wall-clock timestamp for consecutive batches.
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    name = f"unsent-{stamp}-{time.perf_counter_ns():020d}-{uuid4().hex[:6]}.json"
     path = spool / name
     temporary = spool / f".tmp-{uuid4().hex}"
     with temporary.open("xb") as stream:

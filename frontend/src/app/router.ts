@@ -3,7 +3,7 @@
  * link can be shared, reload keeps the place and the browser's back button works. There is no
  * router library because the app has one level of pages.
  */
-export const SECTIONS = ['Overview', 'Detections', 'Cases', 'Events', 'Hosts', 'Network discovery', 'Sensors', 'Ingestion', 'Cloud connectors', 'Notifications', 'Users', 'Rules', 'Audit', 'Settings'] as const
+export const SECTIONS = ['Overview', 'Detections', 'Cases', 'Events', 'Hosts', 'Network discovery', 'Sensors', 'Ingestion', 'Cloud connectors', 'Notifications', 'Users', 'Rules', 'Audit', 'AI assistant', 'ML status', 'Automation', 'Settings'] as const
 export type SectionName = (typeof SECTIONS)[number]
 
 export const slugOf = (section: string): string => section.toLowerCase().replace(/\s+/g, '-')

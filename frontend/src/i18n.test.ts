@@ -24,3 +24,8 @@ describe('translate', () => {
     }
   })
 })
+
+it.each(['ENABLED','NOT ENABLED','Set up MFA','Enabling…','Verify and enable MFA','Starting…'])('localizes %s in settings', label => {
+  expect(translate(label,'tr')).not.toBe(label)
+  expect(translate(label,'en')).toBe(label)
+})

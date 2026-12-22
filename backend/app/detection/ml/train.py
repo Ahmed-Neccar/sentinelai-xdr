@@ -22,6 +22,12 @@ def _require_sklearn():
 
 
 def train_from_events(events: list[dict], output_dir: str | None = None) -> dict:
+    sources = {event.get("label_source", "unspecified") for event in events}
+    if len(sources) != 1 or not sources <= {"synthetic", "unspecified"}:
+        raise ValueError("Use the reviewed registry for real labels")
+    source = sources.pop()
+    if source == "unspecified" and any(e.get("label") is not None for e in events):
+        raise ValueError("Labeled events require explicit label_source")
     IsolationForest, confusion_matrix, prfs = _require_sklearn()
     import joblib
 
@@ -47,7 +53,8 @@ def train_from_events(events: list[dict], output_dir: str | None = None) -> dict
         "model_version": "iforest-v1",
         "algorithm": "IsolationForest",
         "preprocessing_version": FEATURE_VERSION,
-        "dataset_version": "synthetic-v1",
+        "dataset_version": f"{source}-v1",
+        "production_approved": False,
         "feature_names": FEATURE_NAMES,
         "threshold": threshold,
         "checksum_sha256": checksum,
@@ -68,7 +75,7 @@ def train_from_events(events: list[dict], output_dir: str | None = None) -> dict
             "test_entities": len(test_rows),
         },
         "limitations": (
-            "Trained on synthetic or operator-supplied labels. Isolation Forest is unsupervised; "
+            "Offline lab model. Isolation Forest is unsupervised; "
             "binary metrics here treat 'label' as a lab tag for comparison only."
         ),
     }
