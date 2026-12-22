@@ -49,6 +49,24 @@ it('wraps Tab in both directions past unavailable trailing controls', () => {
   expect(document.activeElement).toBe(last)
 })
 
+it.each([
+  { shiftKey: false, target: 'Close' },
+  { shiftKey: true, target: 'Save' },
+])('returns outside focus to $target on Tab with shiftKey=$shiftKey', ({ shiftKey, target }) => {
+  render(<button>Outside</button>)
+  render(
+    <Modal title="Edit" closeLabel="Close" onClose={() => {}}>
+      <button>Save</button>
+      <button disabled>Unavailable</button>
+    </Modal>,
+  )
+  const outside = screen.getByRole('button', { name: 'Outside' })
+  outside.focus()
+  expect(document.activeElement).toBe(outside)
+  expect(fireEvent.keyDown(outside, { key: 'Tab', shiftKey })).toBe(false)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: target }))
+})
+
 it('keeps focus inside a busy dialog without available controls and restores the opener', () => {
   render(<button>Open</button>)
   const opener = screen.getByRole('button', { name: 'Open' })
