@@ -1,0 +1,57 @@
+:root {
+  --workspace-gap: clamp(.65rem, 1.4vw, 1.15rem);
+  --workspace-outline: var(--prism-text);
+}
+.shell .display-options, .display-options label, .decision-summary > div {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.55rem;
+}
+.shell .display-options {
+  justify-content:flex-end; padding:var(--workspace-gap);
+  border-bottom:1px solid var(--prism-border);
+}
+.shell .decision-summary {
+  background:var(--prism-surface); padding:var(--workspace-gap);
+  border:1px solid var(--prism-border-strong); border-radius:var(--prism-radius);
+  margin-bottom:var(--workspace-gap);
+}
+.shell :is(.display-options,.decision-summary) {
+  font:500 .92rem/1.55 var(--prism-font); color:var(--prism-text);
+}
+.shell .decision-summary h2 {font-size:1.2rem; letter-spacing:-.015em; margin:0}
+.shell .decision-summary p {font-variant-numeric:tabular-nums; margin:.45rem 0 .85rem}
+.shell :is(.display-options,.decision-summary) :is(button,select) {
+  width:auto; max-width:100%; min-height:42px; background:var(--prism-bg);
+  color:var(--prism-text); border:1px solid var(--prism-border-strong);
+  border-radius:var(--prism-radius-sm); font:inherit; padding:.45rem .7rem; cursor:pointer
+}
+.shell :is(.display-options,.decision-summary) :is(button,select):hover {border-color:currentColor}
+.shell :is(.display-options,.decision-summary,.sidebar) :focus-visible {
+  outline:2px solid var(--workspace-outline); outline-offset:-3px;
+}
+.shell .sidebar .nav-item:not(.active) {color:var(--prism-muted)}
+@media(min-width: 961px){.shell .sidebar{overflow-y:auto}}
+.shell .main :focus-visible {scroll-margin-block: 5rem 1rem}
+@media(max-width: 540px), (max-height: 420px) {
+  html[data-theme] .shell .main > header {position:static;height:auto;min-height:54px}
+  .shell .main > header .top-right {flex-wrap:wrap;max-width:100%;min-width:0}
+  .shell .sidebar nav .nav-item {max-width:90vw;white-space:normal;overflow-wrap:anywhere;height:auto}
+}
+@media(prefers-reduced-motion:reduce){
+  html, .shell, .shell * {scroll-behavior:auto!important}
+}
+@media(max-width: 540px){
+  .shell .display-options{justify-content:flex-start}
+  .decision-summary > div > * {flex:1 1 100%;text-align:start}
+}
+@media(prefers-reduced-motion:reduce){
+  .shell :is(.display-options,.decision-summary,.sidebar) * {transition:none!important;animation:none!important}
+}
+
+.drawer .drawer-head h2, .shell .preferences {overflow-wrap:anywhere}
+.drawer .drawer-head > div, .shell .preference-grid > * {min-width:0}
+.shell .preference-grid :is(input,select,button) {max-width:100%;box-sizing:border-box}
+.drawer .drawer-body pre, .shell .recovery-codes {max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.drawer :focus-visible {outline:2px solid var(--prism-text);outline-offset:-2px}
+@media (prefers-reduced-motion:reduce) {
+  .drawer-backdrop, .drawer-backdrop .drawer {animation:none!important;transition:none!important;scroll-behavior:auto}
+}

@@ -69,3 +69,13 @@ it('stops an active tween at the requested risk when reduced motion starts', () 
   media.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
   expect(kill).toHaveBeenCalledTimes(1)
 })
+
+it('continues from the visible arc during a rapid update', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const { rerender } = render(<RiskGauge value={60} />)
+  const arc = screen.getByRole('meter').querySelector('circle:last-child') as SVGCircleElement
+  arc.style.strokeDashoffset = '144'
+  rerender(<RiskGauge value={85} />)
+  expect(kill).toHaveBeenCalledOnce()
+  expect(fromTo).toHaveBeenLastCalledWith(arc, { strokeDashoffset: '144' }, expect.anything())
+})

@@ -1,0 +1,95 @@
+.loading-lines { padding: 1.25rem; }
+.loading-lines::after {
+  content: "";
+  display: block;
+  margin-top: 1rem;
+  height: 3.5rem;
+  background: repeating-linear-gradient(currentColor 0 10px, transparent 10px 22px);
+  opacity: .12;
+  mask-image: linear-gradient(90deg, black 55%, transparent);
+}
+@keyframes select-nav { from { scale: 1 .2; opacity: .3 } }
+@keyframes lift-in { from { opacity: .55; translate: 0 5px } }
+@keyframes slide-in { from { opacity: .6; translate: 10px 0 } }
+@keyframes rail-in { from { opacity: .7; translate: -8px 0 } }
+.toast {
+  max-width: min(420px, calc(100% - 40px));
+  overflow-wrap: anywhere;
+}
+.toast > :is(svg, button) { flex: none }
+.toast > span {
+  min-width: 0;
+  max-height: max(44px, calc(100dvh - 190px));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.toast :focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+@media (max-width: 700px) {
+  .toast { right: 12px; max-width: calc(100% - 24px); align-items: flex-start }
+  .toast > span, .toast > svg { margin-top: 12px }
+  .toast > span { max-height: max(44px, calc(100dvh - 202px)); overflow: auto }
+  .toast button { min-width: 44px; min-height: 44px; place-items: center }
+}
+@keyframes heartbeat { from { opacity: .55 } to { transform: scale(2.4); opacity: 0 } }
+@keyframes arrival { from { background-color: rgb(45 212 191 / .22) } }
+@keyframes breathe { to { opacity: .22 } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .shell { --settle: cubic-bezier(.2,.75,.25,1); }
+  .sidebar .nav-item.active { position: relative }
+  .sidebar .nav-item.active::before {
+    content: "";
+    position: absolute;
+    inset: 18% auto 18% 0;
+    width: 3px;
+    border-radius: 2px;
+    background: currentColor;
+    pointer-events: none;
+    animation: select-nav 240ms var(--settle);
+  }
+  .session-notice, .approvals-banner, .main .panel { animation: appear-panel 180ms ease-out }
+  @keyframes appear-panel { from { opacity: .8 } }
+  .drawer, .toast { animation: slide-in 210ms var(--settle,ease-out) }
+  .sidebar { animation: rail-in 210ms var(--settle,ease-out) }
+  @media (max-width: 700px) {
+    .sidebar, .toast { animation-name: lift-in }
+  }
+  .nav-item, .bento-metric, .primary, .secondary {
+    transition: background-color 150ms, border-color 150ms, color 150ms, translate 160ms var(--settle,ease-out);
+  }
+  .nav-item.active svg, .heading, .bento-card, .bento-metric, .finding-body,
+  .delivery-feedback, .case-created-status, .nav-item em, .field-error { animation: lift-in 220ms var(--settle,ease-out) }
+  .bento-metric:nth-child(2) { animation-delay: 35ms; animation-fill-mode: backwards }
+  .bento-metric:nth-child(3) { animation-delay: 70ms; animation-fill-mode: backwards }
+  .event-column { transition: transform 340ms ease-out, opacity 200ms }
+  .risk-gauge circle { transition: stroke 320ms }
+  .discovery-progress i span { transition: width 300ms ease-out }
+  tr[data-arrival="true"]:nth-child(-n+12) { animation: arrival 1250ms ease-out }
+  .pulse-ring { animation: heartbeat 1.9s ease-out infinite }
+  .loading-lines::after { animation: breathe 850ms ease-in-out 4 alternate }
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference) {
+  .bento-metric:hover, .primary:enabled:hover, .secondary:enabled:hover { translate: 0 -2px }
+  .nav-item:hover { translate: 2px 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  html, html *, html *::before, html *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.delivery-feedback {
+  display: block;
+  margin-block-start: .35rem;
+  padding-inline-start: .5rem;
+  border-inline-start: 2px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.delivery-feedback[data-state="success"] { border-color: #14b8a6 }
+.delivery-feedback[data-state="error"] { border-color: #f87171 }
+@media (prefers-reduced-motion: no-preference) {
+  .top-right button { transition: background-color 150ms, color 150ms }
+  .nav-item.active { transition: background-color 200ms, color 180ms, translate 160ms ease-out }
+}

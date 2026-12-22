@@ -117,6 +117,7 @@ services:
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
       ML_ARTIFACT_DIR: /app/.data/ml
       ML_SCORING_ENABLED: ${ML_SCORING_ENABLED:-false}
+      SENTINEL_AUTO_CASES: "${SENTINEL_AUTO_CASES:-}"
       CORS_ORIGINS: "${CORS_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080}"
     volumes:
       - app_data:/app/.data
@@ -172,6 +173,7 @@ services:
       UPLOAD_DIR: /app/.data/uploads
       ML_ARTIFACT_DIR: /app/.data/ml
       ML_SCORING_ENABLED: ${ML_SCORING_ENABLED:-false}
+      SENTINEL_AUTO_CASES: "${SENTINEL_AUTO_CASES:-}"
     volumes:
       - app_data:/app/.data
     security_opt:

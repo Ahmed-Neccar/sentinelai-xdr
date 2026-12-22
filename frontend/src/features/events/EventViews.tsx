@@ -101,7 +101,7 @@ export default function EventViews({ language, storageKey, columns, view, apply,
     {times.length>0 && <figure>
       <ol>{counts.map((n,i)=>{
         const description = stamp(start+i*step)+' – '+stamp(start+(i+1)*step)+' · '+n
-        return <li key={i} title={description} aria-label={description}><span>{n}</span><i style={{height:Math.max(1,n/peak*44),opacity:n?1:0.2}}/></li>
+        return <li key={i} title={description} aria-label={description}><span>{n}</span><i className="event-column" style={{height:44,transformOrigin:"bottom",transform:`scaleY(${Math.max(1/44,n/peak)})`,opacity:n?1:0.2}}/></li>
       })}</ol>
       <figcaption><span>{stamp(start)}</span><span>{stamp(end)}</span></figcaption>
     </figure>}

@@ -1,0 +1,16 @@
+.soar :is(input,select,button,fieldset,label) {max-width:100%; min-width:0; box-sizing:border-box}
+.soar-node,.soar article {border:1px solid #648998; border-radius:12px; padding:1rem; margin-block:.5rem}
+.soar-node {display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; position:relative; border-inline-start:4px solid #159e94}
+.soar-node + .soar-node::before {content:"↓";position:absolute;top:-1.5rem;left:50%}
+.soar [draggable=true] {cursor:grab}
+.soar [aria-disabled=true] {opacity:.55}
+.soar :focus-visible {outline:3px solid #269ad6; outline-offset:2px}
+.soar summary {cursor:pointer;padding-block:.4rem}
+.soar-track li {padding:.4rem;border-inline-start:3px solid #159e94}
+@media (prefers-reduced-motion:no-preference) {
+  .soar details[open] .soar-track li {animation:soar-step .45s ease-out backwards}
+  @keyframes soar-step {
+    from {opacity:.55;transform:translateY(-4px);border-color:transparent}
+    55% {background:#159e9433}
+  }
+}

@@ -17,7 +17,6 @@ celery==5.4.0
 kombu==5.6.2
 redis==5.2.1
 limits==3.14.1
-orjson==3.13.0
 PyYAML==6.0.2
 pytest==9.2.0
 pytest-cov==6.0.0
@@ -25,3 +24,9 @@ ruff==0.8.6
 mypy==1.14.1
 types-PyYAML==6.0.12.20240917
 types-redis==4.6.0.20241004
+# ML core for validation and shadow inference
+scikit-learn==1.6.1
+numpy==2.2.1
+joblib==1.4.2
+scipy==1.15.3
+threadpoolctl==3.6.0

@@ -1,5 +1,6 @@
+import asyncio
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -9,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
-from app.core.advisor import advise, plan
+from app.core.advisor import advise, plan, valid_basis, verify_search
+from app.core.ai_providers import generate
+from app.core.ai_reports import report
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.lifecycle import restore
@@ -30,25 +33,46 @@ class Question(BaseModel):
 
 @router.post("/event-search/natural")
 def natural(payload: Question, db: DbDep, actor: Reader):
-    try:
-        sql, params = plan(payload.question, actor.organization_id, datetime.now(UTC))
-    except ValueError as exc:
-        raise AppError(422, "invalid_question", str(exc)) from None
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SET LOCAL statement_timeout = '1500ms'"))
-    return {"criteria": params, "items": db.execute(text(sql), params).mappings().all()}
+    try:
+        result = report(
+            payload.question, actor.organization_id,
+            lambda query, args: db.execute(text(query), args).mappings().all(),
+        )
+        if result:
+            return result
+        sql, params = plan(payload.question, actor.organization_id, datetime.now(UTC))
+        items = db.execute(text(sql), params).mappings().all()
+        verify_search(items, params)
+    except LookupError:
+        raise AppError(404, "not_found", "Evidence unavailable") from None
+    except ValueError as exc:
+        raise AppError(422, "invalid_question", str(exc)) from None
+    return {"criteria": params, "items": items}
+
+
+class ReviewBasis(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    status: str = Field(max_length=32)
+    severity: str = Field(max_length=32)
+    policy: Literal["v1"]
 
 
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: str = Field(default="review", max_length=32)
+    language: Literal["tr", "en"] = "tr"
+    provider: Literal["ollama", "cloud"] = "ollama"
+    basis: ReviewBasis | None = None
 
 
 @router.post("/cases/{case_id}/advice")
 def advice(case_id: UUID, payload: Decision, db: DbDep, actor: Writer, request: Request):
-    case = db.scalar(
-        select(Case).where(Case.organization_id == actor.organization_id, Case.id == case_id)
-    )
+    query = select(Case).where(Case.organization_id == actor.organization_id, Case.id == case_id)
+    feedback = payload.decision in ("accept", "reject")
+    case = db.scalar(query.with_for_update() if feedback else query)
     if case is None:
         raise AppError(404, "not_found", "Case unavailable")
 
@@ -59,14 +83,42 @@ def advice(case_id: UUID, payload: Decision, db: DbDep, actor: Writer, request: 
             action="case.advice." + entry["decision"],
             target_type="case",
             target_id=str(case_id),
-            details=entry,
+            details={
+                "decision": entry["decision"],
+                "provider": payload.provider,
+                "state": entry.get("state", "requested"),
+            },
             ip_address=client_ip(request),
         )
 
-    result = advise(case.status, case.severity, payload.decision, record)
+    status, severity = case.status, case.severity
+    if feedback and (
+        payload.basis is None or payload.basis.case_id != case_id or payload.basis.status != status
+        or payload.basis.severity != severity
+    ):
+        raise AppError(409, "stale_advice", "Review the updated case first")
+    if not valid_basis(status, severity):
+        raise AppError(422, "invalid_basis", "Case evidence unavailable")
+    result = advise(status, severity, payload.decision, record, payload.language)
+    result["basis"]["case_id"] = str(case_id)
     db.commit()
     if result["decision"] == "blocked":
         raise AppError(403, "advice_only", "Execution disabled")
+    if result["decision"] == "review":
+        model = asyncio.run(
+            generate(
+                payload.provider, status, severity, payload.language, admin=ADMIN in actor.roles
+            )
+        )
+        latest = db.scalar(query.execution_options(populate_existing=True))
+        stale = latest is None or (latest.status, latest.severity) != (status, severity)
+        record(dict(decision="model", state="stale" if stale else model["state"]))
+        db.commit()
+        if stale:
+            raise AppError(409, "stale_advice", "Review the updated case first")
+        if model["state"] == "denied":
+            raise AppError(403, "provider_denied", "Cloud access disabled")
+        result["model"] = {"provider": payload.provider, **model}
     return result
 
 

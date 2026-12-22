@@ -1,0 +1,22 @@
+.investigation input{max-width:100%;padding:.6rem}
+.investigation [aria-pressed=true]{outline:2px solid #159e99;outline-offset:-3px;font-weight:bold}
+.net-grid{position:relative;margin:12px 0}
+.net-grid button{position:absolute;width:30%;height:46px;border:1px solid currentColor;border-radius:10px;overflow:auto;background:Canvas!important;color:CanvasText!important;font-size:.8rem}
+.event-track{border-inline-start:2px solid #159e99;padding-inline-start:2rem}
+@media (prefers-reduced-motion:no-preference){
+.event-track li{animation:event-enter .32s backwards}
+@keyframes event-enter{from{opacity:0;transform:translateY(6px)}}
+}
+.investigation{min-width:0;overflow-wrap:anywhere}
+.investigation button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.investigation .table-wrap{max-width:100%;overflow-x:auto}
+.investigation :focus-visible{outline:3px solid currentColor;outline-offset:2px}
+@media (max-width:480px){
+  .investigation [role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .investigation [role=group] button{height:auto;min-height:44px}
+}
+.investigation .route-filter{display:inline-grid;gap:.25rem;max-width:100%;margin-block:.5rem}
+.investigation .route-filter select{min-width:0;max-width:100%;min-height:44px;font:inherit}
+.investigation .event-track li:focus-within{animation:none}
+.investigation .route-filter{grid-template-columns:minmax(0,1fr)}
+.investigation .table-wrap table{min-width:40rem}

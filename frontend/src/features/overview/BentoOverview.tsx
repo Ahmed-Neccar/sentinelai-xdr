@@ -30,6 +30,7 @@ export function riskIndex(findings: Row[]): number {
 
 export default function BentoOverview({ storage='dashboard', language, setSection, setError, canWrite = false }: { storage?:string; canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
+  const tr = language === 'tr'
   const metricId = useId()
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [readiness,setReadiness] = useState<Readiness|null>(null)
@@ -97,8 +98,21 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
         </div>
       </div>
       <AlarmStrip feed={feed} language={language} inspect={setDetail}/>
-      {loading && !summary ? <p role="status" className="muted-note">{t('Loading workspace data…')}</p> : (
-        <><Welcome key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
+      {loading && !summary ? <p role="status" className="muted-note loading-lines">{t('Loading workspace data…')}</p> : (
+        <>
+        <section className="decision-summary">
+          <h2>{tr?'Yönetici özeti':'Executive summary'}</h2>
+          <p aria-live="polite">{!summary || stale
+            ? (tr?'Güncel özet alınamadı.':'Current summary unavailable.')
+            : (tr?'Açık vakalar':'Open cases')+' · '+(summary.open_cases ?? '—')+'   /   '+(tr?'Bulgular':'Findings')+' · '+(summary.detection_count ?? '—')}</p>
+          {canWrite && <div>
+            <strong>{tr?'Analist iş akışı':'Analyst workflow'}</strong>
+            <button onClick={()=>setSection('Detections')}>{tr?'1. Bulguları sırala':'1. Prioritize findings'}</button>
+            <button onClick={()=>setSection('Events')}>{tr?'2. Olayları incele':'2. Inspect events'}</button>
+            <button onClick={()=>setSection('Cases')}>{tr?'3. Vakaları takip et':'3. Track cases'}</button>
+          </div>}
+        </section>
+        <Welcome key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
         <DashboardLayout key={storage} storageKey={storage} language={language}>
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>

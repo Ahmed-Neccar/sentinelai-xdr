@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import __version__
 from app.api.v1.router import api_router
+from app.automation import router as automation_router
 from app.core.bootstrap import initialize_data
 from app.core.config import settings
 from app.core.contract import API_PREFIX, version_headers
@@ -136,6 +137,8 @@ async def pydantic_validation_handler(request: Request, exc: ValidationError):
 
 
 app.include_router(api_router, prefix=API_PREFIX)
+if settings.is_development:
+    app.include_router(automation_router, prefix=API_PREFIX)
 
 
 @app.get("/")
