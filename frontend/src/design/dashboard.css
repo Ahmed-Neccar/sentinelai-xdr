@@ -140,3 +140,12 @@ html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {col
 .bento-content>.alarm-strip+button {float:right}
 .bento-content .layout-editor {clear:none}
 @media(max-width:540px) {.bento-content>.alarm-strip+button {float:none}}
+.alarm-audio {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.shell .alarm-menu .alarm-audio button {
+  display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--prism-border);
+  border-radius:8px;font-size:13px;min-height:40px
+}
+.shell .alarm-menu .alarm-audio [role=switch] {grid-column:1/-1;justify-content:flex-start;padding:8px 12px;color:var(--prism-text)}
+.alarm-audio small {grid-column:1/-1}
+.shell .alarm-audio [role=switch] b {margin-left:auto;color:var(--prism-muted)}
+.shell .alarm-audio [aria-checked=true] :is(b,svg) {color:var(--signal)}

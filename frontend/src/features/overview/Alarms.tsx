@@ -1,5 +1,6 @@
 import { createContext, useEffect, useRef, useState } from 'react'
-import { Bell, BellRing, Activity, ArrowUpRight } from 'lucide-react'
+import { useAlarmSound } from "./useAlarmSound"
+import { Volume2, VolumeX, Play, Bell, BellRing, Activity, ArrowUpRight } from 'lucide-react'
 import { api } from '../../services/http'
 import { hashForDetection } from '../../app/router'
 import { normalizeSeverity, SEVERITY_COLOR, SEVERITY_ORDER } from '../../design/severity'
@@ -11,6 +12,8 @@ const empty: Snapshot = {scope:'', items:[], unread:[], updated:0, failed:false}
 const priority = (item:Finding) => ['critical','high'].includes(normalizeSeverity(item.severity))
 
 export function useAlarmFeed(scope:string) {
+  const sound = useAlarmSound(scope)
+  const play = sound.play
   const [data, setData] = useState(empty)
   useEffect(() => {
     if (!scope) {setData(empty); return}
@@ -24,7 +27,9 @@ export function useAlarmFeed(scope:string) {
       const current = cycle
       api<{items:Finding[]}>('/detections?page_size=30',{signal}).then(({items}) => {
         if (current.signal.aborted) return
-        const incoming = items.filter(row => !initial && priority(row) && !seen.has(row.id)).map(row => row.id)
+        const arrivals = items.filter(row => !initial && priority(row) && !seen.has(row.id))
+        const incoming = arrivals.map(row => row.id)
+        if (arrivals.length) play(arrivals.some(row => normalizeSeverity(row.severity) === 'critical') ? 'critical' : 'high')
         initial = false
         items.filter(priority).forEach(row => seen.add(row.id))
         while (seen.size > 600) seen.delete(seen.values().next().value!)
@@ -41,8 +46,9 @@ export function useAlarmFeed(scope:string) {
     poll()
     const timer = window.setInterval(poll,15000)
     return () => {cycle.abort(); window.clearInterval(timer)}
-  },[scope])
+  },[scope,play])
   return {...(scope && data.scope === scope ? data : empty),
+    sound,
     read:(id?:string) => setData(old => ({...old,unread:id ? old.unread.filter(x => x !== id) : []}))}
 }
 type Feed = ReturnType<typeof useAlarmFeed>
@@ -67,6 +73,7 @@ export function AlarmBell({feed,language}:{feed:Feed;language:Language}) {
     document.addEventListener('keydown',escape)
     return ()=>{document.removeEventListener('pointerdown',outside); document.removeEventListener('keydown',escape)}
   },[open])
+  const {sound} = feed
   const count = feed.unread.length
   const label = tr?'Alarm merkezi':'Alarm center'
   const items = feed.items.filter(priority).sort((a,b)=>Number(feed.unread.includes(b.id))-Number(feed.unread.includes(a.id)))
@@ -78,6 +85,19 @@ export function AlarmBell({feed,language}:{feed:Feed;language:Language}) {
     <span className="alarm-sr" aria-live="polite">{count ? count+(tr?' yeni yüksek veya kritik alarm':' new high or critical alerts'):''}{feed.failed && freshness(feed,tr)}</span>
     {open && <section className="alarm-menu" aria-label={label}>
       <strong>{label}</strong><small>{freshness(feed,tr)}</small>
+      <div className="alarm-audio">
+        <button type="button" role="switch" aria-checked={sound.on} onClick={sound.toggle}>
+          {sound.on ? <Volume2 size={17}/> : <VolumeX size={17}/>}
+          {tr?'Alarm sesi':'Alarm sound'}
+          <b aria-hidden="true">{sound.on ? (tr?'Açık':'On') : (tr?'Kapalı':'Off')}</b>
+        </button>
+        {sound.on && (sound.blocked
+          ? <small role="status">{tr?'Ses etkinleşmedi. Sayfaya tıkla veya tarayıcı ses izinlerini kontrol et.':'Sound inactive. Click the page or check browser audio permissions.'}</small>
+          : <>
+            <button type="button" onClick={()=>sound.play('high')}><Play size={13}/>{tr?'Yükseği dinle':'Test high'}</button>
+            <button type="button" onClick={()=>sound.play('critical')}><Play size={13}/>{tr?'Kritiği dinle':'Test critical'}</button>
+          </>)}
+      </div>
       <p>{tr?'Son 30 bulgu · Kritik ve yüksek':'Latest 30 findings · Critical and high'}</p>
       {!!count && <button className="secondary" onClick={()=>feed.read()}>{tr?'Tümünü okundu işaretle':'Mark all as read'}</button>}
       {!items.length && !!feed.updated && <p>{tr?'Bu örnekte öncelikli alarm yok.':'No priority alerts in this sample.'}</p>}
