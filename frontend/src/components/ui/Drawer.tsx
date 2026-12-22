@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import gsap from 'gsap'
 import { X } from 'lucide-react'
-import { prefersReducedMotion } from '../../design/motion'
 
 const FOCUSABLE = ':is(a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])):not(input[type="hidden"]):not([hidden]):not([hidden] *)'
 
@@ -27,16 +25,17 @@ export default function Drawer({
 }) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose }, [onClose])
   const returnTo = useRef<Element | null>(null)
 
   useEffect(() => {
     returnTo.current = document.activeElement
     const element = panel.current
     if (!element) return
-    if (!prefersReducedMotion()) gsap.fromTo(element, { x: 20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.18, ease: 'power3.out' })
     element.querySelector<HTMLElement>(FOCUSABLE)?.focus()
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { onClose(); return }
+      if (event.key === 'Escape') { close.current(); return }
       if (event.key !== 'Tab') return
       const items = [...element.querySelectorAll<HTMLElement>(FOCUSABLE)]
       if (!items.length) return
@@ -50,8 +49,6 @@ export default function Drawer({
       document.removeEventListener('keydown', onKey)
       if (returnTo.current instanceof HTMLElement) returnTo.current.focus()
     }
-    // onClose is read through the latest closure on each key press by design.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Rendered on the body: a parent with a blur filter would otherwise become the containing block of this fixed layer.

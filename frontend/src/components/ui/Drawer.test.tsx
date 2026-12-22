@@ -56,3 +56,18 @@ it('names each dialog from its own visible text or JSX heading', () => {
     view.unmount()
   }
 })
+
+it('keeps focus and uses the latest close handler after switching language', () => {
+  const initial = vi.fn()
+  const latest = vi.fn()
+  const view = render(<Drawer title="Record" closeLabel="Close" onClose={initial}><button>OK</button></Drawer>)
+  const action = screen.getByText('OK')
+  action.focus()
+  view.rerender(<Drawer title="Kayıt" closeLabel="Kapat" onClose={latest}><button>OK</button></Drawer>)
+  expect(document.activeElement).toBe(action)
+  expect(screen.getByRole('button', {name:'Kapat'})).toBeTruthy()
+  fireEvent.keyDown(action, {key:'Escape'})
+  expect(initial).not.toHaveBeenCalled()
+  expect(latest).toHaveBeenCalledTimes(1)
+  view.unmount()
+})

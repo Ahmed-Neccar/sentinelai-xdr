@@ -19,8 +19,10 @@ from app.api.v1 import (
     scim,
     users,
 )
+from app.detection.ml.status import router as ml_status_router
 
 api_router = APIRouter()
+api_router.include_router(ml_status_router)
 api_router.include_router(api_keys.router)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)

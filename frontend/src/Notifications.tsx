@@ -180,7 +180,7 @@ export default function Notifications({
         {items.length ? <div className="table-wrap"><table><thead><tr><th>{t('CHANNEL')}</th><th>{t('STATUS')}</th><th>{t('NOTIFIES FROM')}</th><th>{t('LAST SUCCESS')}</th><th>{t('DELIVERIES')}</th>{canManage && <th>{t('ACTIONS')}</th>}</tr></thead><tbody>
           {items.map(item => { const [cls, label] = state(item); return <tr key={item.id}>
             <td><b>{item.name}</b><small>{t(KIND_LABEL[item.kind] || item.kind)}</small><small>{t(item.include_summary ? 'Summary included' : 'Summary left out')}</small></td>
-            <td><span className={`status ${cls}`}>{t(label)}</span>{item.last_error && <small>{t(item.last_error)}</small>}{pendingTests[item.id] && <small>{t('Test message queued; waiting for the result…')}</small>}{testResults[item.id] && <small><b>{testResults[item.id].startsWith('Test message failed: ') ? t('Test message failed: ') + testResults[item.id].slice(21) : t(testResults[item.id])}</b></small>}</td>
+            <td><span className={`status ${cls}`}>{t(label)}</span>{item.last_error && <small>{t(item.last_error)}</small>}<DeliveryFeedback pending={!!pendingTests[item.id]} result={testResults[item.id]} language={language}/></td>
             <td>{canManage ? <select value={item.min_severity} disabled={busy} aria-label={t('Notify from severity')} onChange={event => void patch(item, { min_severity: event.target.value })}>
               {['low', 'medium', 'high', 'critical'].map(value => <option key={value} value={value}>{t(value)}</option>)}
             </select> : t(item.min_severity)}</td>
@@ -192,4 +192,21 @@ export default function Notifications({
       </section>
     </div>
   )
+}
+
+
+export function DeliveryFeedback({ pending, result, language }: {
+  pending: boolean
+  result?: string
+  language: Language
+}) {
+  const failure = 'Test message failed: '
+  const t = (text: string) => translate(text, language)
+  const state = pending ? 'pending' : result === 'Test message delivered.' ? 'success' : 'error'
+  const message = pending ? t('Test message queued; waiting for the result…')
+    : result?.startsWith(failure) ? t(failure) + result.slice(failure.length)
+    : result ? t(result) : ''
+  return <span role="status" aria-atomic="true">
+    {message && <small key={state} className="delivery-feedback" data-state={state}>{message}</small>}
+  </span>
 }

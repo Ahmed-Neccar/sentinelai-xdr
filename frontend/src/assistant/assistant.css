@@ -1,0 +1,13 @@
+.xdr-assistant { padding: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.xdr-assistant article { border-inline-start: 3px solid currentColor; padding-inline: 1rem; margin-block: 1rem; }
+.xdr-assistant form { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .75rem; }
+.xdr-assistant input { flex: 1 1 17rem; min-width: 0; }
+.xdr-assistant :is(input,select,button) { max-width: 100%; min-height: 2.75rem; }
+.xdr-assistant a { display: inline-block; padding: .5rem; color: inherit; text-decoration: underline; }
+.xdr-assistant :is(:focus-visible,:target) { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .xdr-assistant * { transition: none; animation: none; }
+}
+.xdr-assistant fieldset { min-inline-size: 0; margin-block: .75rem; }
+.xdr-assistant fieldset button { margin: .2rem; }
+.xdr-assistant progress { max-width: 100%; margin-inline-end: .6rem; }

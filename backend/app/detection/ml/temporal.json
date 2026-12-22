@@ -1,0 +1,137 @@
+{
+  "source": "synthetic",
+  "production_approved": false,
+  "periods": {
+    "supervised": {
+      "start": "2026-11-14T08:00:00.006906+00:00",
+      "end": "2026-11-14T09:59:59+00:00",
+      "events": 123371,
+      "entities": 1000
+    },
+    "train": {
+      "start": "2026-11-14T10:00:00.081111+00:00",
+      "end": "2026-11-14T11:59:59+00:00",
+      "events": 123113,
+      "entities": 1000
+    },
+    "test": {
+      "start": "2026-11-14T12:00:00.048422+00:00",
+      "end": "2026-11-14T13:59:59+00:00",
+      "events": 117089,
+      "entities": 1000
+    }
+  },
+  "setup": "Tree seed 70 labeled 8% depth 6 min leaf 3, independent populations, forest/test seeds 71/72, clean train, 8% test, failures>=10 or ports>=20, default rules, IsolationForest seed 42 contamination .02 score<0",
+  "vector_entities": 1000,
+  "families": [
+    "brute_force_fast",
+    "brute_force_then_success",
+    "cloud_defense_evasion",
+    "cloud_iam_abuse",
+    "dns_tunnel_like",
+    "dropped_binary",
+    "lateral_sweep",
+    "office_macro_powershell",
+    "password_spray",
+    "persistence_or_tampering",
+    "port_scan_fast",
+    "port_scan_slow",
+    "script_host_shell",
+    "slow_brute_force",
+    "slow_spray",
+    "wmi_execution"
+  ],
+  "methods": {
+    "tree": {
+      "tp": 40,
+      "fp": 1,
+      "fn": 40,
+      "tn": 919,
+      "precision": 0.975609756097561,
+      "recall": 0.5,
+      "f1": 0.6611570247933884,
+      "fpr": 0.0010869565217391304,
+      "prediction_ms_excluding_vectors": 1.83,
+      "families_with_misses": [
+        "cloud_defense_evasion",
+        "cloud_iam_abuse",
+        "dns_tunnel_like",
+        "dropped_binary",
+        "office_macro_powershell",
+        "persistence_or_tampering",
+        "script_host_shell",
+        "wmi_execution"
+      ]
+    },
+    "threshold": {
+      "tp": 35,
+      "fp": 78,
+      "fn": 45,
+      "tn": 842,
+      "precision": 0.30973451327433627,
+      "recall": 0.4375,
+      "f1": 0.3626943005181347,
+      "fpr": 0.08478260869565217,
+      "prediction_ms_excluding_vectors": 0.07,
+      "families_with_misses": [
+        "cloud_defense_evasion",
+        "cloud_iam_abuse",
+        "dns_tunnel_like",
+        "dropped_binary",
+        "lateral_sweep",
+        "office_macro_powershell",
+        "persistence_or_tampering",
+        "script_host_shell",
+        "wmi_execution"
+      ]
+    },
+    "rules": {
+      "tp": 65,
+      "fp": 358,
+      "fn": 15,
+      "tn": 562,
+      "precision": 0.1536643026004728,
+      "recall": 0.8125,
+      "f1": 0.25844930417495027,
+      "fpr": 0.38913043478260867,
+      "prediction_ms_excluding_vectors": 7275.03,
+      "families_with_misses": [
+        "lateral_sweep",
+        "port_scan_slow",
+        "slow_brute_force",
+        "slow_spray"
+      ]
+    },
+    "forest": {
+      "tp": 4,
+      "fp": 32,
+      "fn": 76,
+      "tn": 888,
+      "precision": 0.1111111111111111,
+      "recall": 0.05,
+      "f1": 0.06896551724137932,
+      "fpr": 0.034782608695652174,
+      "prediction_ms_excluding_vectors": 43.13,
+      "families_with_misses": [
+        "brute_force_fast",
+        "brute_force_then_success",
+        "cloud_defense_evasion",
+        "cloud_iam_abuse",
+        "dns_tunnel_like",
+        "dropped_binary",
+        "lateral_sweep",
+        "office_macro_powershell",
+        "password_spray",
+        "persistence_or_tampering",
+        "port_scan_fast",
+        "port_scan_slow",
+        "script_host_shell",
+        "slow_brute_force",
+        "slow_spray",
+        "wmi_execution"
+      ]
+    }
+  },
+  "cpu_seconds": 24.453125,
+  "python_peak_bytes": 321659227
+}

@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react'
+import { api } from '../services/http'
+
+const actions = ['simulate_host_isolation', 'simulate_account_disable', 'simulate_source_ip_block',
+  'local_case', 'notification_draft', 'simulate_failure']
+type Step = { action: string, seconds: number, unavailable?: boolean }
+type Attempt = { product:string, action:string, status:string }
+import './automation.css'
+const reasons = {trigger:'Tetikleyici farklı', scope:'Kapsam dışı', minimum:'Puan eşik altında'}
+type Version = {
+  book: string, version: number, author: string, approved_by: string | null,
+  source?: string, requires_approval?: boolean, cancelled_by?: string,
+  revoked_by?: string | null, expires: string, trigger: string, scope: string, minimum: number, steps: Step[],
+  audit: { actor: string, at: string, action: string, sample?: string, attempts?: Attempt[] }[],
+  runs: Record<string, { status: string, duration_seconds: number,
+    undo?: string[], artifacts?: {id:string,state:string,body?:string,kind:string}[],
+    failure?: Attempt,
+    reasons: (keyof typeof reasons)[], timeline: (Step & {offset_seconds:number, product?:string})[] }>
+}
+type Center = {
+  products?: Record<string,string>,
+  actor: string, write: boolean, approve: boolean, versions: Version[],
+  samples: Record<string, [string,string,number]>
+}
+
+export default function AutomationCenter({language='tr', apiRequest=api}: {
+  language?: 'tr'|'en'
+  apiRequest?: (path:string, init?:RequestInit)=>Promise<unknown>
+} = {}) {
+  const t = (tr:string,en:string)=>language==='tr'?tr:en
+  const labels = language==='tr'?reasons:{trigger:'Trigger mismatch',scope:'Outside scope',minimum:'Below threshold'}
+  const [preview,setPreview] = useState<Version['runs']>()
+  const drag = useRef<number|null>(null)
+  const [ids,setIds] = useState([0])
+  const next = useRef(1)
+  function move(from:number,to:number) {
+    if (busy || from===to || to<0 || to>=steps.length) return
+    function reorder<T,>(list:T[]) {
+      const copy = [...list]
+      copy.splice(to,0,...copy.splice(from,1))
+      return copy
+    }
+    setPreview(undefined)
+    setSteps(reorder(steps))
+    setIds(reorder(ids))
+    setMessage(t('Yeni konum','New position')+' '+(to+1))
+  }
+  function evidence(run:Version['runs'][string], open=false) {
+    const statuses: Record<string,string> = {
+      skipped:t('Atlandı','Skipped'), simulated:t('Simüle edildi','Simulated'),
+      timeout:t('Zaman aşımı','Timeout'), failed:t('Hata','Failed'),
+      rolled_back:t('Geri alındı','Rolled back')
+    }
+    return <details open={open}>
+      <summary>{statuses[run.status] ?? run.status} · {run.duration_seconds} {t('sn','s')}</summary>
+      {run.reasons.map(reason=><p key={reason}>{labels[reason]}</p>)}
+      <ol className="soar-track">{run.timeline.map((step,i)=><li key={i} style={{animationDelay:i*450+'ms'}}>
+        {step.offset_seconds}–{step.offset_seconds+step.seconds} {t('sn','s')} · {step.product && step.product+' · '}{step.action}
+      </li>)}</ol>
+      {run.failure && <p>{run.failure.product} · {run.failure.action} · {statuses[run.failure.status]}</p>}
+      {run.undo && <p>{t('Geri alma sırası','Undo order')} · {run.undo.join(' → ')}</p>}
+      {run.artifacts?.map(a=><p key={a.id}>{a.kind} · {a.id} · {a.state} {a.body}</p>)}
+    </details>
+  }
+  const [data, setData] = useState<Center>()
+  const [steps, setSteps] = useState<Step[]>([{action: actions[0], seconds: 30}])
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  async function refresh(path = '', payload?: object) {
+    setBusy(true)
+    setMessage(t('Yükleniyor…','Loading…'))
+    try {
+      if (payload) {
+        const result = await apiRequest('/automation' + path, {method:'POST', body: JSON.stringify(payload)})
+        if (path==='/preview') {
+          setPreview(result as Version['runs'])
+          setMessage(t('Önizleme hazır','Preview ready'))
+          return
+        }
+      }
+      setData(await apiRequest('/automation') as Center)
+      setMessage(payload ? t('Kaydedildi','Saved') : t('Güncel','Up to date'))
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : t('İstek başarısız','Request failed'))
+    } finally { setBusy(false) }
+  }
+  useEffect(() => { void refresh() }, [])
+  const latest = (book: string) => data?.versions.filter(v => v.book === book).slice(-1)[0]
+  return <section className="soar" style={{overflowWrap:'anywhere',maxWidth:'48rem'}}>
+    <h2>{t('Otomasyon merkezi','Automation center')}</h2>
+    <p>{t('Yalnızca sentetik simülasyon. Cihazlara komut gönderilmez. Geçmiş sunucu yeniden başladığında silinir.','Synthetic simulation only. No device commands. History clears on server restart.')}</p>
+    <button disabled={busy} onClick={() => refresh()}>{t('Yenile','Refresh')}</button> <output>{message}</output>
+    {data?.write && <form onChange={()=>setPreview(undefined)} onSubmit={e => {
+      e.preventDefault()
+      const fields = new FormData(e.currentTarget)
+      const book = String(fields.get('book'))
+      const previewing = (e.nativeEvent as SubmitEvent).submitter?.id==='soar-preview'
+      void refresh(previewing?'/preview':'', {book, source:fields.get("source") || undefined, base:latest(book)?.version ?? 0, steps,
+        trigger:fields.get('trigger'), scope:fields.get('scope'),
+        minimum:Number(fields.get('minimum')), ttl_minutes:Number(fields.get('ttl'))})
+    }}>
+      <fieldset disabled={busy} style={{minWidth:0,display:'grid',gap:10}}>
+        <legend>{t('Yerel vaka ve taslak dışındaki adımlar bağımsız yönetici onayı gerektirir','Steps beyond local cases and drafts require independent administrator approval')}</legend>
+        <label>{t('Öneri kaynağı','Suggestion source')} <select name="source">
+          <option value="">Manual</option><option value="ai">AI</option><option value="ml">ML</option>
+        </select></label>
+        <label>{t('Plan','Playbook')} <select name="book"><option>triage</option><option>containment</option></select></label>
+        <label>{t('Tetikleyici','Trigger')} <select name="trigger"><option>alert</option><option>case</option></select></label>
+        <label>{t('Kapsam','Scope')} <select name="scope"><option>lab-a</option><option>lab-b</option></select></label>
+        <label>{t('En düşük puan','Minimum score')} <input required name="minimum" type="number" min={0} max={100} defaultValue={70}/></label>
+        <label>{t('Geçerlilik (dk)','Validity (min)')} <input required name="ttl" type="number" min={1} max={60} defaultValue={15}/></label>
+        <small>Alt + ↑ / ↓ · {t("Adımı taşı","Move step")}</small>
+        {steps.map((step,i) => <div className="soar-node" key={ids[i]}
+          onKeyDown={e=>{
+            if (e.altKey && ['ArrowUp','ArrowDown'].includes(e.key)) {
+              e.preventDefault()
+              move(i,i+(e.key==='ArrowUp'?-1:1))
+            }
+          }}
+          onDragOver={e=>e.preventDefault()} onDrop={e=>{
+            e.preventDefault()
+            if (drag.current!==null) move(drag.current,i)
+            drag.current=null
+          }}>
+          <span draggable={!busy} onDragStart={e=>{
+            drag.current=i
+            e.dataTransfer.setData('text/plain',String(i))
+          }} onDragEnd={()=>{drag.current=null}}>⠿ {t('Sürükle','Drag')}</span>
+          {[-1,1].map(d=><button key={d} type="button"
+            aria-disabled={!steps[i+d]} aria-label={(d<0?t('Yukarı','Up'):t('Aşağı','Down'))+' '+(i+1)}
+            onClick={()=>move(i,i+d)}>{d<0?'↑':'↓'}</button>)}
+          <label>{i+1}. {t('adım','step')} <select style={{maxWidth:'100%'}} value={step.action}
+            onChange={e => setSteps(steps.map((s,j)=>j===i ? {...s,action:e.target.value}:s))}>
+            {actions.map(a => <option key={a}>{a}</option>)}</select></label>
+          {data.products && <label>{data.products[step.action]} · {t('Erişim hatası simüle et','Simulate unavailable product')}
+            <input type="checkbox" checked={!!step.unavailable} onChange={e=>{
+              setPreview(undefined)
+              setSteps(steps.map((s,j)=>j===i ? {...s,unavailable:e.target.checked}:s))
+            }}/>
+          </label>}
+          <label>{t('Süre (sn)','Duration (s)')} <input type="number" required min={1} max={300} value={step.seconds || ''}
+            onChange={e => setSteps(steps.map((s,j)=>j===i ? {...s,seconds:Number(e.target.value)}:s))}/></label>
+          <button type="button" disabled={steps.length===1} onClick={()=>{setPreview(undefined); setIds(ids.filter((_,j)=>i!==j)); setSteps(steps.filter((_,j)=>i!==j))}}>{t('Sil','Remove')}</button>
+        </div>)}
+        <button type="button" disabled={steps.length>=8} onClick={()=>{setPreview(undefined); setIds([...ids,next.current++]); setSteps([...steps,{action:actions[1],seconds:10}])}}>{t('Adım ekle','Add step')}</button>
+        <button id="soar-preview">{t('Önizle','Preview')}</button>
+        {preview && Object.entries(preview).map(([sample,run])=><div key={sample}>{sample}{evidence(run,true)}</div>)}
+        <button>{t('Sürüm öner','Propose version')}</button>
+      </fieldset>
+    </form>}
+    {data && <h2>{t('Sürüm geçmişi','Version history')}</h2>}
+    {data && [...data.versions].reverse().map(v => {
+      const path = '/' + v.book + '/' + v.version
+      const local = v.requires_approval === false
+      const active = !v.cancelled_by && !v.revoked_by && latest(v.book) === v && Date.parse(v.expires)>Date.now()
+      return <article key={path}>
+        <h3>{v.book} v{v.version} · {v.source} · {v.cancelled_by?t("İptal edildi","Cancelled"):v.revoked_by?t('Onay geri alındı','Approval revoked'):!active?t('Pasif','Inactive'):local?t("Yerel","Local"):v.approved_by?t('Onaylı','Approved'):t('Onay bekliyor','Pending approval')}</h3>
+        <p>{v.trigger} · {v.scope} · {t('puan','score')} ≥ {v.minimum} · {t('Bitiş','Expires')} {new Date(v.expires).toLocaleString()}</p>
+        <ol>{v.steps.map((s,i)=><li key={i}>{data.products?.[s.action]} {s.action} · {s.seconds} {t('sn','s')}
+          {s.unavailable && t(' · Erişim hatası',' · Unavailable')}</li>)}</ol>
+        {active && data.write && (data.approve || data.actor===v.author) &&
+          <button disabled={busy} onClick={()=>refresh(path+'/cancel',{})}>{t('İptal et','Cancel')}</button>}
+        {active && !local && !v.approved_by && data.approve && data.actor!==v.author &&
+          <button disabled={busy} onClick={()=>refresh(path+'/approve',{})}>{t('Onayla','Approve')}</button>}
+        {active && data.approve && v.approved_by &&
+          <button disabled={busy} onClick={()=>refresh(path+'/revoke',{})}>{t('Onayı geri al','Revoke approval')}</button>}
+        {Object.entries(data.samples).map(([sample,info])=>{
+          const run = v.runs[sample]
+          return <div key={sample}>
+            {sample} · {info.join(' / ')} {' '}
+            {run ? evidence(run) : active && data.write && (local || v.approved_by) &&
+              <button disabled={busy} onClick={()=>refresh(path+'/simulate',{sample})}>{t('Simüle et','Simulate')}</button>}
+            {run?.status==='simulated' && data.write && (data.approve || (local && data.actor===v.author)) &&
+              <button disabled={busy} onClick={()=>refresh(path+'/rollback',{sample})}>{t('Simülasyonu geri al','Roll back simulation')}</button>}
+          </div>
+        })}
+        <details><summary>{t('Denetim','Audit')}</summary>{v.audit.map((a,i)=>
+          <p key={i}>{a.at} · {a.actor} · {a.action} {a.sample}
+            {a.attempts?.map((item,j)=><span key={j}><br/>{item.product} · {item.action} · {item.status}</span>)}
+          </p>)}</details>
+      </article>
+    })}
+  </section>
+}

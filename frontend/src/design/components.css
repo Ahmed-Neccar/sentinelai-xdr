@@ -12,7 +12,9 @@
 .pulse-ring{position:absolute;inset:2px;border-radius:50%;border:2px solid var(--prism-ok)}
 .spotlight{position:relative;overflow:hidden;--mx:50%;--my:50%}
 .spotlight::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(240px circle at var(--mx) var(--my),rgba(139,92,246,.22),transparent 70%)}
-.spotlight:hover::before{opacity:1}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .spotlight:hover::before{opacity:1}
+}
 .severity-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font:600 12px var(--prism-mono);text-transform:uppercase;letter-spacing:.4px;color:var(--prism-muted);background:var(--prism-surface-strong)}
 .severity-pill.critical{color:#FDA4AF;background:rgba(244,63,94,.16);box-shadow:inset 0 0 0 1px rgba(244,63,94,.4)}
 .severity-pill.high{color:#FDBA74;background:rgba(249,115,22,.15);box-shadow:inset 0 0 0 1px rgba(249,115,22,.4)}

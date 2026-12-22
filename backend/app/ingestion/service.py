@@ -154,6 +154,7 @@ def process_ingestion_job(
             "quarantined": len(quarantined),
             "duplicates": duplicates,
             "detections_created": detections,
+            **({"ml_shadow": job.stats["ml_shadow"]} if "ml_shadow" in (job.stats or {}) else {}),
             "quarantine_samples": quarantined[:50],
         }
         db.commit()

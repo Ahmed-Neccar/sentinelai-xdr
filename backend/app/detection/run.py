@@ -1,21 +1,25 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.correlation.service import entity_keys_from_events, should_group
 from app.detection.builtin_rules import BUILTIN_RULES
 from app.detection.evaluate import EventIndex, evaluate_spec
-from app.detection.ml.infer import score_events
+from app.detection.ml.infer import MAX_EVENTS, shadow
+from app.detection.ml.ueba import summarize
 from app.models import (
     Case,
     CaseDetection,
     Detection,
     DetectionEvidence,
     DetectionRule,
+    IngestionJob,
     SecurityEvent,
 )
 from app.notifications.service import enqueue_detection_notifications
@@ -23,6 +27,7 @@ from app.notifications.service import enqueue_detection_notifications
 
 def event_to_dict(event: SecurityEvent) -> dict:
     return {
+        "organization_id": getattr(event, "organization_id", None),
         "id": event.id,
         "event_time": event.event_time,
         "event_type": event.event_type,
@@ -39,6 +44,7 @@ def event_to_dict(event: SecurityEvent) -> dict:
 
 _WINDOW_COLUMNS = (
     SecurityEvent.id,
+    SecurityEvent.organization_id,
     SecurityEvent.event_time,
     SecurityEvent.event_type,
     SecurityEvent.src_ip,
@@ -54,6 +60,7 @@ _WINDOW_COLUMNS = (
 def window_row_to_dict(row: Any) -> dict:
     attributes = row.attributes or {}
     return {
+        "organization_id": getattr(row, "organization_id", None),
         "id": row.id,
         "event_time": row.event_time,
         "event_type": row.event_type,
@@ -68,7 +75,9 @@ def window_row_to_dict(row: Any) -> dict:
     }
 
 
-def load_detection_window(db: Session, job_id: UUID, lookback: datetime) -> list[dict]:
+def load_detection_window(
+    db: Session, job_id: UUID, lookback: datetime, shadow_batch=None
+) -> list[dict]:
     """Load the job's events plus the look-back window as plain dicts.
 
     Only the columns the detectors read are selected. Loading full ORM entities
@@ -76,11 +85,24 @@ def load_detection_window(db: Session, job_id: UUID, lookback: datetime) -> list
     each ingestion job and live batch, which dominated worker memory.
     """
     rows = db.execute(
-        select(*_WINDOW_COLUMNS).where(
-            or_(SecurityEvent.event_time >= lookback, SecurityEvent.ingestion_job_id == job_id)
-        )
+        select(
+            *_WINDOW_COLUMNS,
+            # PostgreSQL now() is stable within the inserting transaction and
+            # is also the server default for SecurityEvent.ingested_at.
+            and_(
+                SecurityEvent.ingestion_job_id == job_id,
+                SecurityEvent.ingested_at == func.now(),
+            ).label("current_batch"),
+        ).where(or_(SecurityEvent.event_time >= lookback, SecurityEvent.ingestion_job_id == job_id))
     )
-    return [window_row_to_dict(row) for row in rows]
+    window = []
+    for row in rows:
+        event = window_row_to_dict(row)
+        window.append(event)
+        # One extra row lets inference report truncation without counting the rest.
+        if shadow_batch is not None and len(shadow_batch) <= MAX_EVENTS and row.current_batch:
+            shadow_batch.append(event)
+    return window
 
 
 def load_enabled_specs(db: Session) -> list[dict]:
@@ -121,9 +143,7 @@ def persist_finding(
             score=finding.get("score"),
             score_kind=finding.get("score_kind"),
         )
-        .on_conflict_do_nothing(
-            index_elements=[Detection.organization_id, Detection.fingerprint]
-        )
+        .on_conflict_do_nothing(index_elements=[Detection.organization_id, Detection.fingerprint])
         .returning(Detection.id)
     )
     detection_id = db.scalar(statement)
@@ -264,7 +284,8 @@ def run_detection_for_job(db: Session, job_id: UUID) -> int:
     if has_events is None:
         return 0
     lookback = datetime.now(UTC) - timedelta(hours=2)
-    as_dicts = load_detection_window(db, job_id, lookback)
+    shadow_batch: list[dict] = []
+    as_dicts = load_detection_window(db, job_id, lookback, shadow_batch)
     created = 0
     index = EventIndex(as_dicts)
     for spec in load_enabled_specs(db):
@@ -276,11 +297,18 @@ def run_detection_for_job(db: Session, job_id: UUID) -> int:
                 if is_new:
                     correlate_new(db, detection)
                     created += 1
-    for finding in score_events(as_dicts):
-        persisted = persist_finding(db, finding, detector_kind="anomaly")
-        if persisted:
-            detection, is_new = persisted
-            if is_new:
-                correlate_new(db, detection)
-                created += 1
+    # Both ingestion paths hold the job in this session. Avoid extra SQL
+    # (including failed queries that would invalidate the ingestion transaction).
+    try:
+        tenant = db.info.get("organization_id")
+        job = db.identity_map.get(db.identity_key(IngestionJob, job_id))
+        if tenant and job is not None and job.organization_id == tenant:
+            stats, _ = shadow(shadow_batch, tenant)
+            if shadow_batch and settings.ml_scoring_enabled:
+                behavior = summarize(as_dicts, shadow_batch, tenant, datetime.now(UTC))
+                stats = {**stats, "ueba": behavior}
+            job.stats = {**(job.stats or {}), "ml_shadow": stats}
+    except Exception:
+        # Optional telemetry must never prevent the event transaction committing.
+        logging.getLogger(__name__).warning("ML shadow status unavailable")
     return created
