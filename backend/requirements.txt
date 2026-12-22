@@ -17,7 +17,6 @@ celery==5.4.0
 kombu==5.6.2
 redis==5.2.1
 limits==3.14.1
-orjson==3.13.0
 PyYAML==6.0.2
 pytest==9.2.0
 pytest-cov==6.0.0
