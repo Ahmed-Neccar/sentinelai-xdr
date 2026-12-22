@@ -67,7 +67,7 @@ Live sensor batches, cloud polling, concurrent uploads, multiple organizations, 
 
 ### State of the feature
 
-**No ML model is running in the current deployment.** `scikit-learn` and `joblib` are in the optional `backend/requirements-ml.txt`, which the container image does not install, and `.data/ml/` contains no model. `score_events` therefore returns nothing, and all 112 detections in the lab database come from rules. `train.py` refers to a `scripts/train_ml.py` that does not exist. This evaluation describes how the model would behave if it were trained and enabled as written.
+**Historical lab baseline before ML core packaging.** The current image includes the core libraries. The following observations describe the earlier lab image. `scikit-learn` and `joblib` are in the optional `backend/requirements-ml.txt`, which the container image does not install, and `.data/ml/` contains no model. `score_events` therefore returns nothing, and all 112 detections in the lab database come from rules. `train.py` refers to a `scripts/train_ml.py` that does not exist. This evaluation describes how the model would behave if it were trained and enabled as written.
 
 ### Method
 
