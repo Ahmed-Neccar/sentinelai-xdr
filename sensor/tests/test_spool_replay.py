@@ -2,7 +2,9 @@ import json
 import sys
 import tempfile
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import live_sensor  # noqa: E402
@@ -107,6 +109,22 @@ class SpoolReplayTests(unittest.TestCase):
             api = FakeApi()
             api.fail = False
             self.assertEqual(replay_spool(api, "session", spool, batch_size=25), 1)
+
+    def test_fifo_survives_equal_ticks_and_clock_rollback(self):
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        ticks = iter([start, start, start - timedelta(seconds=5), start])
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return next(ticks)
+
+        with self.temporary_spool() as directory, patch.object(live_sensor, "datetime", Clock):
+            spool = Path(directory)
+            with patch.object(live_sensor, "SPOOL_MAX_FILES", 3):
+                paths = [spool_events(spool, [{"index": i}]) for i in range(4)]
+            self.assertEqual(sorted(spool.glob("unsent-*.json")), paths[1:])
+            self.assertEqual(len({p.stem.split("-")[1] for p in paths}), 4)
 
     def test_the_queue_is_bounded_and_drops_the_oldest_first(self) -> None:
         with self.temporary_spool() as directory:
