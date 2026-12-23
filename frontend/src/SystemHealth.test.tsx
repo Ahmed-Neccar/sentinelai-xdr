@@ -16,6 +16,21 @@ const healthy = {
 }
 
 describe('SystemHealth', () => {
+  it('separates pending deliveries from failures and clears the warning on recovery', async () => {
+    vi.useFakeTimers()
+    const snapshot = (failed_24h: number) => ({
+      ...healthy, notifications: { enabled_channels: 1, pending: 7, failed_24h },
+    })
+    const api = vi.fn().mockResolvedValueOnce(snapshot(4)).mockResolvedValue(snapshot(0))
+    render(<SystemHealth language="en" apiRequest={api} />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByText(/7 waiting/).textContent).toContain('4 failed in 24 hours')
+    expect(screen.getByRole('status').textContent).not.toContain('Everything reports normally')
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+    expect(screen.getByText(/7 waiting/).textContent).toContain('0 failed in 24 hours')
+    expect(screen.getByRole('status').textContent).toBe('Everything reports normally.')
+  })
+
   it('says everything is normal when nothing is wrong', async () => {
     const api = vi.fn().mockResolvedValue(healthy)
     render(<SystemHealth language="en" apiRequest={api} />)
