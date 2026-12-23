@@ -15,8 +15,13 @@ export default function Tabs({ items, active, onChange, label }: { items: TabIte
     else if (event.key === 'End') next = items.length - 1
     else return
     event.preventDefault()
-    onChange(items[next].id)
-    requestAnimationFrame(() => document.getElementById(`${base}-tab-${items[next].id}`)?.focus())
+    const list = event.currentTarget
+    const nextId = items[next].id
+    onChange(nextId)
+    requestAnimationFrame(() => {
+      if (!list.contains(list.ownerDocument.activeElement)) return
+      list.ownerDocument.getElementById(`${base}-tab-${nextId}`)?.focus()
+    })
   }
   return (
     <div className="tabs">

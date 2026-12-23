@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import Tabs from './Tabs'
 
 afterEach(cleanup)
@@ -67,4 +67,23 @@ it.each(['ArrowLeft', 'ArrowRight'])('leaves Alt+%s to the browser', async key =
   await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   expect(screen.getByRole('tab', { selected: true })).toBe(first)
   expect(document.activeElement).toBe(first)
+})
+
+it.each([true, false])('respects focus at the animation frame (left tab list: %s)', leftList => {
+  render(<><Example /><button>Outside</button></>)
+  const [first, second] = screen.getAllByRole('tab')
+  const outside = screen.getByRole('button', { name: 'Outside' })
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+  try {
+    first.focus()
+    fireEvent.keyDown(first, { key: 'ArrowRight' })
+    expect(screen.getByRole('tab', { selected: true })).toBe(second)
+    expect(document.activeElement).toBe(first)
+    if (leftList) outside.focus()
+    expect(frame).toHaveBeenCalledTimes(1)
+    frame.mock.calls[0][0](0)
+    expect(document.activeElement).toBe(leftList ? outside : second)
+  } finally {
+    frame.mockRestore()
+  }
 })
