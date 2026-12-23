@@ -1,4 +1,4 @@
-"""Fixed destinations. Cloud requires AI_ALLOW_CLOUD=1 and AI_CLOUD_KEY."""
+"""Fixed destinations. Cloud requires admin opt-in, credentials and a shared quota."""
 
 import asyncio
 import json
@@ -7,9 +7,37 @@ from threading import BoundedSemaphore
 from unicodedata import category
 
 import httpx
+from redis import asyncio as redis
+from redis.exceptions import RedisError
+
+from app.core.config import settings
 
 _slots = BoundedSemaphore(2)
 DEADLINE = 12
+
+
+async def reserve_cloud_call() -> str:
+    """One fixed 24-hour allowance shared across workers and tenants per deployment."""
+    raw = os.getenv("AI_CLOUD_CALLS_PER_24H", "0")
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 6 or int(raw) == 0:
+        return "denied"
+    if not settings.redis_url:
+        return "budget_unavailable"
+    try:
+        async with (
+            asyncio.timeout(2),
+            redis.Redis.from_url(
+                settings.redis_url, socket_connect_timeout=0.5, socket_timeout=0.5
+            ) as client,
+        ):
+            key = "sentinel:advisor:cloud:24h"
+            async with client.pipeline(transaction=True) as pipe:
+                pipe.incr(key)
+                pipe.expire(key, 86400, nx=True)
+                count, _ = await pipe.execute()
+        return "ok" if 1 <= int(count) <= int(raw) else "budget_exhausted"
+    except (RedisError, TimeoutError, OSError, ValueError, TypeError):
+        return "budget_unavailable"
 
 
 class Ollama:
@@ -67,6 +95,9 @@ async def generate(provider, status, severity, language, *, admin=False, transpo
         adapter = Cloud
     elif provider == "ollama":
         adapter = Ollama
+        local_model = os.getenv("AI_LOCAL_MODEL", Ollama.model)
+        if local_model not in (Ollama.model, "llama3.2:3b"):
+            return {"state": "model_missing"}
     else:
         return {"state": "denied"}
 
@@ -89,6 +120,13 @@ async def generate(provider, status, severity, language, *, admin=False, transpo
     if not _slots.acquire(blocking=False):
         return {"state": "busy"}
     try:
+        body = adapter.body(instruction, prompt)
+        if adapter is Cloud:
+            budget = await reserve_cloud_call()
+            if budget != "ok":
+                return {"state": budget}
+        else:
+            body["model"] = local_model
         async with (
             asyncio.timeout(DEADLINE),
             httpx.AsyncClient(
@@ -96,7 +134,7 @@ async def generate(provider, status, severity, language, *, admin=False, transpo
             ) as client,
         ):
             async with client.stream(
-                "POST", adapter.url, headers=headers, json=adapter.body(instruction, prompt)
+                "POST", adapter.url, headers=headers, json=body
             ) as response:
                 if response.status_code == 404:
                     return {"state": "model_missing"}
