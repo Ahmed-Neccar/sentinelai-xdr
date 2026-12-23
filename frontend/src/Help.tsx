@@ -10,7 +10,9 @@ export function Help({tr,error}:{tr:boolean,error:string}){
  }
  const title=tr?'Yardım':'Help'
  return <>
-  <button ref={trigger} aria-label={title} title={title} aria-expanded={open} onClick={()=>toggle(!open)}><CircleHelp size={17}/></button>
+  <button ref={trigger} aria-label={title} title={title} aria-expanded={open} onKeyDown={e=>{
+   if(open&&e.key==='Escape'){e.stopPropagation();close()}
+  }} onClick={()=>toggle(!open)}><CircleHelp size={17}/></button>
   <section onKeyDown={e=>{
    if(e.key==='Escape'){e.stopPropagation();close()}
   }} hidden={!open} aria-label={title} lang={tr?'tr':'en'} style={{boxSizing:'border-box',position:'fixed',right:'3vw',top:'10vh',zIndex:1000,width:'min(94vw,34rem)',maxHeight:'80vh',overflow:'auto',overflowWrap:'anywhere',padding:20,background:'Canvas',color:'CanvasText',boxShadow:'0 4px 24px #0005',whiteSpace:'normal'}}>
