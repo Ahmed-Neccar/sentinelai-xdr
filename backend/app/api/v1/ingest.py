@@ -215,11 +215,13 @@ async def upload(
         stats={},
     )
     db.add(job)
+    db.flush()  # Assign the job ID within the same transaction as its audit record.
     write_audit(
         db,
         actor_id=actor.id,
         action="ingest.upload",
         target_type="ingestion_job",
+        target_id=str(job.id),
         ip_address=client_ip(request),
         details={"filename": filename, "adapter": adapter},
     )

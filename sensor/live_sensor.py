@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -429,9 +429,8 @@ def _spool_files(spool: Path) -> list[Path]:
     return active
 
 
-def _enforce_spool_limits(spool: Path, incoming_bytes: int) -> int:
+def _enforce_spool_limits(files: list[Path], incoming_bytes: int) -> int:
     """Delete the oldest batches until one more of this size fits. Returns how many were dropped."""
-    files = _spool_files(spool)
     sizes = {}
     for path in files:
         try:
@@ -453,6 +452,27 @@ def _enforce_spool_limits(spool: Path, incoming_bytes: int) -> int:
     return dropped
 
 
+_SPOOL_TIME = "%Y%m%dT%H%M%S%fZ"
+_spool_write_lock = threading.Lock()
+
+
+def _next_spool_stamp(files: list[Path]) -> str:
+    """Keep lexical replay order even after the system clock moves backwards."""
+    now = datetime.now(UTC)
+    for path in reversed(files):
+        stamp = path.stem.split("-", 2)[1]
+        if len(stamp) != 22:
+            continue
+        try:
+            previous = datetime.strptime(stamp, _SPOOL_TIME).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if previous >= now:
+            now = previous + timedelta(microseconds=1)
+        break
+    return now.strftime(_SPOOL_TIME)
+
+
 def spool_events(spool: Path, events: list[dict]) -> Path:
     """Save a batch the server did not take. The file appears complete or not at all."""
     spool.mkdir(parents=True, exist_ok=True)
@@ -460,18 +480,19 @@ def spool_events(spool: Path, events: list[dict]) -> Path:
     data = payload.encode("utf-8")
     if len(data) > SPOOL_MAX_BYTES:
         raise ValueError("Batch exceeds spool capacity")
-    _enforce_spool_limits(spool, len(data))
-    # Windows can return the same wall-clock timestamp for consecutive batches.
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    name = f"unsent-{stamp}-{time.perf_counter_ns():020d}-{uuid4().hex[:6]}.json"
-    path = spool / name
-    temporary = spool / f".tmp-{uuid4().hex}"
-    with temporary.open("xb") as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)  # atomic: a crash leaves only a .tmp file, never half a batch
-    return path
+    with _spool_write_lock:
+        files = _spool_files(spool)
+        stamp = _next_spool_stamp(files)
+        _enforce_spool_limits(files, len(data))
+        name = f"unsent-{stamp}-{time.perf_counter_ns():020d}-{uuid4().hex[:6]}.json"
+        path = spool / name
+        temporary = spool / f".tmp-{uuid4().hex}"
+        with temporary.open("xb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)  # atomic: a crash leaves only a .tmp file, never half a batch
+        return path
 
 
 def _quarantine(path: Path) -> Path | None:

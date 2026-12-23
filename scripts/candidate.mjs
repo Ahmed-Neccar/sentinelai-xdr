@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 const git = (...args) => execFileSync("git", args);
 const images = ["backend","frontend","postgres","redis","nginx","prometheus"];
-const locks = ["backend/requirements.lock","frontend/package-lock.json","sensor/requirements.lock"];
+const locks = ["backend/requirements.lock","backend/requirements-ml.txt","frontend/package-lock.json","sensor/requirements.lock"];
 
 export function candidate(build) {
   const sha = git("rev-parse","HEAD").toString().trim();

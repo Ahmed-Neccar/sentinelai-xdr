@@ -63,7 +63,47 @@ class Contracts(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.call(self.fail, "unknown", True), {"state": "denied"})
             with patch.dict("os.environ", AI_ALLOW_CLOUD="1", AI_CLOUD_KEY="synthetic"):
                 self.assertEqual(await self.call(self.fail, "cloud"), {"state": "denied"})
-                self.assertEqual((await self.call(fake, "cloud", True))["text"], "check")
+                self.assertEqual(await self.call(self.fail, "cloud", True), {"state": "denied"})
+                with patch.object(ai, "reserve_cloud_call", return_value="ok"):
+                    self.assertEqual((await self.call(fake, "cloud", True))["text"], "check")
+
+    async def test_budget_denial_never_posts(self):
+        with patch.dict("os.environ", AI_ALLOW_CLOUD="1", AI_CLOUD_KEY="synthetic"):
+            for state in ("budget_unavailable", "budget_exhausted"):
+                with patch.object(ai, "reserve_cloud_call", return_value=state):
+                    self.assertEqual(await self.call(self.fail, "cloud", True), {"state": state})
+
+    async def test_budget_counter(self):
+        from unittest.mock import AsyncMock, MagicMock
+
+        pipe = MagicMock()
+        pipe.execute = AsyncMock(side_effect=[(1, True), (2, False), TimeoutError()])
+        client = MagicMock()
+        client.pipeline.return_value.__aenter__.return_value = pipe
+        with (
+            patch.dict("os.environ", AI_CLOUD_CALLS_PER_24H="1"),
+            patch.object(ai.settings, "redis_url", "redis://localhost"),
+            patch.object(ai.redis.Redis, "from_url") as factory,
+        ):
+            factory.return_value.__aenter__.return_value = client
+            self.assertEqual(await ai.reserve_cloud_call(), "ok")
+            self.assertEqual(await ai.reserve_cloud_call(), "budget_exhausted")
+            self.assertEqual(await ai.reserve_cloud_call(), "budget_unavailable")
+            client.pipeline.assert_called_with(transaction=True)
+            pipe.expire.assert_called_with("sentinel:advisor:cloud:24h", 86400, nx=True)
+        for raw in ("", "0", "-1", "1.0", "1000000"):
+            with patch.dict("os.environ", AI_CLOUD_CALLS_PER_24H=raw):
+                self.assertEqual(await ai.reserve_cloud_call(), "denied")
+
+    async def test_local_model_selection(self):
+        def fake(request):
+            self.assertEqual(json.loads(request.content)["model"], "llama3.2:3b")
+            return httpx.Response(200, json={"done": True, "response": "ok"})
+
+        with patch.dict("os.environ", AI_LOCAL_MODEL="llama3.2:3b"):
+            self.assertEqual((await self.call(fake))["state"], "ok")
+        with patch.dict("os.environ", AI_LOCAL_MODEL="invalid"):
+            self.assertEqual((await self.call(self.fail))["state"], "model_missing")
 
     async def test_failures(self):
         for code, content, expected in [

@@ -499,19 +499,6 @@
     },
     {
       "type": "library",
-      "name": "orjson",
-      "version": "3.13.0",
-      "purl": "pkg:pypi/orjson@3.13.0",
-      "bom-ref": "backend/requirements.lock#pkg:pypi/orjson@3.13.0",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "backend/requirements.lock"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "packaging",
       "version": "24.2",
       "purl": "pkg:pypi/packaging@24.2",
@@ -1035,6 +1022,71 @@
       "name": "scikit-learn",
       "version": "1.6.1",
       "purl": "pkg:pypi/scikit-learn@1.6.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/scikit-learn@1.6.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "version": "2.2.1",
+      "purl": "pkg:pypi/numpy@2.2.1",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/numpy@2.2.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "joblib",
+      "version": "1.4.2",
+      "purl": "pkg:pypi/joblib@1.4.2",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/joblib@1.4.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scipy",
+      "version": "1.15.3",
+      "purl": "pkg:pypi/scipy@1.15.3",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/scipy@1.15.3",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "threadpoolctl",
+      "version": "3.6.0",
+      "purl": "pkg:pypi/threadpoolctl@3.6.0",
+      "bom-ref": "backend/requirements.lock#pkg:pypi/threadpoolctl@3.6.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "backend/requirements.lock"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scikit-learn",
+      "version": "1.6.1",
+      "purl": "pkg:pypi/scikit-learn@1.6.1",
       "bom-ref": "backend/requirements-ml.txt#pkg:pypi/scikit-learn@1.6.1",
       "properties": [
         {
@@ -1254,9 +1306,9 @@
     {
       "type": "library",
       "name": "@asamuzakjp/css-color",
-      "version": "3.2.0",
-      "purl": "pkg:npm/%40asamuzakjp/css-color@3.2.0",
-      "bom-ref": "node_modules/@asamuzakjp/css-color#pkg:npm/%40asamuzakjp/css-color@3.2.0",
+      "version": "7.2.0",
+      "purl": "pkg:npm/%40asamuzakjp/css-color@7.2.0",
+      "bom-ref": "node_modules/@asamuzakjp/css-color#pkg:npm/%40asamuzakjp/css-color@7.2.0",
       "properties": [
         {
           "name": "sentinel:source",
@@ -1267,13 +1319,39 @@
     {
       "type": "library",
       "name": "lru-cache",
-      "version": "10.4.3",
-      "purl": "pkg:npm/lru-cache@10.4.3",
-      "bom-ref": "node_modules/@asamuzakjp/css-color/node_modules/lru-cache#pkg:npm/lru-cache@10.4.3",
+      "version": "11.6.6",
+      "purl": "pkg:npm/lru-cache@11.6.6",
+      "bom-ref": "node_modules/@asamuzakjp/css-color/node_modules/lru-cache#pkg:npm/lru-cache@11.6.6",
       "properties": [
         {
           "name": "sentinel:source",
           "value": "node_modules/@asamuzakjp/css-color/node_modules/lru-cache"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@asamuzakjp/dom-selector",
+      "version": "10.0.10",
+      "purl": "pkg:npm/%40asamuzakjp/dom-selector@10.0.10",
+      "bom-ref": "node_modules/@asamuzakjp/dom-selector#pkg:npm/%40asamuzakjp/dom-selector@10.0.10",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@asamuzakjp/dom-selector"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lru-cache",
+      "version": "11.6.6",
+      "purl": "pkg:npm/lru-cache@11.6.6",
+      "bom-ref": "node_modules/@asamuzakjp/dom-selector/node_modules/lru-cache#pkg:npm/lru-cache@11.6.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@asamuzakjp/dom-selector/node_modules/lru-cache"
         }
       ]
     },
@@ -1539,10 +1617,23 @@
     },
     {
       "type": "library",
+      "name": "@bramus/specificity",
+      "version": "2.4.6",
+      "purl": "pkg:npm/%40bramus/specificity@2.4.6",
+      "bom-ref": "node_modules/@bramus/specificity#pkg:npm/%40bramus/specificity@2.4.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@bramus/specificity"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@csstools/color-helpers",
-      "version": "5.1.0",
-      "purl": "pkg:npm/%40csstools/color-helpers@5.1.0",
-      "bom-ref": "node_modules/@csstools/color-helpers#pkg:npm/%40csstools/color-helpers@5.1.0",
+      "version": "6.1.3",
+      "purl": "pkg:npm/%40csstools/color-helpers@6.1.3",
+      "bom-ref": "node_modules/@csstools/color-helpers#pkg:npm/%40csstools/color-helpers@6.1.3",
       "properties": [
         {
           "name": "sentinel:source",
@@ -1553,9 +1644,9 @@
     {
       "type": "library",
       "name": "@csstools/css-calc",
-      "version": "2.1.4",
-      "purl": "pkg:npm/%40csstools/css-calc@2.1.4",
-      "bom-ref": "node_modules/@csstools/css-calc#pkg:npm/%40csstools/css-calc@2.1.4",
+      "version": "3.4.4",
+      "purl": "pkg:npm/%40csstools/css-calc@3.4.4",
+      "bom-ref": "node_modules/@csstools/css-calc#pkg:npm/%40csstools/css-calc@3.4.4",
       "properties": [
         {
           "name": "sentinel:source",
@@ -1566,9 +1657,9 @@
     {
       "type": "library",
       "name": "@csstools/css-color-parser",
-      "version": "3.1.0",
-      "purl": "pkg:npm/%40csstools/css-color-parser@3.1.0",
-      "bom-ref": "node_modules/@csstools/css-color-parser#pkg:npm/%40csstools/css-color-parser@3.1.0",
+      "version": "4.2.8",
+      "purl": "pkg:npm/%40csstools/css-color-parser@4.2.8",
+      "bom-ref": "node_modules/@csstools/css-color-parser#pkg:npm/%40csstools/css-color-parser@4.2.8",
       "properties": [
         {
           "name": "sentinel:source",
@@ -1579,9 +1670,9 @@
     {
       "type": "library",
       "name": "@csstools/css-parser-algorithms",
-      "version": "3.0.5",
-      "purl": "pkg:npm/%40csstools/css-parser-algorithms@3.0.5",
-      "bom-ref": "node_modules/@csstools/css-parser-algorithms#pkg:npm/%40csstools/css-parser-algorithms@3.0.5",
+      "version": "4.0.3",
+      "purl": "pkg:npm/%40csstools/css-parser-algorithms@4.0.3",
+      "bom-ref": "node_modules/@csstools/css-parser-algorithms#pkg:npm/%40csstools/css-parser-algorithms@4.0.3",
       "properties": [
         {
           "name": "sentinel:source",
@@ -1591,10 +1682,23 @@
     },
     {
       "type": "library",
+      "name": "@csstools/css-syntax-patches-for-csstree",
+      "version": "1.1.17",
+      "purl": "pkg:npm/%40csstools/css-syntax-patches-for-csstree@1.1.17",
+      "bom-ref": "node_modules/@csstools/css-syntax-patches-for-csstree#pkg:npm/%40csstools/css-syntax-patches-for-csstree@1.1.17",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@csstools/css-syntax-patches-for-csstree"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@csstools/css-tokenizer",
-      "version": "3.0.4",
-      "purl": "pkg:npm/%40csstools/css-tokenizer@3.0.4",
-      "bom-ref": "node_modules/@csstools/css-tokenizer#pkg:npm/%40csstools/css-tokenizer@3.0.4",
+      "version": "4.0.3",
+      "purl": "pkg:npm/%40csstools/css-tokenizer@4.0.3",
+      "bom-ref": "node_modules/@csstools/css-tokenizer#pkg:npm/%40csstools/css-tokenizer@4.0.3",
       "properties": [
         {
           "name": "sentinel:source",
@@ -1937,6 +2041,19 @@
         {
           "name": "sentinel:source",
           "value": "node_modules/@esbuild/win32-x64"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@exodus/bytes",
+      "version": "1.16.0",
+      "purl": "pkg:npm/%40exodus/bytes@1.16.0",
+      "bom-ref": "node_modules/@exodus/bytes#pkg:npm/%40exodus/bytes@1.16.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/@exodus/bytes"
         }
       ]
     },
@@ -2579,19 +2696,6 @@
     },
     {
       "type": "library",
-      "name": "agent-base",
-      "version": "7.1.4",
-      "purl": "pkg:npm/agent-base@7.1.4",
-      "bom-ref": "node_modules/agent-base#pkg:npm/agent-base@7.1.4",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/agent-base"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "ansi-regex",
       "version": "5.0.1",
       "purl": "pkg:npm/ansi-regex@5.0.1",
@@ -2657,6 +2761,19 @@
     },
     {
       "type": "library",
+      "name": "bidi-js",
+      "version": "1.1.0",
+      "purl": "pkg:npm/bidi-js@1.1.0",
+      "bom-ref": "node_modules/bidi-js#pkg:npm/bidi-js@1.1.0",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/bidi-js"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "browserslist",
       "version": "4.29.4",
       "purl": "pkg:npm/browserslist@4.29.4",
@@ -2709,14 +2826,14 @@
     },
     {
       "type": "library",
-      "name": "cssstyle",
-      "version": "4.6.0",
-      "purl": "pkg:npm/cssstyle@4.6.0",
-      "bom-ref": "node_modules/cssstyle#pkg:npm/cssstyle@4.6.0",
+      "name": "css-tree",
+      "version": "3.2.1",
+      "purl": "pkg:npm/css-tree@3.2.1",
+      "bom-ref": "node_modules/css-tree#pkg:npm/css-tree@3.2.1",
       "properties": [
         {
           "name": "sentinel:source",
-          "value": "node_modules/cssstyle"
+          "value": "node_modules/css-tree"
         }
       ]
     },
@@ -2736,9 +2853,9 @@
     {
       "type": "library",
       "name": "data-urls",
-      "version": "5.0.0",
-      "purl": "pkg:npm/data-urls@5.0.0",
-      "bom-ref": "node_modules/data-urls#pkg:npm/data-urls@5.0.0",
+      "version": "8.0.0",
+      "purl": "pkg:npm/data-urls@8.0.0",
+      "bom-ref": "node_modules/data-urls#pkg:npm/data-urls@8.0.0",
       "properties": [
         {
           "name": "sentinel:source",
@@ -2814,9 +2931,9 @@
     {
       "type": "library",
       "name": "entities",
-      "version": "6.0.1",
-      "purl": "pkg:npm/entities@6.0.1",
-      "bom-ref": "node_modules/entities#pkg:npm/entities@6.0.1",
+      "version": "9.0.0",
+      "purl": "pkg:npm/entities@9.0.0",
+      "bom-ref": "node_modules/entities#pkg:npm/entities@9.0.0",
       "properties": [
         {
           "name": "sentinel:source",
@@ -2944,52 +3061,13 @@
     {
       "type": "library",
       "name": "html-encoding-sniffer",
-      "version": "4.0.0",
-      "purl": "pkg:npm/html-encoding-sniffer@4.0.0",
-      "bom-ref": "node_modules/html-encoding-sniffer#pkg:npm/html-encoding-sniffer@4.0.0",
+      "version": "7.0.0",
+      "purl": "pkg:npm/html-encoding-sniffer@7.0.0",
+      "bom-ref": "node_modules/html-encoding-sniffer#pkg:npm/html-encoding-sniffer@7.0.0",
       "properties": [
         {
           "name": "sentinel:source",
           "value": "node_modules/html-encoding-sniffer"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "http-proxy-agent",
-      "version": "7.0.2",
-      "purl": "pkg:npm/http-proxy-agent@7.0.2",
-      "bom-ref": "node_modules/http-proxy-agent#pkg:npm/http-proxy-agent@7.0.2",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/http-proxy-agent"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "https-proxy-agent",
-      "version": "7.0.6",
-      "purl": "pkg:npm/https-proxy-agent@7.0.6",
-      "bom-ref": "node_modules/https-proxy-agent#pkg:npm/https-proxy-agent@7.0.6",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/https-proxy-agent"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "iconv-lite",
-      "version": "0.6.3",
-      "purl": "pkg:npm/iconv-lite@0.6.3",
-      "bom-ref": "node_modules/iconv-lite#pkg:npm/iconv-lite@0.6.3",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/iconv-lite"
         }
       ]
     },
@@ -3022,13 +3100,26 @@
     {
       "type": "library",
       "name": "jsdom",
-      "version": "26.1.0",
-      "purl": "pkg:npm/jsdom@26.1.0",
-      "bom-ref": "node_modules/jsdom#pkg:npm/jsdom@26.1.0",
+      "version": "30.1.3",
+      "purl": "pkg:npm/jsdom@30.1.3",
+      "bom-ref": "node_modules/jsdom#pkg:npm/jsdom@30.1.3",
       "properties": [
         {
           "name": "sentinel:source",
           "value": "node_modules/jsdom"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "lru-cache",
+      "version": "11.6.6",
+      "purl": "pkg:npm/lru-cache@11.6.6",
+      "bom-ref": "node_modules/jsdom/node_modules/lru-cache#pkg:npm/lru-cache@11.6.6",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/jsdom/node_modules/lru-cache"
         }
       ]
     },
@@ -3138,6 +3229,19 @@
     },
     {
       "type": "library",
+      "name": "mdn-data",
+      "version": "2.27.1",
+      "purl": "pkg:npm/mdn-data@2.27.1",
+      "bom-ref": "node_modules/mdn-data#pkg:npm/mdn-data@2.27.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/mdn-data"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "ms",
       "version": "2.1.3",
       "purl": "pkg:npm/ms@2.1.3",
@@ -3177,19 +3281,6 @@
     },
     {
       "type": "library",
-      "name": "nwsapi",
-      "version": "2.2.28",
-      "purl": "pkg:npm/nwsapi@2.2.28",
-      "bom-ref": "node_modules/nwsapi#pkg:npm/nwsapi@2.2.28",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/nwsapi"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "obug",
       "version": "3.0.0",
       "purl": "pkg:npm/obug@3.0.0",
@@ -3204,9 +3295,9 @@
     {
       "type": "library",
       "name": "parse5",
-      "version": "7.3.0",
-      "purl": "pkg:npm/parse5@7.3.0",
-      "bom-ref": "node_modules/parse5#pkg:npm/parse5@7.3.0",
+      "version": "8.1.1",
+      "purl": "pkg:npm/parse5@8.1.1",
+      "bom-ref": "node_modules/parse5#pkg:npm/parse5@8.1.1",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3333,6 +3424,19 @@
     },
     {
       "type": "library",
+      "name": "require-from-string",
+      "version": "2.0.2",
+      "purl": "pkg:npm/require-from-string@2.0.2",
+      "bom-ref": "node_modules/require-from-string#pkg:npm/require-from-string@2.0.2",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/require-from-string"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "rollup",
       "version": "4.64.12",
       "purl": "pkg:npm/rollup@4.64.12",
@@ -3341,32 +3445,6 @@
         {
           "name": "sentinel:source",
           "value": "node_modules/rollup"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "rrweb-cssom",
-      "version": "0.8.0",
-      "purl": "pkg:npm/rrweb-cssom@0.8.0",
-      "bom-ref": "node_modules/rrweb-cssom#pkg:npm/rrweb-cssom@0.8.0",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/rrweb-cssom"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "safer-buffer",
-      "version": "2.1.2",
-      "purl": "pkg:npm/safer-buffer@2.1.2",
-      "bom-ref": "node_modules/safer-buffer#pkg:npm/safer-buffer@2.1.2",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/safer-buffer"
         }
       ]
     },
@@ -3399,9 +3477,9 @@
     {
       "type": "library",
       "name": "semver",
-      "version": "6.3.1",
-      "purl": "pkg:npm/semver@6.3.1",
-      "bom-ref": "node_modules/semver#pkg:npm/semver@6.3.1",
+      "version": "6.3.2",
+      "purl": "pkg:npm/semver@6.3.2",
+      "bom-ref": "node_modules/semver#pkg:npm/semver@6.3.2",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3432,19 +3510,6 @@
         {
           "name": "sentinel:source",
           "value": "node_modules/std-env"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "symbol-tree",
-      "version": "3.2.4",
-      "purl": "pkg:npm/symbol-tree@3.2.4",
-      "bom-ref": "node_modules/symbol-tree#pkg:npm/symbol-tree@3.2.4",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/symbol-tree"
         }
       ]
     },
@@ -3490,9 +3555,9 @@
     {
       "type": "library",
       "name": "tldts",
-      "version": "6.1.86",
-      "purl": "pkg:npm/tldts@6.1.86",
-      "bom-ref": "node_modules/tldts#pkg:npm/tldts@6.1.86",
+      "version": "7.6.10",
+      "purl": "pkg:npm/tldts@7.6.10",
+      "bom-ref": "node_modules/tldts#pkg:npm/tldts@7.6.10",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3503,9 +3568,9 @@
     {
       "type": "library",
       "name": "tldts-core",
-      "version": "6.1.86",
-      "purl": "pkg:npm/tldts-core@6.1.86",
-      "bom-ref": "node_modules/tldts-core#pkg:npm/tldts-core@6.1.86",
+      "version": "7.6.10",
+      "purl": "pkg:npm/tldts-core@7.6.10",
+      "bom-ref": "node_modules/tldts-core#pkg:npm/tldts-core@7.6.10",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3516,9 +3581,9 @@
     {
       "type": "library",
       "name": "tough-cookie",
-      "version": "5.1.2",
-      "purl": "pkg:npm/tough-cookie@5.1.2",
-      "bom-ref": "node_modules/tough-cookie#pkg:npm/tough-cookie@5.1.2",
+      "version": "6.1.1",
+      "purl": "pkg:npm/tough-cookie@6.1.1",
+      "bom-ref": "node_modules/tough-cookie#pkg:npm/tough-cookie@6.1.1",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3529,9 +3594,9 @@
     {
       "type": "library",
       "name": "tr46",
-      "version": "5.1.1",
-      "purl": "pkg:npm/tr46@5.1.1",
-      "bom-ref": "node_modules/tr46#pkg:npm/tr46@5.1.1",
+      "version": "7.0.0",
+      "purl": "pkg:npm/tr46@7.0.0",
+      "bom-ref": "node_modules/tr46#pkg:npm/tr46@7.0.0",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3554,6 +3619,19 @@
     },
     {
       "type": "library",
+      "name": "undici",
+      "version": "8.14.1",
+      "purl": "pkg:npm/undici@8.14.1",
+      "bom-ref": "node_modules/undici#pkg:npm/undici@8.14.1",
+      "properties": [
+        {
+          "name": "sentinel:source",
+          "value": "node_modules/undici"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "update-browserslist-db",
       "version": "1.3.4",
       "purl": "pkg:npm/update-browserslist-db@1.3.4",
@@ -3568,9 +3646,9 @@
     {
       "type": "library",
       "name": "vite",
-      "version": "6.4.5",
-      "purl": "pkg:npm/vite@6.4.5",
-      "bom-ref": "node_modules/vite#pkg:npm/vite@6.4.5",
+      "version": "6.4.6",
+      "purl": "pkg:npm/vite@6.4.6",
+      "bom-ref": "node_modules/vite#pkg:npm/vite@6.4.6",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3607,9 +3685,9 @@
     {
       "type": "library",
       "name": "w3c-xmlserializer",
-      "version": "5.0.0",
-      "purl": "pkg:npm/w3c-xmlserializer@5.0.0",
-      "bom-ref": "node_modules/w3c-xmlserializer#pkg:npm/w3c-xmlserializer@5.0.0",
+      "version": "6.0.0",
+      "purl": "pkg:npm/w3c-xmlserializer@6.0.0",
+      "bom-ref": "node_modules/w3c-xmlserializer#pkg:npm/w3c-xmlserializer@6.0.0",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3620,9 +3698,9 @@
     {
       "type": "library",
       "name": "webidl-conversions",
-      "version": "7.0.0",
-      "purl": "pkg:npm/webidl-conversions@7.0.0",
-      "bom-ref": "node_modules/webidl-conversions#pkg:npm/webidl-conversions@7.0.0",
+      "version": "8.0.1",
+      "purl": "pkg:npm/webidl-conversions@8.0.1",
+      "bom-ref": "node_modules/webidl-conversions#pkg:npm/webidl-conversions@8.0.1",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3632,23 +3710,10 @@
     },
     {
       "type": "library",
-      "name": "whatwg-encoding",
-      "version": "3.1.1",
-      "purl": "pkg:npm/whatwg-encoding@3.1.1",
-      "bom-ref": "node_modules/whatwg-encoding#pkg:npm/whatwg-encoding@3.1.1",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/whatwg-encoding"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "whatwg-mimetype",
-      "version": "4.0.0",
-      "purl": "pkg:npm/whatwg-mimetype@4.0.0",
-      "bom-ref": "node_modules/whatwg-mimetype#pkg:npm/whatwg-mimetype@4.0.0",
+      "version": "5.0.0",
+      "purl": "pkg:npm/whatwg-mimetype@5.0.0",
+      "bom-ref": "node_modules/whatwg-mimetype#pkg:npm/whatwg-mimetype@5.0.0",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3659,9 +3724,9 @@
     {
       "type": "library",
       "name": "whatwg-url",
-      "version": "14.2.0",
-      "purl": "pkg:npm/whatwg-url@14.2.0",
-      "bom-ref": "node_modules/whatwg-url#pkg:npm/whatwg-url@14.2.0",
+      "version": "17.3.2",
+      "purl": "pkg:npm/whatwg-url@17.3.2",
+      "bom-ref": "node_modules/whatwg-url#pkg:npm/whatwg-url@17.3.2",
       "properties": [
         {
           "name": "sentinel:source",
@@ -3679,19 +3744,6 @@
         {
           "name": "sentinel:source",
           "value": "node_modules/why-is-node-running"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "ws",
-      "version": "8.23.0",
-      "purl": "pkg:npm/ws@8.23.0",
-      "bom-ref": "node_modules/ws#pkg:npm/ws@8.23.0",
-      "properties": [
-        {
-          "name": "sentinel:source",
-          "value": "node_modules/ws"
         }
       ]
     },

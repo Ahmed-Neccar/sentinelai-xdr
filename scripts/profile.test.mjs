@@ -37,3 +37,17 @@ test('one spare worker and three database hosts with separate shortfalls', () =>
   for (const price of [0, -1, 1.5, Number.MAX_SAFE_INTEGER])
     assert.throws(() => assessResilience(sample, price), RangeError)
 })
+
+import {estimate} from './customer-estimate.mjs'
+
+test('C1-25 aggregate input cannot assert customer approval or include identifying fields', () => {
+  const profile = {...sample, databaseHostCents:50000, currency:'TRY'}
+  const result = estimate(profile)
+  assert.equal(result.customerValidation, 'pending')
+  assert.equal(result.resilient.firstYearCents, 570000)
+  assert.equal(result.baseline.nodes, 2)
+  for (const change of [{customerValidation:'passed'}, {email:'synthetic@example.invalid'},
+    {currency:'x'}, {databaseHostCents:0}, {days:1.5}, {peakEps:0}]) {
+    assert.throws(() => estimate({...profile, ...change}))
+  }
+})

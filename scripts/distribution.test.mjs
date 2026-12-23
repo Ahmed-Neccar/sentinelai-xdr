@@ -1,4 +1,7 @@
 import test from 'node:test'
+import {candidate} from './candidate.mjs'
+import {gunzipSync} from 'node:zlib'
+import {existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
@@ -59,7 +62,20 @@ test('C1-22 multi-customer API',t=>{
 })
 test('C1-24 staged migration, health failure and rollback',t=>{
   const root=setup(t), old=current(root), file=join(root,'release.gz')
-  const digest=pack(file)
+  const sha = execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
+  const build = Object.fromEntries(['backend','frontend','postgres','redis','nginx','prometheus']
+    .map((name,i)=>[name,{sha,digest:'sha256:'+String(i+1).repeat(64)}]))
+  const manifest = candidate(build)
+  assert.throws(()=>pack(file))
+  assert.throws(()=>pack(file,build,{...manifest,locks:{}}))
+  assert.throws(()=>pack(file,build,{...manifest,sha:'0'.repeat(40)}))
+  assert.throws(()=>pack(file,{...build,redis:{sha,digest:'latest'}},manifest))
+  assert.equal(existsSync(file),false)
+  const digest=pack(file,build,manifest)
+  const bundle=JSON.parse(gunzipSync(readFileSync(file)))
+  assert.deepEqual(bundle.manifest,manifest)
+  assert.equal(bundle.files['management.mjs'],
+    execFileSync('git',['show',sha+':scripts/management.mjs'],{encoding:'utf8'}))
   const db=new DatabaseSync(join(old,'commercial.db'))
   db.exec("INSERT INTO customers VALUES ('a','Alpha')")
   db.close()
