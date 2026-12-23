@@ -76,6 +76,9 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Verify commercial packaging, licensing and recovery
+        working-directory: .
+        run: node --test scripts/*.test.mjs
       - name: Install frontend dependencies
         run: npm ci
       - name: Run frontend tests
