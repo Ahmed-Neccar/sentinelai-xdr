@@ -81,6 +81,9 @@ jobs:
         run: node --test scripts/*.test.mjs
       - name: Install frontend dependencies
         run: npm ci
+      - name: Check release inventory, compatibility and signoff tests
+        working-directory: .
+        run: node --test scripts/test_c4*.cjs
       - name: Run frontend tests
         run: npm test
       - name: Build frontend
