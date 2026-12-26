@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {join,resolve} from 'node:path'
+import {request} from 'node:https'
 import {tmpdir} from 'node:os'
 import {current,upgrade,rollback,pack,install} from './distribution.mjs'
 import {handle,server} from './management.mjs'
@@ -70,6 +71,39 @@ test('C1-22 multi-customer API',t=>{
     assert.equal(call('customers/a',null)[0],409)
     assert.equal(call('support/b',null)[0],204)
   } finally {db.close()}
+})
+test('C1-22/C1-23 clean installation with verified HTTPS customer API',async t=>{
+  const root=setup(t), service=server(current(root),root)
+  await new Promise((done,reject)=>{
+    service.once('error',reject)
+    service.listen(0,'127.0.0.1',done)
+  })
+  t.after(()=>new Promise(done=>service.close(done)))
+  const admin='Bearer '+readFileSync(join(root,'admin.token'),'utf8')
+  const call=(method,path,data,authorization=admin,servername='localhost')=>new Promise((done,reject)=>{
+    const req=request({hostname:'127.0.0.1',port:service.address().port,servername,
+      ca:cert,rejectUnauthorized:true,method,path:'/api/v1/commercial/'+path,
+      headers:{Authorization:authorization,'Content-Type':'application/json'}},res=>{
+      const parts=[]
+      res.on('data',part=>parts.push(part))
+      res.on('end',()=>done({status:res.statusCode,headers:res.headers,
+        body:parts.length?JSON.parse(Buffer.concat(parts).toString()):null}))
+    })
+    req.on('error',reject)
+    req.setTimeout(5000,()=>req.destroy(new Error('TLS test timeout')))
+    req.end(data===undefined?undefined:JSON.stringify(data))
+  })
+  const unauthorized=await call('GET','customers',undefined,'Bearer invalid')
+  assert.equal(unauthorized.status,401)
+  assert.equal(unauthorized.headers['cache-control'],'no-store')
+  await assert.rejects(call('GET','customers',undefined,admin,'wrong.example'),{code:'ERR_TLS_CERT_ALTNAME_INVALID'})
+  for(const id of ['first','second']) assert.equal((await call('PUT','customers/'+id,{name:id})).status,200)
+  assert.equal((await call('PUT','organizations/org',{customer:'first',name:'Lab'})).status,200)
+  assert.equal((await call('PUT','organizations/org',{customer:'second',name:'Other'})).status,409)
+  assert.equal((await call('GET','organizations/org')).body.customer,'first')
+  assert.equal((await call('PUT','support/second',{tier:'priority'})).status,200)
+  assert.equal((await call('GET','support/first')).status,404)
+  assert.equal((await call('GET','support/second')).body.tier,'priority')
 })
 test('C1-24 staged migration, health failure and rollback',t=>{
   const root=setup(t), old=current(root), file=join(root,'release.gz')

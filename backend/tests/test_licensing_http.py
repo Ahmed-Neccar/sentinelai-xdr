@@ -115,9 +115,22 @@ def test_signed_lifecycle(tenant, other_tenant, tmp_path, monkeypatch):
     assert client.get("/api/v1/events", headers=admin).json()["total"] == 1
     assert apply(revision=2, end=epoch + 60).status_code == 409
 
-    assert apply(revision=2, kind="paid", seats=2, end=epoch + 60, grace=30).json()["write"]
+    upgraded = apply(
+        revision=2, kind="paid", plan="Professional", seats=2, end=epoch + 60, grace=30
+    ).json()
+    assert upgraded["write"] and upgraded["plan"] == "Professional"
     second.start([])
     assert status()["devices"] == 2
+    downgraded = apply(
+        revision=3, kind="paid", plan="Starter", seats=1, end=epoch + 60, grace=30
+    ).json()
+    assert downgraded["plan"] == "Starter" and not downgraded["write"] and downgraded["read"]
+    assert upload().status_code == 403
+    assert client.get("/api/v1/events", headers=admin).json()["total"] == 1
+    # Capacity is restored only by a newer signed snapshot, not by reinstalling
+    # a previously accepted license.
+    assert apply(revision=2, kind="paid", seats=2, end=epoch + 60).status_code == 409
+    assert apply(revision=4, kind="paid", seats=2, end=epoch + 60, grace=30).json()["write"]
     clock[0] = epoch + 60
     assert status()["phase"] == "grace" and status()["write"]
     clock[0] = epoch + 90
@@ -125,7 +138,7 @@ def test_signed_lifecycle(tenant, other_tenant, tmp_path, monkeypatch):
     clock[0] = epoch + 80
     assert status()["phase"] == "clock_rollback"
     clock[0] = epoch + 91
-    assert apply(revision=3, kind="revoke").json()["phase"] == "revoked"
+    assert apply(revision=5, kind="revoke").json()["phase"] == "revoked"
     assert apply(revision=2, kind="paid", end=epoch + 120).status_code == 409
     assert (
         other_tenant.client.get(uri, headers=other_tenant.headers["administrator"]).json()["phase"]
@@ -135,4 +148,4 @@ def test_signed_lifecycle(tenant, other_tenant, tmp_path, monkeypatch):
         rows = db.scalars(
             select(AuditLog).where(AuditLog.action == "commercial.license_applied")
         ).all()
-        assert {row.details["revision"] for row in rows} == {1, 2, 3}
+        assert {row.details["revision"] for row in rows} == {1, 2, 3, 4, 5}
