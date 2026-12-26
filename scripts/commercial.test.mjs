@@ -84,6 +84,8 @@ test('C1-21 sandbox billing and durable deduplication',t=>{
   assert.throws(()=>send({sequence:4,event:'c',invoice:'ii'}))
   assert.equal(send({sequence:3,event:'c',invoice:'ii'}),'active')
   assert.equal(db.invoice('ii').cents,500)
+  assert.throws(()=>send({sequence:4,event:'d',type:'cancelled',plan:'Enterprise'}))
+  assert.throws(()=>send({sequence:4,event:'d',type:'cancelled',extra:'x'.repeat(8200)}))
   assert.equal(send({sequence:4,event:'d',type:'cancelled'}),'cancelled')
   assert.equal(db.status().write,false)
 })

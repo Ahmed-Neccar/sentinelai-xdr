@@ -17,6 +17,7 @@ from app.api.v1 import (
     licensing,
     meta,
     notifications,
+    recovery,
     scim,
     users,
 )
@@ -31,6 +32,7 @@ api_router.include_router(advisor.router)
 api_router.include_router(users.router)
 api_router.include_router(ingest.router)
 api_router.include_router(licensing.router)
+api_router.include_router(recovery.router)
 api_router.include_router(connectors.router)
 api_router.include_router(event_search.router)
 api_router.include_router(events.router)

@@ -24,7 +24,7 @@ export function candidate(build) {
   const migrations = git("ls-tree","--name-only",sha+":backend/alembic/versions").toString()
     .split("\n").filter(x=>/^\d+_.*\.py$/.test(x)).sort();
   const schema = migrations.at(-1).split("_")[0];
-  assert.equal(schema,"025","Review schema compatibility");
+  assert.equal(schema,"026","Review schema compatibility");
   return {sha, images:Object.fromEntries(images.map(k=>[k,build[k].digest])), locks:hashes,
     compatibility:{commercial:"1.0",api:"v1",schema,python:"3.12",postgres:"16",redis:"7",node:"22"}};
 }

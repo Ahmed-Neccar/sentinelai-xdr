@@ -68,6 +68,9 @@ export function upgrade(root,file,digest,probe=()=>true) {
   assert.equal(hash(bytes),digest)
   const bundle=JSON.parse(gunzipSync(bytes,{maxOutputLength:1024*1024}))
   assert(bundle.version==='1.0' && bundle.schema===2)
+  assert.equal(bundle.manifest.compatibility.schema,'026')
+  assert.deepEqual(Object.keys(bundle.files).sort(),[...files].sort())
+  for(const name of files) assert(typeof bundle.files[name]==='string' && bundle.files[name].length)
   const old=current(root)
   check(old,1)
   const dir=mkdtempSync(join(resolve(root),'release-'))
@@ -82,7 +85,7 @@ export function upgrade(root,file,digest,probe=()=>true) {
     db.exec('BEGIN; ALTER TABLE customers ADD COLUMN active INTEGER NOT NULL DEFAULT 1; PRAGMA user_version=2; COMMIT')
   } finally {db.close()}
   save(join(dir,'previous'),old)
-  assert(probe(dir))
+  assert.equal(probe(dir),true)
   activate(root,dir,2)
 }
 export function rollback(root) {

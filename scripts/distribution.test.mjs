@@ -30,9 +30,12 @@ $c.ExportCertificatePem()
 "---split---"
 $r.ExportPkcs8PrivateKeyPem()
 `],{encoding:'utf8'}).split('---split---').map(x=>x.trim())
-function setup(t) {
+function setup(t, stop) {
   const tmp=mkdtempSync(resolve('.dist-test-'))
-  t.after(()=>rmSync(tmp,{recursive:true,force:true}))
+  t.after(async()=>{
+    await stop?.()
+    rmSync(tmp,{recursive:true,force:true})
+  })
   const root=join(tmp,'site')
   writeFileSync(join(tmp,'cert'),cert)
   writeFileSync(join(tmp,'key'),key)
@@ -73,12 +76,14 @@ test('C1-22 multi-customer API',t=>{
   } finally {db.close()}
 })
 test('C1-22/C1-23 clean installation with verified HTTPS customer API',async t=>{
-  const root=setup(t), service=server(current(root),root)
+  let service
+  const root=setup(t,()=>service && new Promise(done=>service.close(done)))
+  service=server(current(root),root)
   await new Promise((done,reject)=>{
     service.once('error',reject)
     service.listen(0,'127.0.0.1',done)
   })
-  t.after(()=>new Promise(done=>service.close(done)))
+
   const admin='Bearer '+readFileSync(join(root,'admin.token'),'utf8')
   const call=(method,path,data,authorization=admin,servername='localhost')=>new Promise((done,reject)=>{
     const req=request({hostname:'127.0.0.1',port:service.address().port,servername,
@@ -126,6 +131,7 @@ test('C1-24 staged migration, health failure and rollback',t=>{
   db.close()
   assert.throws(()=>upgrade(root,file,'invalid'))
   assert.throws(()=>upgrade(root,file,digest,()=>false))
+  assert.throws(()=>upgrade(root,file,digest,async()=>false))
   assert.equal(current(root),old)
   upgrade(root,file,digest)
   for(const [name,v] of [['before.db',1],['commercial.db',2]]) {
