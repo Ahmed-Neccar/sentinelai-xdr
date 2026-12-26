@@ -7,10 +7,21 @@ import {execFileSync} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {join,resolve} from 'node:path'
+import {tmpdir} from 'node:os'
 import {current,upgrade,rollback,pack,install} from './distribution.mjs'
 import {handle,server} from './management.mjs'
 
-const [cert,key]=execFileSync('pwsh',['-NoProfile','-Command',`
+// Generate disposable TLS material without requiring PowerShell in Linux CI.
+function testCertificate() {
+  const dir=mkdtempSync(join(tmpdir(),'sentinel-tls-'))
+  try {
+    execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes',
+      '-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost',
+      '-days','1','-keyout',join(dir,'key'),'-out',join(dir,'cert')],{stdio:'ignore'})
+    return ['cert','key'].map(name=>readFileSync(join(dir,name),'utf8'))
+  } finally {rmSync(dir,{recursive:true,force:true})}
+}
+const [cert,key]=process.platform !== 'win32' ? testCertificate() : execFileSync('pwsh',['-NoProfile','-Command',`
 $r=[System.Security.Cryptography.RSA]::Create(2048)
 $q=[System.Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=localhost",$r,"SHA256",[System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
 $c=$q.CreateSelfSigned([DateTimeOffset]::Now.AddMinutes(-1),[DateTimeOffset]::Now.AddDays(1))
