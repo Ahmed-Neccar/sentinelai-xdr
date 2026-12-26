@@ -56,7 +56,7 @@ def process_ingestion_job_task(self, job_id: str, organization_id: str | None = 
 def poll_cloud_connector_task(
     self, connector_id: str, organization_id: str
 ) -> dict[str, str | int]:
-    from app.connectors.cloud import poll_cloud_events
+    from app.connectors.cloud import poll_cloud_events_resumable
     from app.connectors.secrets import decrypt_credentials
     from app.core.errors import AppError
     from app.core.licensing import require_ingestion
@@ -70,6 +70,12 @@ def poll_cloud_connector_task(
         except AppError:
             # Do not contact a provider or advance its cursor while ingestion
             # is disabled. A later authorized poll resumes the same window.
+            connector = db.scalar(
+                select(CloudConnector).where(CloudConnector.id == connector_uuid).with_for_update()
+            )
+            if connector is not None and connector.enabled and connector.status == "queued":
+                connector.status = "idle"
+                db.commit()
             return {"status": "license_required", "events": 0}
         connector = db.scalar(
             select(CloudConnector).where(CloudConnector.id == connector_uuid).with_for_update()
@@ -111,8 +117,8 @@ def poll_cloud_connector_task(
                 config, credentials, since, now, prior_cursor.get("continuation")
             )
         else:
-            events, next_cursor, truncated = poll_cloud_events(
-                provider, config, credentials, since, now
+            events, next_cursor, truncated, continuation = poll_cloud_events_resumable(
+                provider, config, credentials, since, now, prior_cursor.get("continuation")
             )
         with SessionLocal() as db:
             set_organization_context(db, org_id)

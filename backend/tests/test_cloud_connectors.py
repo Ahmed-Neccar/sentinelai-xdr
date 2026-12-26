@@ -1,5 +1,7 @@
+import json
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -7,8 +9,12 @@ from app.api.v1.connectors import ConnectorInput
 from app.connectors import cloud
 from app.connectors.cloud import poll_cloud_events
 from app.connectors.secrets import decrypt_credentials, encrypt_credentials
+from app.core.config import settings
+from app.models import CloudConnector, SecurityEvent
+from app.workers.tasks import poll_cloud_connector_task
 from cryptography.exceptions import InvalidTag
 from pydantic import ValidationError
+from sqlalchemy import select
 
 
 def test_connector_input_accepts_provider_scoped_minimum_permissions() -> None:
@@ -156,3 +162,118 @@ def test_pagination_cannot_redirect_to_an_untrusted_host(monkeypatch) -> None:
             datetime(2026, 10, 23, 9, 55, tzinfo=UTC),
             datetime(2026, 10, 23, 10, 5, tzinfo=UTC),
         )
+
+
+@pytest.mark.parametrize("provider", ["aws_cloudtrail", "azure_activity", "entra_signin"])
+def test_worker_fixed_window_resume(provider, tenant, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    monkeypatch.setattr(cloud, "PAGE_LIMIT", 1)
+    config = {"tenant_id": str(uuid4()), "client_id": str(uuid4())}
+    credentials = {"client_secret": "synthetic-only"}
+    if provider == "azure_activity":
+        config["subscription_id"] = str(uuid4())
+    if provider == "aws_cloudtrail":
+        config = {"region": "eu-central-1"}
+        credentials = {"access_key_id": "synthetic", "secret_access_key": "synthetic-only"}
+    stamp = datetime.now(UTC).isoformat()
+    seen = []
+    fail = False
+
+    def event(identity):
+        if provider == "aws_cloudtrail":
+            return {
+                "eventTime": stamp,
+                "eventID": identity,
+                "eventName": "ConsoleLogin",
+                "eventSource": "signin.amazonaws.com",
+            }
+        if provider == "azure_activity":
+            return {"eventTimestamp": stamp, "eventDataId": identity, "operationName": "read"}
+        return {
+            "createdDateTime": stamp,
+            "id": identity,
+            "userPrincipalName": "lab@example.test",
+            "status": {"errorCode": 0},
+        }
+
+    class Trail:
+        def lookup_events(self, **kwargs):
+            seen.append(kwargs)
+            if "NextToken" in kwargs:
+                assert kwargs == {**seen[0], "NextToken": "synthetic-page"}
+                if fail:
+                    raise cloud.CloudPollError("Synthetic failure")
+                rows = [event("one"), event("two")]
+                extra = {}
+            else:
+                rows, extra = [event("one")], {"NextToken": "synthetic-page"}
+            return {"Events": [{"CloudTrailEvent": json.dumps(row)} for row in rows], **extra}
+
+    class Session:
+        def __init__(self, **kwargs):
+            pass
+
+        def client(self, service, config):
+            assert service == "cloudtrail"
+            return Trail()
+
+    real_client = httpx.Client
+    host = "management.azure.com" if provider == "azure_activity" else "graph.microsoft.com"
+    next_link = f"https://{host}/synthetic/next?page=2"
+
+    def respond(request):
+        if request.url.host == "login.microsoftonline.com":
+            return httpx.Response(200, json={"access_token": "synthetic"})
+        assert request.method == "GET" and request.url.host == host
+        assert request.headers["Authorization"] == "Bearer synthetic"
+        seen.append(str(request.url))
+        if str(request.url) == next_link:
+            if fail:
+                return httpx.Response(403, json={"error": "private-test-material"})
+            return httpx.Response(200, json={"value": [event("one"), event("two")]})
+        assert "$filter" in request.url.params and " le " in request.url.params["$filter"]
+        return httpx.Response(200, json={"value": [event("one")], "nextLink": next_link})
+
+    monkeypatch.setattr(cloud.boto3, "Session", Session)
+    monkeypatch.setattr(
+        cloud.httpx,
+        "Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(respond), **kwargs),
+    )
+    response = tenant.client.post(
+        "/api/v1/cloud-connectors",
+        headers=tenant.headers["administrator"],
+        json={
+            "name": "Synthetic resume",
+            "provider": provider,
+            "config": config,
+            "credentials": credentials,
+        },
+    )
+    assert response.status_code == 201, response.text
+    connector_id = response.json()["id"]
+
+    def poll():
+        return poll_cloud_connector_task.run(connector_id, str(tenant.organization_id))
+
+    def cursor():
+        with tenant.session() as db:
+            return db.get(CloudConnector, UUID(connector_id)).cursor
+
+    assert poll() == {"status": "partial", "events": 1}
+    saved = cursor()
+    assert saved["continuation"]["provider"] == provider
+    assert saved["continuation"]["token"] == (
+        "synthetic-page" if provider == "aws_cloudtrail" else next_link
+    )
+    fail = True
+    with pytest.raises(cloud.CloudPollError):
+        poll()
+    assert cursor() == saved
+    fail = False
+    assert poll() == {"status": "healthy", "events": 1}
+    assert cursor() == {"since": saved["continuation"]["end"]}
+    with tenant.session() as db:
+        events = db.scalars(select(SecurityEvent)).all()
+        assert len(events) == len({row.dedup_key for row in events}) == 2
+    assert len(seen) == 3
