@@ -90,6 +90,34 @@ class AuditTest(unittest.TestCase):
                     with self.assertRaises(PermissionError):
                         AuditExport(name, "lab", scopes)
 
+    def test_identity_and_office_exports_resume_after_invalid_record(self):
+        providers = (
+            "active_directory", "entra_signin", "okta", "microsoft_365", "google_workspace"
+        )
+        for name in providers:
+            with self.subTest(provider=name):
+                source = reader(name)
+                data = json.loads(json.dumps(CASES[name][0]))
+                spec = ADAPTERS[name]
+                rows = data[spec.envelope] if spec.envelope else data
+                rows.append({})
+                first, checkpoint, more = source.read(data, limit=1)
+                self.assertTrue(more)
+                resumed = reader(name)
+                with self.assertRaises(ValueError):
+                    resumed.read(data, checkpoint)
+                self.assertEqual(resumed.health, "error")
+                rows[1] = json.loads(json.dumps(rows[0]))
+                if name == "google_workspace":
+                    rows[1]["id"]["uniqueQualifier"] = "99"
+                else:
+                    rows[1][spec.identifier] = "99"
+                second, end, more = resumed.read(data, checkpoint)
+                self.assertFalse(more)
+                self.assertEqual(resumed.health, "healthy")
+                self.assertNotEqual(first[0]["dedup_key"], second[0]["dedup_key"])
+                self.assertEqual(resumed.read(data, end)[0], [])
+
     def test_lookup_events(self):
         row = CASES["aws_cloudtrail"][0]["Records"][0]
         data = {"Events": [{"CloudTrailEvent": json.dumps(row)}]}

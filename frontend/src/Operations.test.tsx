@@ -51,3 +51,17 @@ it('summarizes active cases and limits priority queue to workers',()=>{
  expect(screen.queryByText(/Analyst queue/)).toBeNull()
  expect(screen.getByText(/Open 2/)).toBeTruthy()
 })
+
+it.each(['administrator','analyst'])('pages all assigned and unassigned cases for %s',role=>{
+ const rows=Array.from({length:22},(_,id)=>({id,title:'Case '+id,status:'new',priority:'p1',assigned_to:id===1?'a':null}))
+ render(<Board {...props} roles={[role]} events={false} rows={rows}/>)
+ fireEvent.click(screen.getByText(/Analyst queue/))
+ fireEvent.click(screen.getByText('Next'))
+ fireEvent.click(screen.getByText('Next'))
+ screen.getByText('21–22 / 22')
+ fireEvent.click(screen.getByText('p1 · Case 21'))
+ expect(inspect).toHaveBeenLastCalledWith(rows[21])
+ fireEvent.click(screen.getByRole('checkbox'))
+ screen.getByText('1–1 / 1')
+ expect(screen.queryByText('Next')).toBeNull()
+})

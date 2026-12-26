@@ -8,17 +8,17 @@ const empty = {text:'',host:'',severity:'',kind:''}
 const sources = ['events','hosts','cases','detections']
 const account = (r:Row)=>String(r.user_name || r.username || r.attributes?.user_name || r.attributes?.username || r.attributes?.user || '—')
 
-export function Timeline({events}:{events:Row[]}) {
+export function Timeline({events,tr=true}:{events:Row[],tr?:boolean}) {
   const [selected,select] = useState<string>()
   const rows = [...events].sort((a,b)=>Date.parse(a.event_time)-Date.parse(b.event_time))
   const active = rows.find(r=>String(r.id)===selected)
   if(!rows.length)return null
   return <section style={{overflowWrap:'anywhere'}}>
-    <h3>Olay zaman çizelgesi</h3>
+    <h3>{tr?'Olay zaman çizelgesi':'Event timeline'}</h3>
     <ol>{rows.map(r=><li key={r.id}><button type="button" aria-pressed={active===r}
       onClick={()=>select(active===r?undefined:String(r.id))}>{r.event_time} · {r.event_type} · {r.host_id}</button></li>)}</ol>
     {active&&<pre style={{whiteSpace:'pre-wrap'}}>{JSON.stringify(active,null,2)}</pre>}
-    <details><summary>İlişkiler</summary>
+    <details><summary>{tr?'İlişkiler':'Relationships'}</summary>
       <div style={{overflow:'auto'}}>
         <svg aria-hidden="true" width="720" height={rows.length*42}>
           {rows.map((r,i)=><g key={r.id} transform={'translate(0 '+(i*42+22)+')'}>
@@ -31,8 +31,8 @@ export function Timeline({events}:{events:Row[]}) {
               </g>)}
           </g>)}
         </svg>
-        <table><caption>Cihaz, kullanıcı ve olay ilişkileri</caption>
-          <thead><tr>{['Cihaz','Kullanıcı','Olay','Kimlik'].map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
+        <table><caption>{tr?'Cihaz, kullanıcı ve olay ilişkileri':'Device, user and event relationships'}</caption>
+          <thead><tr>{(tr?['Cihaz','Kullanıcı','Olay','Kimlik']:['Device','User','Event','ID']).map(h=><th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{rows.map(r=><tr key={r.id}><td>{r.host_id??'—'}</td><td>{account(r)}</td><td>{r.event_type}</td><td>{r.id}</td></tr>)}</tbody>
         </table>
       </div>
@@ -40,7 +40,8 @@ export function Timeline({events}:{events:Row[]}) {
   </section>
 }
 
-export function Explore({user,load}:{user:User;load:(url:string)=>Promise<any>}) {
+export function Explore({user,load,tr=true}:{user:User;tr?:boolean;load:(url:string)=>Promise<any>}) {
+  const t=(tu:string,en:string)=>tr?tu:en
   const key='explore.v1.'+user.organization_id
   const canShare=user.roles.some(role=>['administrator','analyst'].includes(role))
   const [q,set]=useState(empty)
@@ -62,8 +63,8 @@ export function Explore({user,load}:{user:User;load:(url:string)=>Promise<any>})
       if(!remove)next.push({owner:user.id,name:name.trim(),team,query:q})
       localStorage.setItem(key,JSON.stringify(next))
       list(next)
-      status(remove?'Silindi':'Kaydedildi')
-    }catch{status('Yerel kayıt başarısız')}
+      status(remove?t('Silindi','Deleted'):t('Kaydedildi','Saved'))
+    }catch{status(t('Yerel kayıt başarısız','Local save failed'))}
   }
   const [page,go]=useState(0)
   const [failed,fail]=useState(false)
@@ -88,7 +89,7 @@ export function Explore({user,load}:{user:User;load:(url:string)=>Promise<any>})
       stamp(Date.now())
       expire(false)
     }else if(rows.length)expire(true)
-    status(results.every(r=>r.status==='fulfilled')?'Yüklendi':'')
+    status(results.every(r=>r.status==='fulfilled')?t('Yüklendi','Loaded'):'')
     wait(false)
   }
   const index=useMemo(()=>rows.map(r=>JSON.stringify(r).toLowerCase()),[rows])
@@ -99,33 +100,33 @@ export function Explore({user,load}:{user:User;load:(url:string)=>Promise<any>})
   const current=Math.min(page,last)
   const visible=hits.slice(current*25,current*25+25)
   return <details className="explore" style={{maxWidth:'100%',overflow:'auto'}}>
-    <summary>Global arama</summary>
-    <p>Her kaynağın ilk sayfasında ara. Paylaşım bu tarayıcıda kuruluş içi simülasyondur.</p>
-    <button disabled={busy} onClick={search}>{busy?'Yükleniyor':'Kaynakları yükle'}</button>
-    <input placeholder="Ara" aria-label="Ara" value={q.text} onChange={e=>set({...q,text:e.target.value})}/>
+    <summary>{tr?'Global arama':'Global search'}</summary>
+    <p>{tr?'Her kaynağın ilk sayfasında ara. Paylaşım bu tarayıcıda kuruluş içi simülasyondur.':'Search the first page of each source. Sharing is simulated locally for this organization in this browser.'}</p>
+    <button disabled={busy} onClick={search}>{busy?t('Yükleniyor','Loading'):t('Kaynakları yükle','Load sources')}</button>
+    <input placeholder={t('Ara','Search')} aria-label={t('Ara','Search')} value={q.text} onChange={e=>set({...q,text:e.target.value})}/>
     {(['kind','host','severity'] as const).map((field,i)=><select key={field} aria-label={field}
       value={q[field]} onChange={e=>set({...q,[field]:e.target.value})}>
-      <option value="">{['Kaynak','Cihaz','Önem'][i]}</option>
+      <option value="">{(tr?['Kaynak','Cihaz','Önem']:['Source','Host','Severity'])[i]}</option>
       {[...new Set([q[field],...(field==='kind'?sources:rows.map(r=>r[field==='host'?'host_id':field]))])].filter(Boolean).map(v=><option key={v}>{v}</option>)}
     </select>)}
-    <input placeholder="Sorgu adı" aria-label="Sorgu adı" value={name} onChange={e=>label(e.target.value)}/>
-    <label><input type="checkbox" disabled={!canShare} checked={team} onChange={e=>share(e.target.checked)}/>Ekiple paylaş</label>
-    <button disabled={!name.trim()} onClick={()=>save()}>Kaydet</button>
-    <button disabled={!saved.some(s=>s.owner===user.id&&s.name===name.trim())} onClick={()=>save(true)}>Sil</button>
+    <input placeholder={t('Sorgu adı','Query name')} aria-label={t('Sorgu adı','Query name')} value={name} onChange={e=>label(e.target.value)}/>
+    <label><input type="checkbox" disabled={!canShare} checked={team} onChange={e=>share(e.target.checked)}/>{tr?'Ekiple paylaş':'Share with team'}</label>
+    <button disabled={!name.trim()} onClick={()=>save()}>{tr?'Kaydet':'Save'}</button>
+    <button disabled={!saved.some(s=>s.owner===user.id&&s.name===name.trim())} onClick={()=>save(true)}>{tr?'Sil':'Delete'}</button>
     {saved.filter(s=>s.owner===user.id||s.team).map(s=><button key={JSON.stringify([s.owner,s.name])}
-      onClick={()=>{set(s.query);label(s.owner===user.id?s.name:'');share(canShare&&s.team)}}>{s.name} · {s.team?'Ekip':'Özel'}</button>)}
+      onClick={()=>{set(s.query);label(s.owner===user.id?s.name:'');share(canShare&&s.team)}}>{s.name} · {s.team?t('Ekip','Team'):t('Özel','Private')}</button>)}
     <p role="status" className="result-state">
-      {busy?'… Yükleniyor':failed?'⚠ Kaynak hatası · Tekrar deneyin':loaded?'✓ '+message:'Kaynak seçin'}
-      {old&&' · ⚠ Veri güncel olmayabilir'}
-      {loaded>0&&(' · '+hits.length+' sonuç'+(!hits.length&&!failed&&!busy?' · Eşleşme yok':''))}
-      {message!=='Yüklendi'&&message}
+      {busy?t('… Yükleniyor','… Loading'):failed?t('⚠ Kaynak hatası · Tekrar deneyin','⚠ Source failed · Retry'):loaded?'✓ '+t('Yüklendi','Loaded'):t('Kaynak seçin','Select a source')}
+      {old&&t(' · ⚠ Veri güncel olmayabilir',' · ⚠ Data may be stale')}
+      {loaded>0&&(' · '+hits.length+t(' sonuç',' results')+(!hits.length&&!failed&&!busy?t(' · Eşleşme yok',' · No matches'):''))}
+      {message!==t('Yüklendi','Loaded')&&message&&' · '+message}
     </p>
-    {last>0&&<nav aria-label="Sonuç sayfaları">
-      <button disabled={!current} onClick={()=>go(current-1)}>Önceki</button>
+    {last>0&&<nav aria-label={t('Sonuç sayfaları','Result pages')}>
+      <button disabled={!current} onClick={()=>go(current-1)}>{tr?'Önceki':'Previous'}</button>
       <span aria-live="polite"> {current+1} / {last+1} </span>
-      <button disabled={current===last} onClick={()=>go(current+1)}>Sonraki</button>
+      <button disabled={current===last} onClick={()=>go(current+1)}>{tr?'Sonraki':'Next'}</button>
     </nav>}
-    <Timeline events={visible.filter(r=>r.kind==='events')}/>
+    <Timeline tr={tr} events={visible.filter(r=>r.kind==='events')}/>
     {visible.filter(r=>r.kind!=='events').map(r=><details key={r.kind+(r.id??r.host_id)}>
       <summary>{r.kind} · {r.title||r.host_id||r.id}</summary><pre>{JSON.stringify(r,null,2)}</pre>
     </details>)}

@@ -1,5 +1,5 @@
 import {localDate} from './format'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, RefreshCw } from 'lucide-react'
 import { translate, type Language } from './i18n'
 
@@ -25,29 +25,35 @@ export default function Notifications({
 }) {
   const t = (value: string) => translate(value, language)
   const [items, setItems] = useState<Row[]>([])
+  const revision=useRef(0)
+  const [snapshot,setSnapshot]=useState<'loading'|'ready'|'failed'>('loading')
   const [kind, setKind] = useState('slack')
   const [name, setName] = useState('')
   const [target, setTarget] = useState<Record<string, string>>({})
   const [minSeverity, setMinSeverity] = useState('high')
   const [includeSummary, setIncludeSummary] = useState(false)
   const [busy, setBusy] = useState(false)
-  // Result of the last "Send test" per channel, read from the channel's own delivery status.
-  const [pendingTests, setPendingTests] = useState<Record<string, { since: number; success: string | null; error: string | null }>>({})
-  const [testResults, setTestResults] = useState<Record<string, string>>({})
+  const [queued, setQueued] = useState<Set<string>>(() => new Set())
+  const tr = language === 'tr'
   const canManage = user.roles.includes('administrator')
 
   const load = useCallback(async () => {
+    const id=++revision.current
     try {
-      setItems(await apiRequest('/notification-channels'))
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Unable to load notification channels')
+      const rows=await apiRequest('/notification-channels')
+      if(id!==revision.current)return
+      if(!Array.isArray(rows))throw Error()
+      setItems(rows)
+      setSnapshot('ready')
+    } catch {
+      if(id===revision.current)setSnapshot('failed')
     }
-  }, [apiRequest, setError])
+  }, [apiRequest])
 
   useEffect(() => {
     void load()
     const timer = window.setInterval(() => void load(), 15000)
-    return () => window.clearInterval(timer)
+    return () => { revision.current++; window.clearInterval(timer) }
   }, [load])
 
   const targetFields = kind === 'telegram'
@@ -90,36 +96,19 @@ export default function Notifications({
     () => apiRequest(`/notification-channels/${item.id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     'Unable to update notification channel',
   )
-  const test = (item: Row) => run(
-    async () => {
-      await apiRequest(`/notification-channels/${item.id}/test`, { method: 'POST' })
-      setTestResults(current => { const next = { ...current }; delete next[item.id]; return next })
-      setPendingTests(current => ({ ...current, [item.id]: { since: Date.now(), success: item.last_success_at ?? null, error: item.last_error ?? null } }))
-    },
-    'Unable to queue test notification',
-  )
-
-  // While a test is waiting, look again every 4 seconds; give up after 2 minutes.
-  useEffect(() => {
-    const ids = Object.keys(pendingTests)
-    if (!ids.length) return
-    const timer = window.setInterval(() => void load(), 4000)
-    return () => window.clearInterval(timer)
-  }, [pendingTests, load])
-  useEffect(() => {
-    for (const [id, waiting] of Object.entries(pendingTests)) {
-      const item = items.find(row => row.id === id)
-      if (!item) continue
-      let result = ''
-      if ((item.last_success_at ?? null) !== waiting.success) result = 'Test message delivered.'
-      else if (item.last_error && item.last_error !== waiting.error) result = 'Test message failed: ' + item.last_error
-      else if (Date.now() - waiting.since > 120000) result = 'No result after 2 minutes. Check that the worker is running.'
-      if (result) {
-        setTestResults(current => ({ ...current, [id]: result }))
-        setPendingTests(current => { const next = { ...current }; delete next[id]; return next })
+  function test(item: Row) {
+    if(!canManage||snapshot!=='ready'||!item.enabled||busy)return
+    const prompt = tr ? 'Bu kanala gerçek bir test mesajı gönderilsin mi?' : 'Send a real test message to this channel?'
+    if (!window.confirm(item.name + ' · ' + prompt)) return
+    void run(async () => {
+      const response = await apiRequest(`/notification-channels/${item.id}/test`, { method: 'POST' })
+      if (response?.channel_id !== item.id || response.status !== 'queued') {
+        throw new Error(tr ? 'Kuyruk kaydı doğrulanamadı.' : 'Could not verify queue acceptance.')
       }
-    }
-  }, [items, pendingTests])
+      // Channel totals include unrelated findings. They cannot identify a test delivery.
+      setQueued(previous => new Set(previous).add(item.id))
+    }, tr ? 'Test mesajı sıraya alınamadı.' : 'Unable to queue test notification')
+  }
   function remove(item: Row) {
     if (!window.confirm(t('Delete this channel? Its stored destination and delivery history will be erased.'))) return
     void run(
@@ -159,6 +148,20 @@ export default function Notifications({
         <small>{t('Destinations must be public https addresses. They are encrypted here and never shown again. New findings are sent within about 30 seconds; a failed send is retried up to five times.')}</small>
       </section>
 
+      <section className="panel preferences" aria-label={tr?'Kanal kapsamı':'Channel availability'}>
+        <dl className="preference-grid">
+          {['slack','telegram','teams','email'].map(channel=>{
+            const rows=items.filter(item=>item.kind===channel)
+            const supported=channel==='slack'||channel==='telegram'
+            const title=channel==='email'?(tr?'E-posta':'Email'):channel[0].toUpperCase()+channel.slice(1)
+            return <div key={channel}><dt>{title}</dt><dd>
+              {!supported?(tr?'Bu API sürümünde desteklenmiyor':'Unsupported by this API version')
+                :snapshot!=='ready'?'—':rows.length===0?(tr?'Yapılandırılmadı':'Not configured')
+                :rows.filter(row=>row.enabled).length+' / '+rows.length+(tr?' etkin':' enabled')}
+            </dd></div>
+          })}
+        </dl>
+      </section>
       {canManage && <form className="panel preferences" onSubmit={create}>
         <div className="panel-head"><div><h2>{t('Add notification channel')}</h2><p>{t('Create the incoming webhook or bot in your chat tool first, then paste its address here.')}</p></div></div>
         <div className="preference-grid">
@@ -177,18 +180,24 @@ export default function Notifications({
 
       <section className="panel data-panel">
         <div className="panel-head"><div><h2>{t('Configured channels')}</h2><p>{t('Status reflects the most recent delivery attempt.')}</p></div><button className="icon-button" aria-label={t('Refresh')} onClick={() => void load()}><RefreshCw size={16} /></button></div>
-        {items.length ? <div className="table-wrap"><table><thead><tr><th>{t('CHANNEL')}</th><th>{t('STATUS')}</th><th>{t('NOTIFIES FROM')}</th><th>{t('LAST SUCCESS')}</th><th>{t('DELIVERIES')}</th>{canManage && <th>{t('ACTIONS')}</th>}</tr></thead><tbody>
+        {snapshot==='failed' && <p role="alert">{items.length
+          ? (tr?'Yenileme başarısız. Önceki kanal bilgileri gösteriliyor.':'Refresh failed. Showing the previous channel snapshot.')
+          : (tr?'Kanallar alınamadı. Yeniden deneyin.':'Channels unavailable. Retry.')}</p>}
+        {snapshot==='loading' && <p>{tr?'Kanallar yükleniyor…':'Loading channels…'}</p>}
+        {items.length ? <div className="table-wrap" role="region" tabIndex={0} aria-label={t('Notifications')} style={{maxWidth:'100%',overflowX:'auto'}}><table><thead><tr><th>{t('CHANNEL')}</th><th>{t('STATUS')}</th><th>{t('NOTIFIES FROM')}</th><th>{t('LAST SUCCESS')}</th><th>{t('DELIVERIES')}</th>{canManage && <th>{t('ACTIONS')}</th>}</tr></thead><tbody>
           {items.map(item => { const [cls, label] = state(item); return <tr key={item.id}>
             <td><b>{item.name}</b><small>{t(KIND_LABEL[item.kind] || item.kind)}</small><small>{t(item.include_summary ? 'Summary included' : 'Summary left out')}</small></td>
-            <td><span className={`status ${cls}`}>{t(label)}</span>{item.last_error && <small>{t(item.last_error)}</small>}<DeliveryFeedback pending={!!pendingTests[item.id]} result={testResults[item.id]} language={language}/></td>
-            <td>{canManage ? <select value={item.min_severity} disabled={busy} aria-label={t('Notify from severity')} onChange={event => void patch(item, { min_severity: event.target.value })}>
+            <td><span className={`status ${cls}`}>{t(label)}</span>{item.last_error && <small>{t(item.last_error)}</small>}<span role="status" aria-atomic="true">{queued.has(item.id) && <small>{tr
+              ? 'Son test isteği sıraya alındı. Kanal toplamlarından testin teslimi doğrulanamaz.'
+              : 'Last test request queued. Channel totals cannot confirm its delivery.'}</small>}</span></td>
+            <td>{canManage ? <select value={item.min_severity} disabled={busy || snapshot!=='ready'} aria-label={t('Notify from severity')} onChange={event => void patch(item, { min_severity: event.target.value })}>
               {['low', 'medium', 'high', 'critical'].map(value => <option key={value} value={value}>{t(value)}</option>)}
             </select> : t(item.min_severity)}</td>
             <td>{date(item.last_success_at)}</td>
             <td>{item.sent} {t('sent')} · {item.pending} {t('waiting')} · {item.failed} {t('failed')}</td>
-            {canManage && <td><div className="sensor-registry-actions"><button className="secondary" disabled={busy || !item.enabled} onClick={() => void test(item)}>{t('Send test')}</button><button className="secondary" disabled={busy} onClick={() => void patch(item, { enabled: !item.enabled })}>{item.enabled ? t('Pause') : t('Enable')}</button><button className="secondary" disabled={busy} onClick={() => remove(item)}>{t('Delete')}</button></div></td>}
+            {canManage && <td><div className="sensor-registry-actions"><button className="secondary" disabled={busy || snapshot!=='ready' || !item.enabled} onClick={() => void test(item)}>{t('Send test')}</button><button className="secondary" disabled={busy || snapshot!=='ready'} onClick={() => void patch(item, { enabled: !item.enabled })}>{item.enabled ? t('Pause') : t('Enable')}</button><button className="secondary" disabled={busy || snapshot!=='ready'} onClick={() => remove(item)}>{t('Delete')}</button></div></td>}
           </tr> })}
-        </tbody></table></div> : <p>{t('No notification channels configured yet.')}</p>}
+        </tbody></table></div> : snapshot==='ready' && <p>{t('No notification channels configured yet.')}</p>}
       </section>
     </div>
   )

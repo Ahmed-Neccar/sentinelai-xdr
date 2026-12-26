@@ -127,14 +127,14 @@ function Invoke-LabUpdate($Device, [int]$Version, [byte[]]$Payload, [byte[]]$Sig
     $message = [Text.Encoding]::UTF8.GetBytes("sensor|$Version|$digest")
     if (!$Device.ReleaseKey.VerifyData($message,$Signature,[HashAlgorithmName]::SHA256) -or
         $Version -le $Device.Version -or !$candidate.Length) { throw 'Invalid release' }
-    if ($Device.State -ne 'Running' -or (Test-LabIntegrity $Device)) { throw 'Unsafe device' }
+    if (!(Get-LabHealth $Device).Healthy -or (Test-LabIntegrity $Device)) { throw 'Unsafe device' }
     $bucket = [Convert]::ToUInt32((Get-LabDigest $Device.Id.ToByteArray()).Substring(0,8),16) % 100
     if ($bucket -ge $Percent) { return 'Deferred' }
     $old = $Device.Binary
     $Device.Binary = $candidate
     try {
         $ok = & $Probe $Device.Binary
-        if ($ok -isnot [bool] -or !$ok -or (Get-LabDigest $Device.Binary) -cne $digest) {
+        if (!(Get-LabHealth $Device).Healthy -or $ok -isnot [bool] -or !$ok -or (Get-LabDigest $Device.Binary) -cne $digest) {
             throw 'Health check failed'
         }
     } catch {

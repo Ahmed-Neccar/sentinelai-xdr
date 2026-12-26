@@ -35,6 +35,24 @@ export function RulePreview({ rule, language, canManage, close, refresh }: {
       refresh()
     } catch { setFailed(true); setBusy(false) }
   }
+  const [preview,setPreview]=useState<{current:number,target:number,changed_fields:string[]}>()
+  async function changeVersion(activate:boolean){
+    if(!canManage||busy||!prior)return
+    const target=prior.version
+    if(activate && (preview?.current!==rule.current_version||preview.target!==target||
+      !window.confirm((tr?'Kural sürümünü değiştir? ':'Change rule version? ')+rule.rule_id+' · v'+rule.current_version+' → v'+target)))return
+    setBusy(true)
+    setFailed(false)
+    try{
+      const result=await api<{current:number,target:number,changed_fields:string[]}>(
+        '/rules/'+encodeURIComponent(rule.id)+(activate?'/activate':'/preview'),
+        {method:'POST',body:JSON.stringify({expected_current:rule.current_version,target})})
+      if(result.current!==rule.current_version||result.target!==target||!Array.isArray(result.changed_fields))throw Error()
+      if(activate){close();refresh()}
+      else setPreview(result)
+    }catch{setFailed(true);setPreview(undefined)}
+    finally{setBusy(false)}
+  }
   const keys = new Set([...Object.keys(current?.spec??{}),...Object.keys(prior?.spec??{})])
   const value = (v: Version|undefined,k:string) => JSON.stringify(v?.spec?.[k]) ?? '—'
   const changes = [...keys].filter(k=>!prior||value(current,k)!==value(prior,k))
@@ -50,10 +68,17 @@ export function RulePreview({ rule, language, canManage, close, refresh }: {
       {current && <details>
         <summary>{tr?'Sürüm ve ayarları karşılaştır':'Compare versions and settings'}</summary>
         {prior && <label>{tr?'Karşılaştırılan sürüm':'Compare with'}
-          <select value={compare} onChange={e=>setCompare(Number(e.target.value))}>{others.map(v=><option key={v.version} value={v.version}>v{v.version}</option>)}</select>
+          <select disabled={busy} value={compare} onChange={e=>{setPreview(undefined);setCompare(Number(e.target.value))}}>{others.map(v=><option key={v.version} value={v.version}>v{v.version}</option>)}</select>
         </label>}
         <p>{tr?'Önem':'Severity'} · {prior && prior.severity+' → '}{current.severity}</p>
         {changes.map(k=><p key={k}><b>{k}</b> · {prior && value(prior,k)+' → '}{value(current,k)}</p>)}
+        {canManage && prior && <>
+          <button type="button" className="secondary" disabled={busy} onClick={()=>void changeVersion(false)}>{tr?'Sunucuda karşılaştır':'Compare on server'}</button>
+          {preview && <div>
+            <p role="status">v{preview.current} → v{preview.target} · {preview.changed_fields.join(', ')||'—'}</p>
+            <button type="button" disabled={busy} className="secondary" onClick={()=>void changeVersion(true)}>{tr?'Bu sürümü etkinleştir':'Activate this version'} v{preview.target}</button>
+          </div>}
+        </>}
         {!prior && <p>{tr?'Başka sürüm yok.':'No other version available.'}</p>}
       </details>}
       {canManage && <>

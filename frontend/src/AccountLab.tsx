@@ -66,7 +66,7 @@ export function AccountLab({tr,roles}:{tr:boolean,roles:string[]}){
       <option value="0">Lab A</option><option value="1">Lab B</option>
     </select>
     {rows.map(([label,...values],i)=><p key={label} id={'account-row-'+i} tabIndex={-1}><b>{label}</b> · {values.join(' · ')}</p>)}
-    {['CSV','Excel','PDF'].map(f=><button className="secondary" key={f} onClick={()=>report(rows,f)}>{f==='PDF'?l('Print / Save PDF','Yazdır / PDF kaydet'):f}</button>)}
+    {['CSV','Excel','PDF'].map(f=><button className="secondary" key={f} onClick={()=>report([[l('Simulation only','Yalnızca simülasyon')],...rows],f)}>{f==='PDF'?l('Print / Save PDF','Yazdır / PDF kaydet'):f}</button>)}
     <h3>{l('AI analyst · local simulation','AI analisti · yerel simülasyon')}</h3>
     <form onSubmit={e=>{e.preventDefault();reset(String(new FormData(e.currentTarget).get('q')).trim())}}>
       <label>{l('Ask about devices, trial or plan','Cihaz, deneme veya paket hakkında sor')} <input name="q" required maxLength={200}/></label>

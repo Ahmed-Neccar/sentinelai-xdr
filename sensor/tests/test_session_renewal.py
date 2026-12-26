@@ -71,3 +71,90 @@ def test_server_trouble_is_not_mistaken_for_revocation() -> None:
     with pytest.raises(RuntimeError) as failure:
         api._renew_access()
     assert not isinstance(failure.value, SensorAuthorizationError)
+
+
+def test_revocation_after_refresh_stops_replay_and_preserves_spool(tmp_path, monkeypatch):
+    from live_sensor import replay_spool, spool_events
+
+    def handler(request):
+        if request.url.path.endswith("/refresh"):
+            return token("renewed")
+        if request.headers["Authorization"] == "Bearer renewed":
+            return httpx.Response(409, json={"error": {"code": "sensor_revoked"}})
+        return httpx.Response(401)
+
+    api, calls = client_with(handler)
+    monkeypatch.setattr(api, "_sensor_proof", lambda path, body: {})
+    saved = spool_events(tmp_path, [{"dedup_key": "one"}, {"dedup_key": "two"}])
+    original = saved.read_bytes()
+    with api.session, pytest.raises(SensorAuthorizationError):
+        replay_spool(api, "lab", tmp_path, 1)
+    endpoint = "/api/v1/ingest/live/lab/events"
+    assert calls == [endpoint, "/api/v1/auth/refresh", endpoint]
+    assert not api.replaying
+    assert saved.read_bytes() == original
+
+
+def test_closed_job_retains_events_for_new_session(tmp_path, monkeypatch):
+    import queue
+    import live_sensor as live
+
+    def handler(request):
+        if "/old/" in request.url.path:
+            return httpx.Response(409, json={"error": {"code": "capture_not_running"}})
+        return httpx.Response(202, json={"accepted": 1})
+
+    api, calls = client_with(handler)
+    monkeypatch.setattr(api, "_sensor_proof", lambda path, body: {})
+    saved = live.spool_events(tmp_path, [{"dedup_key": "a"}])
+    with api.session:
+        with pytest.raises(live.CaptureEnded):
+            live.replay_spool(api, "old", tmp_path, 1)
+        assert saved.exists()
+        pending = queue.SimpleQueue()
+        pending.put({"dedup_key": "c"})
+        batch = [{"dedup_key": "b"}]
+        live.persist_pending(tmp_path, batch, pending, 1)
+        assert not batch and pending.empty()
+        assert live.replay_spool(api, "new", tmp_path, 1, max_seconds=0) == 1
+        assert len(list(tmp_path.glob("unsent-*"))) == 2
+        assert live.replay_spool(api, "new", tmp_path, 1) == 2
+    assert len(calls) == 4
+    assert not list(tmp_path.iterdir())
+
+
+def test_budget_charges_refresh_retry_but_not_heartbeat(monkeypatch):
+    import live_sensor as live
+
+    def handler(request):
+        if request.url.path.endswith("refresh"):
+            return token("new")
+        if request.headers["Authorization"] == "Bearer old-token":
+            return httpx.Response(401)
+        return httpx.Response(202, json={})
+
+    api, _ = client_with(handler)
+    waits = []
+    api.usage = live.ResourceWindow()
+    monkeypatch.setattr(live.UploadBudget, "wait", lambda self, size: waits.append(size))
+    monkeypatch.setattr(api, "_sensor_proof", lambda path, body: {})
+    with api.session:
+        api.post("/api/v1/ingest/live/lab/events", {"events": [{"id": 1}]})
+        api.post("/api/v1/ingest/live/lab/heartbeat", {})
+    assert len(waits) == 2 and waits[0] == waits[1] > 0
+    assert api.usage.retries == 1
+    assert api.usage.network == sum(waits) + 2
+
+
+def test_budget_uses_larger_delay_without_accumulating_idle_credit(monkeypatch):
+    import live_sensor as live
+    from unittest.mock import Mock
+
+    clock = Mock()
+    monkeypatch.setattr(live, "time", clock)
+    clock.monotonic.side_effect = [0, 20, 20.5, 20.6, 21]
+    clock.process_time.side_effect = [0, 0, 0, 0.1, 0.1]
+    budget = live.UploadBudget()
+    budget.wait(56 << 10)
+    budget.wait(10)
+    assert [call.args[0] for call in clock.sleep.call_args_list] == pytest.approx([0.5, 0.4])

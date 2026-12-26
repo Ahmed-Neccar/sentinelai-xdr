@@ -3,12 +3,12 @@
 import hashlib
 import json
 
+from .audit_export import ADAPTERS
+
 PROVIDERS = (
+    *ADAPTERS,
     "jira",
     "servicenow",
-    "aws_cloudtrail",
-    "azure_activity",
-    "entra_signin",
     "email",
     "teams",
     "telegram",
