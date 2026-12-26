@@ -92,11 +92,14 @@ export default function CloudConnectors({
 
   const configFields = provider === 'aws_cloudtrail'
     ? [['region', 'AWS region']]
+    : provider === 'gcp_audit'
+      ? [['project_id', tr?'Proje kimliği':'Project ID'], ['client_email', tr?'Hizmet hesabı e-postası':'Service account email']]
     : provider === 'azure_activity'
       ? [['tenant_id', 'Microsoft tenant ID'], ['client_id', 'Application ID'], ['subscription_id', 'Azure subscription ID']]
       : [['tenant_id', 'Microsoft tenant ID'], ['client_id', 'Application ID']]
   const secretFields = provider === 'aws_cloudtrail'
     ? [['access_key_id', 'Access key ID'], ['secret_access_key', 'Secret access key'], ['session_token', 'Session token (optional)']]
+    : provider === 'gcp_audit' ? [['private_key',tr?'Özel anahtar (PEM)':'Private key (PEM)']]
     : [['client_secret', 'Application secret']]
 
   function changeProvider(value: string) {
@@ -228,6 +231,7 @@ export default function CloudConnectors({
           <label>{t('Provider')}<select disabled={!!editingId} value={provider} onChange={event => changeProvider(event.target.value)}>
             <option value="aws_cloudtrail">{t('AWS CloudTrail')}</option>
             <option value="azure_activity">{t('Azure Activity Log')}</option>
+            <option value="gcp_audit">Google Cloud Audit Logs</option>
             <option value="entra_signin">{t('Microsoft Entra sign-ins')}</option>
           </select></label>
         </div>
@@ -241,7 +245,9 @@ export default function CloudConnectors({
           <div role="status"><Counts language={language} stats={sampleStats(provider,replayed)}/></div>
         </> : <div className="preference-grid">
           {configFields.map(([key, label]) => <label key={key}>{t(label)}<input required value={config[key] || ''} onChange={event => setConfig(current => ({ ...current, [key]: event.target.value }))} /></label>)}
-          {secretFields.map(([key, label]) => <label key={key}>{t(label)}<input type="password" autoComplete="new-password" required={key !== 'session_token'} value={credentials[key] || ''} onChange={event => setCredentials(current => ({ ...current, [key]: event.target.value }))} /></label>)}
+          {secretFields.map(([key, label]) => <label key={key}>{t(label)}{key==='private_key'
+            ? <textarea required autoComplete="off" spellCheck={false} style={{maxWidth:'100%'}} value={credentials[key]||''} onChange={e=>setCredentials({...credentials,[key]:e.target.value})}/>
+            : <input type="password"  autoComplete="new-password" required={key !== 'session_token'} value={credentials[key] || ''} onChange={event => setCredentials(current => ({ ...current, [key]: event.target.value }))} />}</label>)}
         </div>)}
         {step===3 && <>
           <p><b>{name}</b> · {provider} · {sample ? (tr?'Örnek':'Sample') : enabled ? (tr?'Etkin':'Enabled') : t('Paused')}</p>

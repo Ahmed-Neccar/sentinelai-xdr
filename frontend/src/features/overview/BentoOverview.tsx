@@ -112,7 +112,7 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
             <button onClick={()=>setSection('Cases')}>{tr?'3. Vakaları takip et':'3. Track cases'}</button>
           </div>}
         </section>
-        <Welcome key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
+        <Welcome openCases={()=>setSection('Cases')} key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
         <DashboardLayout key={storage} storageKey={storage} language={language}>
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>

@@ -4,6 +4,7 @@ const time = '2026-01-01T12:00:00Z'
 const examples = new Map<string, object>([
   ['aws_cloudtrail', { eventTime: time, eventSource: 's3.amazonaws.com', eventName: 'ListBuckets' }],
   ['azure_activity', { eventTimestamp: time, operationName: { value: 'Microsoft.Compute/virtualMachines/read' }, status: { value: 'Succeeded' } }],
+  ['gcp_audit', {timestamp:time,protoPayload:{serviceName:'compute.googleapis.com',methodName:'v1.compute.instances.list'}}],
   ['entra_signin', { createdDateTime: time, appDisplayName: 'Demo', userPrincipalName: 'demo@example.test', status: { errorCode: 0 } }],
 ])
 

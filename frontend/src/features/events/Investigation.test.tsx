@@ -104,7 +104,7 @@ it('provides a named keyboard scroll region and event caption for the table',()=
  region.focus()
  expect(document.activeElement).toBe(region)
  expect(region.contains(screen.getByRole('table',{name:'Eşleşen olaylar'}))).toBe(true)
- expect(screen.getAllByRole('columnheader')).toHaveLength(6)
+ expect(screen.getAllByRole('columnheader').map(h=>h.textContent)).toEqual(['Zaman','Olay','Önem','Cihaz','Kullanıcı','Kaynak','Hedef'])
 })
 
 it('keeps keyboard focus when replacing a graph and respects native select dismissal',()=>{

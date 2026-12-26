@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:08.000
+Start Compose in an isolated lab.
+Check services with docker compose ps.
+
+00:00:08.000 --> 00:00:16.000
+Select Turkish and return to Overview.
+Check the time zone in Getting started.
+
+00:00:16.000 --> 00:00:24.000
+Open a sample detection and check the event time.
+Compare the linked finding and owner in Cases.

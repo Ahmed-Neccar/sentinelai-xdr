@@ -11,6 +11,7 @@ export function chronological(events: EvidenceEvent[]) {
 export function Assets({ events, language }: { events: EvidenceEvent[]; language: Language }) {
   const tr = language === 'tr'
   const [selected, setSelected] = useState('')
+  const [limit,setLimit]=useState(25)
   const assets = new Map<string, { name:string; kind:string; events:EvidenceEvent[] }>()
   for (const event of events) {
     const entries = [[tr?'Cihaz':'Device',event.host_id], ['IP',event.src_ip], ['IP',event.dst_ip],
@@ -28,14 +29,15 @@ export function Assets({ events, language }: { events: EvidenceEvent[]; language
   const stamp = (s:string) => Number.isFinite(Date.parse(s)) ? localDate(s, language) : '—'
   return <div style={{overflowWrap:'anywhere',padding:12}}>
     <label>{tr?'Varlık seç':'Select asset'}
-      <select style={{maxWidth:'100%'}} value={active ? selected : ''} onChange={e=>setSelected(e.target.value)}>
+      <select style={{maxWidth:'100%'}} value={active ? selected : ''} onChange={e=>{setLimit(25);setSelected(e.target.value)}}>
         <option value="">{tr?'Tüm varlıklar':'All assets'} ({assets.size})</option>
         {[...assets].map(([key,a])=><option key={key} value={key}>{a.kind} · {a.name} ({a.events.length})</option>)}
       </select>
     </label>
-    {!active ? [...assets].map(([key,a])=><article key={key}>
+    {!active ? [...assets].slice(0,limit).map(([key,a])=><article key={key}>
       <h3>{a.kind} · {a.name}</h3>
       <p>{a.events.length} {tr?'bağlı olay':'linked events'} · {stamp(a.events[0].event_time)} – {stamp(a.events[a.events.length-1].event_time)}</p>
-    </article>) : <ol>{active.events.map(e=><li key={e.id}><time dateTime={e.event_time}>{stamp(e.event_time)}</time> · {e.event_type}</li>)}</ol>}
+    </article>) : <ol>{active.events.slice(0,limit).map(e=><li key={e.id}><time dateTime={e.event_time}>{stamp(e.event_time)}</time> · {e.event_type}</li>)}</ol>}
+    {(active?.events.length??assets.size)>limit && <button type="button" onClick={()=>setLimit(limit+25)}>{tr?'Daha fazla göster':'Show more'} · {limit} / {active?.events.length??assets.size}</button>}
   </div>
 }

@@ -3,7 +3,7 @@ import {localDate} from './format'
 
 export {localDate} from './format'
 
-export function Welcome({storage,tr,count}:{storage:string,tr:boolean,count?:number}){
+export function Welcome({storage,tr,count,openCases}:{storage:string,tr:boolean,count?:number,openCases?:()=>void}){
   const key=storage+'.welcome.v1'
   const [initial]=useState(()=>{
     try { return {available:true,step:localStorage.getItem(key)?-1:0} }
@@ -42,6 +42,7 @@ export function Welcome({storage,tr,count}:{storage:string,tr:boolean,count?:num
     </div>
     <button disabled={!step} onClick={()=>go(step-1)}>{t('Back','Geri')}</button>
     <button onClick={()=>step===3?close():go(step+1)}>{step===3?t('Finish','Bitir'):t('Next','İleri')}</button>
+    {step===3 && openCases && <button onClick={()=>{close();openCases()}}>{t('Open the case queue','Vaka kuyruğunu aç')}</button>}
     {step<3 && <button onClick={close}>{t('Skip','Atla')}</button>}
   </section>
 }

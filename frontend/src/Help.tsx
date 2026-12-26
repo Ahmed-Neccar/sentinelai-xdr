@@ -23,7 +23,7 @@ export function Help({tr,error}:{tr:boolean,error:string}){
    <details><summary>Yönetici • ilk kontrol</summary>Ayarlar bölümünde dili seçin. Genel bakışta Başlarken adımlarını açın. Saat dilimini ve pano verisini kontrol edin. Veri yoksa Sensörler bölümünde son bağlantı saatine bakın. Bu saat tek başına veri akışını doğrulamaz.</details>
    <details><summary>Analist • bulgu inceleme</summary>Tespitler listesinden örnek bulguyu açın. Olaylar bölümünde aynı cihaz ve zamanı filtreleyin. Vakalar bölümünde bağlı bulguyu ve sorumluyu kontrol edin. Tek bir sinyali ihlal kanıtı saymayın.</details>
    <details><summary>Eğitim videosu • 24 sn • sessiz</summary>
-    <video controls preload="none" style={{width:'100%'}} src="/lesson.mp4"><track default kind="captions" srcLang="tr" label="Türkçe" src="/lesson.vtt"/></video>
+    <video controls preload="none" style={{width:'100%'}} src="/lesson.mp4"><track default={tr} kind="captions" srcLang="tr" label="Türkçe" src="/lesson.vtt"/><track default={!tr} kind="captions" srcLang="en" label="English" src="/lesson.en.vtt"/></video>
    </details>
    <details><summary>1.0 sürüm notları</summary>Başlangıç turu, yerel destek dosyası ve altyazılı eğitim eklendi. Destek dosyaları otomatik gönderilmez.</details>
    </>:<>
@@ -34,8 +34,8 @@ export function Help({tr,error}:{tr:boolean,error:string}){
     </details>
     <details><summary>Administrator • first check</summary>Choose a language in Settings and open Getting started in Overview. Check the time zone and dashboard data. If data is missing, check last contact in Sensors. Contact alone does not confirm data flow.</details>
     <details><summary>Analyst • sample investigation</summary>Open a sample detection. Filter Events by device and time. Check the linked finding and owner in Cases. A single signal cannot establish a breach.</details>
-    <details><summary>Training video • 24 seconds • silent • Turkish captions</summary>
-     <video controls preload="none" style={{width:'100%'}} src="/lesson.mp4"><track default kind="captions" srcLang="tr" label="Türkçe" src="/lesson.vtt"/></video>
+    <details><summary>Training video • 24 seconds • silent • English and Turkish captions</summary>
+     <video controls preload="none" style={{width:'100%'}} src="/lesson.mp4"><track default={tr} kind="captions" srcLang="tr" label="Türkçe" src="/lesson.vtt"/><track default={!tr} kind="captions" srcLang="en" label="English" src="/lesson.en.vtt"/></video>
     </details>
     <details><summary>Release notes 1.0</summary>Added an introductory tour, local support reports and captioned training. Reports are never sent automatically.</details>
    </>}

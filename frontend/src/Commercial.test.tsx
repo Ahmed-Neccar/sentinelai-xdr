@@ -47,3 +47,18 @@ it('pauses, resumes, retries and deduplicates snapshots',async()=>{
   expect(load).toHaveBeenCalledTimes(4)
   expect(uniqueEvents([{id:1},{id:1},{id:2},{},{}])).toHaveLength(4)
 })
+
+it('recovers from a rejected polling request and stops when unmounted',async()=>{
+ vi.useFakeTimers()
+ const load=vi.fn().mockRejectedValueOnce(Error()).mockResolvedValue(undefined)
+ function Feed(){return useFeed(true,load,false,false,vi.fn())}
+ const view=render(<Feed/>)
+ await act(async()=>{})
+ screen.getByText('Reconnecting')
+ await act(()=>vi.advanceTimersByTimeAsync(5000))
+ screen.getByText('Live')
+ expect(load).toHaveBeenLastCalledWith(true)
+ view.unmount()
+ await act(()=>vi.advanceTimersByTimeAsync(10000))
+ expect(load).toHaveBeenCalledTimes(2)
+})

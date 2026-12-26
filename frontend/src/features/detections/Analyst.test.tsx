@@ -49,3 +49,37 @@ it('requires explicit confirmation and refreshes only after a successful state c
   await waitFor(()=>expect(refresh).toHaveBeenCalledTimes(1))
   expect(api).toHaveBeenLastCalledWith('/rules/123',{method:'PATCH',body:JSON.stringify({enabled:false})})
 })
+
+it('limits asset details and expands them without dropping associated events',()=>{
+  const events=Array.from({length:65},(_,i)=>({...event,id:String(i),host_id:'host-'+i}))
+  render(<Assets events={events} language="en"/>)
+  expect(screen.getAllByRole('article')).toHaveLength(25)
+  fireEvent.click(screen.getByText(/Show more/))
+  expect(screen.getAllByRole('article')).toHaveLength(50)
+  const option=screen.getByRole('option',{name:'Device · host-64 (1)'}) as HTMLOptionElement
+  fireEvent.change(screen.getByRole('combobox'),{target:{value:option.value}})
+  expect(screen.getAllByRole('listitem')).toHaveLength(1)
+})
+
+it('previews, confirms and activates the selected prior version with a concurrency check',async()=>{
+  vi.stubGlobal('matchMedia',()=>({matches:true}))
+  const difference={current:2,target:1,changed_fields:['count']}
+  vi.mocked(api).mockResolvedValueOnce({total:2}).mockResolvedValue(difference)
+  const refresh=vi.fn()
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+  try{
+    render(<RulePreview rule={rule} language="en" canManage close={vi.fn()} refresh={refresh}/>)
+    fireEvent.click(screen.getByText('Compare versions and settings'))
+    expect(screen.queryByText(/Activate this version/)).toBeNull()
+    fireEvent.click(screen.getByText('Compare on server'))
+    const activate=await screen.findByText('Activate this version v1')
+    const payload={method:'POST',body:JSON.stringify({expected_current:2,target:1})}
+    expect(api).toHaveBeenLastCalledWith('/rules/123/preview',payload)
+    fireEvent.click(activate)
+    expect(api).toHaveBeenCalledTimes(2)
+    confirm.mockReturnValue(true)
+    fireEvent.click(activate)
+    await waitFor(()=>expect(refresh).toHaveBeenCalledOnce())
+    expect(api).toHaveBeenLastCalledWith('/rules/123/activate',payload)
+  }finally{confirm.mockRestore()}
+})
