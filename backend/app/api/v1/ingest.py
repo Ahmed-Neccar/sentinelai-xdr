@@ -396,6 +396,8 @@ async def start_live_capture(
     else:
         source.config = {
             **(source.config or {}),
+            # Delivery settings are in memory. A new process must attest again.
+            "policy_applied_at": None,
             "capture_mode": "passive",
             "payload_collection": False,
             "sensor_id": payload.sensor_id,
@@ -783,7 +785,11 @@ def list_registered_sensors(db: DbDep, _: AdminUser) -> list[dict]:
             "connection": connection_state(registration, datetime.now(UTC)),
             "delivery_policy": (source.config or {}).get("delivery_policy"),
             "policy_revision": (source.config or {}).get("policy_revision"),
-            "policy_applied_at": (source.config or {}).get("policy_applied_at"),
+            "policy_applied_at": (
+                (source.config or {}).get("policy_applied_at")
+                if registration.status == "active" and registration.public_key
+                else None
+            ),
             "credential_email": email,
             "source_name": source.name,
             "status": registration.status,

@@ -108,6 +108,13 @@ def test_bulk_delivery_requires_signed_matching_revision(tenant, other_tenant):
         db.commit()
     assert client.put(bulk, headers=admin, json=body).status_code == 409
     assert inventory()[first.sensor_id]["policy_revision"] == revision
+    assert first.post(f"{root}/{first.job_id}/finish", {}).status_code == 200
+    first.start([])
+    path = f"{root}/{first.job_id}/heartbeat"
+    assert inventory()[first.sensor_id]["policy_applied_at"] is None
+    assert first.post(path, {}).json()["policy_revision"] == revision
+    assert first.post(path, {"applied_policy": ack}).status_code == 200
+    assert inventory()[first.sensor_id]["policy_applied_at"]
     single = f"{registry}/{first.sensor_id}/policy"
     assert client.put(single, headers=admin, json=policy).status_code == 200
     assert first.post(path, {"applied_policy": ack}).json()["policy_revision"] != revision
