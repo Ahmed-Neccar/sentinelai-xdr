@@ -1,3 +1,4 @@
+import SummaryReports from '../../SummaryReports'
 import { useContext } from 'react'
 import { AlarmContext, AlarmStrip, useAlarmFeed } from './Alarms'
 import {localDate} from '../../format'
@@ -28,7 +29,7 @@ export function riskIndex(findings: Row[]): number {
   return Math.min(100, total)
 }
 
-export default function BentoOverview({ storage='dashboard', language, setSection, setError, canWrite = false }: { storage?:string; canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
+export default function BentoOverview({ roles=[], storage='dashboard', language, setSection, setError, canWrite = false }: { roles?:string[]; storage?:string; canWrite?: boolean; language: Language; setSection: (section: any) => void; setError: (message: string) => void }) {
   const t = (text: string) => translate(text, language)
   const tr = language === 'tr'
   const metricId = useId()
@@ -111,6 +112,10 @@ export default function BentoOverview({ storage='dashboard', language, setSectio
             <button onClick={()=>setSection('Events')}>{tr?'2. Olayları incele':'2. Inspect events'}</button>
             <button onClick={()=>setSection('Cases')}>{tr?'3. Vakaları takip et':'3. Track cases'}</button>
           </div>}
+        {roles.some(role=>['administrator','analyst','auditor'].includes(role))&&<details className="panel" style={{padding:12}}>
+          <summary>{language==='tr'?'Özet rapor':'Summary report'}</summary>
+          <SummaryReports roles={roles} tr={language==='tr'}/>
+        </details>}
         </section>
         <Welcome openCases={()=>setSection('Cases')} key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
         <DashboardLayout key={storage} storageKey={storage} language={language}>

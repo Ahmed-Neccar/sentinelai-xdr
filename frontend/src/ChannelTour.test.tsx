@@ -36,3 +36,23 @@ it.each(['en','tr'] as const)('separates channel totals from a queued test in %s
  await waitFor(()=>expect(screen.getByRole('status').textContent).toMatch(/cannot confirm|doğrulanamaz/))
  expect(api).toHaveBeenCalledWith('/notification-channels/abc/test',{method:'POST'})
 })
+
+it('separates unavailable providers, stale channel data and empty configuration',async()=>{
+ const api=vi.fn().mockRejectedValueOnce(Error('internal')).mockResolvedValueOnce([
+  {id:'abc',kind:'telegram',enabled:true,name:'Sandbox',min_severity:'high',sent:2,pending:1,failed:0}
+ ]).mockRejectedValueOnce(Error('internal')).mockResolvedValue([])
+ render(<Notifications apiRequest={api} language="en" user={{roles:['administrator']}} setError={vi.fn()}/>)
+ await screen.findByText('Channels unavailable. Retry.')
+ expect(screen.queryByText('No notification channels configured yet.')).toBeNull()
+ expect(screen.getAllByText('Unsupported by this API version')).toHaveLength(2)
+ const refresh=()=>fireEvent.click(screen.getByRole('button',{name:'Refresh'}))
+ refresh()
+ await screen.findByText('Sandbox')
+ screen.getByText('1 / 1 enabled')
+ refresh()
+ await screen.findByText(/previous channel snapshot/)
+ expect((screen.getByRole('button',{name:'Send test'}) as HTMLButtonElement).disabled).toBe(true)
+ refresh()
+ await screen.findByText('No notification channels configured yet.')
+ expect(api.mock.calls.every(args=>args.length===1)).toBe(true)
+})

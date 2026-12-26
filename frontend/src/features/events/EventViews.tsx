@@ -1,3 +1,4 @@
+import {ServerSearches} from './ServerSearches'
 import { useState } from 'react'
 import { translate, type Language } from '../../i18n'
 import type { EventWindow } from './eventPath'
@@ -96,6 +97,7 @@ export default function EventViews({ language, storageKey, columns, view, apply,
       <button type="button" className="secondary" aria-label={label('Delete','Sil')+' '+v.name} onClick={()=>store(saved.filter(x=>x.name!==v.name),label('Deleted','Silindi'))}>×</button>
     </span>)}</div>
     <div role="status">{message}</div>
+    <ServerSearches view={view} tr={language==='tr'}/>
     <strong>{label('Events over time','Zamana göre olaylar')} · {times.length} / {total}</strong>
     <p>{label('Chart and source filter cover the latest 100 matches. Search checks device and event type.', 'Grafik ve kaynak filtresi son 100 eşleşmeyi kapsar. Arama, cihaz ve olay türünü tarar.')}</p>
     {times.length>0 && <figure>
