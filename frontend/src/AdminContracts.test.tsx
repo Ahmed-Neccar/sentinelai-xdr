@@ -33,7 +33,10 @@ it.each([true,false])('saves an inactive version, tr=%s',async tr=>{
  vi.mocked(api).mockResolvedValueOnce({version:3,current_version:2,spec:{threshold:7},severity:'low'})
  render(<VersionDraft rule={{id:'x',rule_id:'demo',title:'demo',description:'',enabled:true,current_version:2,versions:[]}} tr={tr} locked={false} refresh={refresh}/>)
  f.click(screen.getByText(/New version|Yeni sürüm/))
- f.change(screen.getByLabelText(/Threshold|Eşik/),{target:{value:'7'}})
+ const threshold=screen.getByLabelText(/Threshold|Eşik/) as HTMLInputElement
+ f.change(threshold,{target:{value:'100001'}})
+ expect(threshold.checkValidity()).toBe(false)
+ f.change(threshold,{target:{value:'7'}})
  f.click(screen.getByRole('button'))
  await waitFor(()=>expect(refresh).toHaveBeenCalledOnce())
  expect(api).toHaveBeenCalledOnce()

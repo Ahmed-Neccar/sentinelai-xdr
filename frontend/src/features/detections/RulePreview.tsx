@@ -124,10 +124,10 @@ export function VersionDraft({rule,tr,refresh,locked}:{rule:Rule,tr:boolean,refr
   return <details><summary>{tr?'Yeni sürüm':'New version'}</summary>
     <form onChange={()=>setNotice('')} onSubmit={e=>{e.preventDefault();void create(e.currentTarget)}}>
       <fieldset disabled={locked||busy}>
-        <label>{tr?'Eşik':'Threshold'}<input type="number" name="threshold" min={1}/></label>
-        <label>{tr?'Pencere (sn)':'Window (s)'}<input type="number" name="window_seconds" min={1}/></label>
+        <label>{tr?'Eşik':'Threshold'}<input type="number" name="threshold" min={1} max={100000}/></label>
+        <label>{tr?'Pencere (sn)':'Window (s)'}<input type="number" name="window_seconds" min={1} max={86400}/></label>
         <label>{tr?'Önem':'Severity'}<select name="severity"><option value="">—</option>
-          {['low','medium','high','critical'].map(v=><option key={v} value={v}>{translate(v,tr?'tr':'en')}</option>)}</select></label>
+          {['informational','low','medium','high','critical'].map(v=><option key={v} value={v}>{translate(v,tr?'tr':'en')}</option>)}</select></label>
         <button>{tr?'Sürümü kaydet':'Save version'}</button>
       </fieldset>
       <p role="status">{notice}</p>
