@@ -58,6 +58,7 @@ export function RulePreview({ rule, language, canManage, close, refresh }: {
   const changes = [...keys].filter(k=>!prior||value(current,k)!==value(prior,k))
   return <Drawer title={rule.title} eyebrow={tr?'KURAL ÖNİZLEMESİ':'RULE PREVIEW'} closeLabel={translate('Close',language)} onClose={close}>
     <section style={{padding:16,overflowWrap:'anywhere'}}>
+      {canManage&&current&&<VersionDraft rule={rule} tr={tr} refresh={refresh} locked={busy}/>}
       <p>{rule.rule_id} · v{rule.current_version} · {rule.enabled?(tr?'Etkin':'Enabled'):(tr?'Devre dışı':'Disabled')}</p>
       <p>{rule.description}</p>
       <h3>{tr?'Değişiklik etkisi':'Change impact'}</h3>
@@ -91,4 +92,45 @@ export function RulePreview({ rule, language, canManage, close, refresh }: {
       </>}
     </section>
   </Drawer>
+}
+
+export function VersionDraft({rule,tr,refresh,locked}:{rule:Rule,tr:boolean,refresh:()=>void,locked:boolean}){
+  const [busy,setBusy]=useState(false)
+  const [notice,setNotice]=useState('')
+  async function create(form:HTMLFormElement){
+    const fields=new FormData(form)
+    const body:Record<string,number|string>={expected_current:rule.current_version}
+    for(const key of ['threshold','window_seconds','severity']){
+      const value=fields.get(key)
+      if(value)body[key]=key==='severity'?String(value):Number(value)
+    }
+    if(Object.keys(body).length===1){
+      setNotice(tr?'En az bir alan girin.':'Enter at least one field.')
+      return
+    }
+    if(locked||busy||!form.checkValidity()||!window.confirm((tr?'Etkinleştirmeden kaydet? ':'Save without activating? ')+rule.rule_id))return
+    setBusy(true)
+    setNotice('')
+    try{
+      const saved=await api<Version&{current_version:number}>('/rules/'+encodeURIComponent(rule.id)+'/versions',{method:'POST',body:JSON.stringify(body)})
+      if(saved.current_version!==rule.current_version||!Number.isInteger(saved.version)||saved.version<=rule.current_version||
+        !saved.spec||!saved.severity||rule.versions.some(v=>v.version===saved.version))throw Error()
+      setNotice('v'+saved.version+(tr?' kaydedildi. Önizleme için yeniden açın.':' saved. Reopen to preview.'))
+      form.reset()
+      refresh()
+    }catch{setNotice(tr?'Sürüm doğrulanamadı. Kuralı yeniden açın.':'Version unverified. Reopen the rule.')}
+    finally{setBusy(false)}
+  }
+  return <details><summary>{tr?'Yeni sürüm':'New version'}</summary>
+    <form onChange={()=>setNotice('')} onSubmit={e=>{e.preventDefault();void create(e.currentTarget)}}>
+      <fieldset disabled={locked||busy}>
+        <label>{tr?'Eşik':'Threshold'}<input type="number" name="threshold" min={1}/></label>
+        <label>{tr?'Pencere (sn)':'Window (s)'}<input type="number" name="window_seconds" min={1}/></label>
+        <label>{tr?'Önem':'Severity'}<select name="severity"><option value="">—</option>
+          {['low','medium','high','critical'].map(v=><option key={v} value={v}>{translate(v,tr?'tr':'en')}</option>)}</select></label>
+        <button>{tr?'Sürümü kaydet':'Save version'}</button>
+      </fieldset>
+      <p role="status">{notice}</p>
+    </form>
+  </details>
 }

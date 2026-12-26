@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-KINDS = ("webhook", "slack", "telegram")
+KINDS = ("webhook", "slack", "telegram", "teams", "email")
 SEVERITY_RANK = {"informational": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 HTTP_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 _TELEGRAM_TOKEN = re.compile(r"^\d{5,16}:[A-Za-z0-9_-]{30,64}$")
@@ -62,6 +62,21 @@ def parse_https_url(url: str) -> tuple[str, int, str]:
 
 def validate_target(kind: str, target: dict[str, str]) -> dict[str, str]:
     """Validate the secret destination fields for a channel kind."""
+    if kind == "email":
+        if set(target) != {"from", "to", "api_key"} or not re.fullmatch(
+            r"[A-Za-z0-9._-]{20,256}", target["api_key"]
+        ):
+            raise ValueError("Expected SendGrid API key, sender and recipient")
+        for key in ("from", "to"):
+            local, _, domain = target[key].partition("@")
+            if not (
+                re.fullmatch(r"[A-Za-z0-9_+%-]+(?:[.][A-Za-z0-9_+%-]+)*", local)
+                and len(local) <= 64
+                and len(target[key]) <= 254
+                and _HOSTNAME.fullmatch(domain.lower())
+            ):
+                raise ValueError("Invalid mailbox")
+        return dict(target)
     if kind == "telegram":
         if set(target) != {"bot_token", "chat_id"}:
             raise ValueError("Telegram channels need bot_token and chat_id")
@@ -147,6 +162,29 @@ def render_request(
             "text": _text(message),
             "disable_web_page_preview": True,
         }
+    elif kind == "email":
+        validate_target(kind, target)
+        url = "https://api.sendgrid.com/v3/mail/send"
+        headers["Authorization"] = "Bearer " + target["api_key"]
+        payload = {
+            "personalizations": [{"to": [{"email": target["to"]}]}],
+            "from": {"email": target["from"]},
+            "subject": "SentinelAI XDR",
+            "content": [{"type": "text/plain", "value": _text(message)}],
+        }
+    elif kind == "teams":
+        url = target["url"]
+        payload = {
+            "type": "message",
+            "attachments": [{
+                "contentType": "application/vnd.microsoft.card.adaptive",
+                "content": {
+                    "type": "AdaptiveCard",
+                    "version": "1.2",
+                    "body": [{"type": "TextBlock", "text": _text(message), "wrap": True}],
+                },
+            }],
+        }
     elif kind == "slack":
         url = target["url"]
         payload = {"text": _text(message)}
@@ -199,5 +237,5 @@ def send(
         raise DeliveryError("Destination timed out") from None
     except httpx.HTTPError as exc:
         raise DeliveryError(f"Destination request failed ({type(exc).__name__})") from None
-    if not 200 <= status < 300:
+    if not 200 <= status < 300 or (kind == "email" and status != 202):
         raise DeliveryError(f"Destination answered HTTP {status}")
