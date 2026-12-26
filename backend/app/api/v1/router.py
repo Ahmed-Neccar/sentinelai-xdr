@@ -14,6 +14,7 @@ from app.api.v1 import (
     hosts,
     identity_admin,
     ingest,
+    licensing,
     meta,
     notifications,
     scim,
@@ -29,6 +30,7 @@ api_router.include_router(auth.router)
 api_router.include_router(advisor.router)
 api_router.include_router(users.router)
 api_router.include_router(ingest.router)
+api_router.include_router(licensing.router)
 api_router.include_router(connectors.router)
 api_router.include_router(event_search.router)
 api_router.include_router(events.router)

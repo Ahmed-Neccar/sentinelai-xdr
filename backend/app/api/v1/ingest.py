@@ -19,6 +19,7 @@ from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.licensing import require_ingestion
 from app.core.permissions import ADMIN, ANALYST, INGESTION
 from app.core.scale import FAILED, full
 from app.core.security import hash_password
@@ -173,6 +174,7 @@ async def upload(
     data_source_id: UUID | None = Form(default=None),
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> dict:
+    require_ingestion(db, actor.organization_id)
     if adapter not in ALLOWED_ADAPTERS:
         raise AppError(400, "invalid_adapter", "Unknown adapter")
     filename = safe_filename(file.filename or "upload.json")
@@ -372,6 +374,7 @@ async def start_live_capture(
                 "This sensor already has a recent live session",
             )
 
+    require_ingestion(db, actor.organization_id, enroll=sensor_only and registration is None)
     if source is None:
         source = DataSource(
             name=payload.source_name,
@@ -875,6 +878,7 @@ async def ingest_live_batch(
     if job.status != "running" or not job.original_filename.startswith("live-capture:"):
         raise AppError(409, "capture_not_running", "Live capture session is not running")
     _assert_live_session_access(job, actor)
+    require_ingestion(db, actor.organization_id)
     registration = _assert_registered_sensor_session(db, job, actor)
     if registration is not None:
         await _verify_registered_sensor_request(request, registration)
@@ -1205,6 +1209,7 @@ def dead_letter(db: DbDep, actor: AdminUser) -> list[dict]:
 @router.post("/ingest/dead-letter/{job_id}/replay", status_code=202)
 def replay_failed_job(job_id: UUID, db: DbDep, actor: AdminUser) -> dict:
     """Retry the original job, retaining its identity and tenant-local deduplication."""
+    require_ingestion(db, actor.organization_id)
     db.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
         {"tenant": str(actor.organization_id)},
