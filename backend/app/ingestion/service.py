@@ -70,16 +70,17 @@ def process_ingestion_job(
         job.started_at = datetime.now(UTC)
         db.flush()
         path = Path(job.stored_path or "")
-        content = path.read_bytes() if path.exists() else b"[]"
         adapter = job.adapter if job.adapter in ADAPTERS else "generic_json"
         normalizer = ADAPTERS[adapter]
         try:
+            # A removed or inaccessible upload is a failed job, not a successful empty batch.
+            content = path.read_bytes()
             records = load_records(
                 content, job.original_filename, adapter, settings.max_upload_rows
             )
         except (ValueError, OSError) as exc:
             job.status = "failed"
-            job.error = str(exc)
+            job.error = "Stored upload unavailable" if isinstance(exc, OSError) else str(exc)
             job.completed_at = datetime.now(UTC)
             job.stats = {"accepted": 0, "quarantined": 0, "duplicates": 0}
             db.commit()

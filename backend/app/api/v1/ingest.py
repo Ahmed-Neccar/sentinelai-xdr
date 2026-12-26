@@ -1200,3 +1200,52 @@ def _job(job: IngestionJob) -> dict:
 def dead_letter(db: DbDep, actor: AdminUser) -> list[dict]:
     rows = db.execute(text(FAILED), {"org": actor.organization_id}).mappings()
     return [dict(row) for row in rows]
+
+
+@router.post("/ingest/dead-letter/{job_id}/replay", status_code=202)
+def replay_failed_job(job_id: UUID, db: DbDep, actor: AdminUser) -> dict:
+    """Retry the original job, retaining its identity and tenant-local deduplication."""
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
+        {"tenant": str(actor.organization_id)},
+    )
+    job = db.get(IngestionJob, job_id, with_for_update=True)
+    if job is None:
+        raise AppError(404, "not_found", "Job not found")
+    if job.status != "failed" or not job.stored_path:
+        raise AppError(409, "job_not_replayable", "Job is not a failed stored upload")
+    try:
+        path = Path(job.stored_path)
+        resolved = path.resolve(strict=True)
+        resolved.relative_to(Path(settings.upload_dir).resolve())
+        if path.is_symlink() or not resolved.is_file():
+            raise ValueError
+        if resolved.stat().st_size > settings.max_upload_bytes:
+            raise ValueError
+    except (OSError, ValueError):
+        raise AppError(409, "upload_unavailable", "Stored upload is not available") from None
+    if full(lambda sql, args: db.execute(text(sql), args), actor.organization_id):
+        raise AppError(429, "queue_full", "Upload queue at capacity")
+    job.status = "queued"
+    job.error = None
+    job.started_at = job.completed_at = None
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="ingest.replay_requested",
+        target_type="ingestion_job",
+        target_id=str(job_id),
+    )
+    db.commit()
+    try:
+        enqueue_ingestion(job_id, actor.organization_id)
+    except Exception as exc:  # noqa: BLE001 - avoid leaking queue errors
+        failed = db.get(IngestionJob, job_id, with_for_update=True)
+        if failed is not None and failed.status == "queued":
+            failed.status = "failed"
+            failed.error = "Replay could not be queued"
+            failed.completed_at = datetime.now(UTC)
+            db.commit()
+        raise AppError(503, "replay_queue_unavailable", "Replay could not be queued") from exc
+    db.refresh(job)
+    return _job(job)
