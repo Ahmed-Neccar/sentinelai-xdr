@@ -144,3 +144,54 @@ def test_oversized_upload_is_refused(tenant, tmp_path, monkeypatch) -> None:
     assert response.status_code == 413
     with tenant.session() as db:
         assert db.scalar(select(func.count()).select_from(IngestionJob)) == 0
+
+
+def test_archive_policy_and_restore_across_two_organizations(tenant, other_tenant):
+    from sqlalchemy import text
+
+    client = tenant.client
+    path = "/api/v1/settings"
+    admin = tenant.headers["administrator"]
+    policy = {"retention_days": 7, "archive_days": 10}
+    assert client.patch(path, headers=tenant.headers["analyst"], json=policy).status_code == 403
+    assert client.patch(path, headers=admin, json={**policy, "archive_days": -1}).status_code == 422
+    assert client.patch(path, headers=admin, json=policy).json()["archive_days"] == 10
+    assert (
+        other_tenant.client.get(path, headers=other_tenant.headers["administrator"]).json()[
+            "archive_days"
+        ]
+        == 0
+    )
+    with tenant.session() as db:
+        restored = _event("archive", 8)
+        db.add_all([restored, _event("purge", 18), _event("keep", 2)])
+        db.flush()
+        event_id, stamp = restored.id, restored.ingested_at
+        db.commit()
+    with other_tenant.session() as db:
+        db.add(_event("other", 8))
+        db.commit()
+
+    cleanup_expired_events_task(batch_size=1)
+    with tenant.session() as db:
+        assert db.execute(text("SELECT id FROM event_archive")).scalars().all() == [event_id]
+        assert set(db.scalars(select(SecurityEvent.host_id))) == {"keep"}
+    with other_tenant.session() as db:
+        assert not db.execute(text("SELECT id FROM event_archive")).all()
+        assert set(db.scalars(select(SecurityEvent.host_id))) == {"other"}
+
+    url = f"/api/v1/events/archive/{event_id}/restore"
+    assert (
+        other_tenant.client.post(url, headers=other_tenant.headers["administrator"]).status_code
+        == 404
+    )
+    assert client.post(url, headers=tenant.headers["analyst"]).status_code == 403
+    assert client.post(url, headers=admin).json() == {"id": str(event_id), "status": "restored"}
+    assert client.post(url, headers=admin).status_code == 404
+    with tenant.session() as db:
+        assert db.get(SecurityEvent, event_id).ingested_at == stamp
+        log = db.scalars(
+            select(AuditLog).where(AuditLog.action == "retention.event_restored")
+        ).one()
+        assert log.target_id == str(event_id)
+        assert not db.execute(text("SELECT id FROM event_archive")).all()
