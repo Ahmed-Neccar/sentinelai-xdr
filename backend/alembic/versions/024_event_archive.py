@@ -29,4 +29,18 @@ def upgrade():
 
 
 def downgrade():
+    # Do not silently drop cold events during a rollback. The migration owner
+    # must inspect all tenants, not only the current RLS context. The lock and
+    # policy change are transactional: on refusal FORCE RLS stays unchanged.
+    op.execute("LOCK TABLE event_archive IN ACCESS EXCLUSIVE MODE")
+    op.execute("ALTER TABLE event_archive NO FORCE ROW LEVEL SECURITY")
+    op.execute("SET LOCAL row_security = off")
+    op.execute("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM event_archive LIMIT 1) THEN
+                RAISE EXCEPTION 'Archive is not empty; restore or export it before downgrade';
+            END IF;
+        END $$
+    """)
     op.drop_table("event_archive")
+    op.execute("SET LOCAL row_security = on")

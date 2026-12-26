@@ -1,6 +1,6 @@
 """Bounded, read-only polling for supported cloud activity APIs."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -74,18 +74,10 @@ def _follow_pages(
     headers: dict[str, str],
     params: dict[str, str] | None,
     allowed_host: str,
-) -> tuple[list[dict[str, Any]], bool]:
+) -> tuple[list[dict[str, Any]], str | None]:
     events: list[dict[str, Any]] = []
-    more = False
-    for page in range(PAGE_LIMIT):
-        parsed_url = urlparse(url)
-        if (
-            parsed_url.scheme != "https"
-            or parsed_url.hostname != allowed_host
-            or parsed_url.username is not None
-            or parsed_url.port not in (None, 443)
-        ):
-            raise CloudPollError("Provider returned an unexpected pagination host")
+    for _ in range(PAGE_LIMIT):
+        _page_url(url, allowed_host)
         response = _request(client, "GET", url, headers=headers, params=params)
         params = None
         body = response.json()
@@ -95,11 +87,30 @@ def _follow_pages(
         events.extend(item for item in items if isinstance(item, dict))
         next_url = body.get("@odata.nextLink") or body.get("nextLink")
         if not next_url:
-            break
-        url = str(next_url)
-        if page == PAGE_LIMIT - 1:
-            more = True
-    return events, more
+            return events, None
+        _page_url(next_url, allowed_host)
+        if next_url == url:
+            raise CloudPollError("Provider repeated its pagination URL")
+        url = next_url
+    return events, url
+
+
+def _page_url(url: Any, allowed_host: str) -> None:
+    if not isinstance(url, str) or not url or len(url) > 8192:
+        raise CloudPollError("Provider returned an invalid pagination URL")
+    try:
+        parsed_url = urlparse(url)
+        valid = (
+            parsed_url.scheme == "https"
+            and parsed_url.hostname == allowed_host
+            and parsed_url.username is None
+            and parsed_url.port in (None, 443)
+            and not parsed_url.fragment
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise CloudPollError("Provider returned an unexpected pagination host")
 
 
 def poll_cloud_events(
@@ -109,7 +120,54 @@ def poll_cloud_events(
     since: datetime,
     now: datetime,
 ) -> tuple[list[dict[str, Any]], datetime, bool]:
-    """Return provider events, a safe timestamp checkpoint, and truncation state."""
+    """Compatibility adapter for one bounded poll; workers persist the continuation."""
+    events, checkpoint, truncated, _ = poll_cloud_events_resumable(
+        provider, config, credentials, since, now
+    )
+    return events, checkpoint, truncated
+
+
+def poll_cloud_events_resumable(
+    provider: str,
+    config: dict[str, Any],
+    credentials: dict[str, str],
+    since: datetime,
+    now: datetime,
+    continuation: dict[str, str] | None = None,
+) -> tuple[list[dict[str, Any]], datetime, bool, dict[str, str] | None]:
+    """Keep the fixed provider query and next page across bounded worker polls."""
+    marker = None
+    if continuation:
+        try:
+            if continuation["provider"] != provider:
+                raise ValueError("Different provider")
+            since = datetime.fromisoformat(continuation["start"])
+            now = datetime.fromisoformat(continuation["end"])
+            marker = continuation["token"]
+            if not isinstance(marker, str) or not marker or len(marker) > 8192:
+                raise ValueError("Invalid token")
+        except (KeyError, TypeError, ValueError):
+            raise CloudPollError("Invalid provider continuation") from None
+    if since.tzinfo is None or now.tzinfo is None or since > now:
+        raise CloudPollError("Invalid provider poll window")
+
+    def result(
+        events: list[dict[str, Any]], next_marker: str | None
+    ) -> tuple[list[dict[str, Any]], datetime, bool, dict[str, str] | None]:
+        if not next_marker:
+            return events, now, False, None
+        return (
+            events,
+            since,
+            True,
+            {
+                "provider": provider,
+                "start": since.isoformat(),
+                "end": now.isoformat(),
+                "token": next_marker,
+            },
+        )
+
     if provider == "aws_cloudtrail":
         from botocore.config import Config as BotoConfig
 
@@ -128,16 +186,15 @@ def poll_cloud_events(
             ),
         )
         events: list[dict[str, Any]] = []
-        token = None
-        truncated = False
-        for page in range(PAGE_LIMIT):
-            result = client.lookup_events(
+        token = marker
+        for _ in range(PAGE_LIMIT):
+            result_page = client.lookup_events(
                 StartTime=since,
                 EndTime=now,
                 MaxResults=50,
                 **({"NextToken": token} if token else {}),
             )
-            for item in result.get("Events", []):
+            for item in result_page.get("Events", []):
                 try:
                     raw = item.get("CloudTrailEvent")
                     event = __import__("json").loads(raw) if isinstance(raw, str) else None
@@ -145,12 +202,13 @@ def poll_cloud_events(
                     event = None
                 if isinstance(event, dict):
                     events.append(event)
-            token = result.get("NextToken")
-            if not token:
-                break
-            if page == PAGE_LIMIT - 1:
-                truncated = True
-        return events, _safe_checkpoint(events, "eventTime", now, truncated), truncated
+            next_token = result_page.get("NextToken")
+            if not next_token:
+                return result(events, None)
+            if not isinstance(next_token, str) or len(next_token) > 8192 or next_token == token:
+                raise CloudPollError("Provider returned an invalid page token")
+            token = next_token
+        return result(events, token)
 
     if provider not in {"azure_activity", "entra_signin"}:
         raise CloudPollError("Unsupported cloud provider")
@@ -174,10 +232,14 @@ def poll_cloud_events(
                 "api-version": "2015-04-01",
                 "$filter": f"eventTimestamp ge '{_iso(since)}' and eventTimestamp le '{_iso(now)}'",
             }
-            events, truncated = _follow_pages(
-                client, url, {"Authorization": f"Bearer {token}"}, params, "management.azure.com"
+            events, next_page = _follow_pages(
+                client,
+                marker or url,
+                {"Authorization": f"Bearer {token}"},
+                None if marker else params,
+                "management.azure.com",
             )
-            return events, _safe_checkpoint(events, "eventTimestamp", now, truncated), truncated
+            return result(events, next_page)
 
         token = _oauth_token(
             client,
@@ -187,30 +249,15 @@ def poll_cloud_events(
             "https://graph.microsoft.com/.default",
         )
         url = "https://graph.microsoft.com/v1.0/auditLogs/signIns"
-        params = {"$top": "100", "$filter": f"createdDateTime ge {_iso(since)}"}
-        events, truncated = _follow_pages(
-            client, url, {"Authorization": f"Bearer {token}"}, params, "graph.microsoft.com"
+        params = {
+            "$top": "100",
+            "$filter": f"createdDateTime ge {_iso(since)} and createdDateTime le {_iso(now)}",
+        }
+        events, next_page = _follow_pages(
+            client,
+            marker or url,
+            {"Authorization": f"Bearer {token}"},
+            None if marker else params,
+            "graph.microsoft.com",
         )
-        return events, _safe_checkpoint(events, "createdDateTime", now, truncated), truncated
-
-
-def _safe_checkpoint(
-    events: list[dict[str, Any]], timestamp_key: str, now: datetime, truncated: bool
-) -> datetime:
-    if not truncated:
-        return now
-    timestamps: list[datetime] = []
-    for event in events:
-        value = event.get(timestamp_key)
-        if isinstance(value, datetime):
-            timestamps.append(value.astimezone(UTC))
-        elif isinstance(value, str):
-            try:
-                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            except ValueError:
-                continue
-            if parsed.tzinfo is not None:
-                timestamps.append(parsed.astimezone(UTC))
-    if not timestamps:
-        return now - timedelta(minutes=1)
-    return max(min(timestamps) - timedelta(minutes=1), datetime(1970, 1, 1, tzinfo=UTC))
+        return result(events, next_page)

@@ -10,7 +10,7 @@ DEFAULT = {
 }
 
 
-def packages(devices):
+def packages(devices, *, recommended_only=False):
     if type(devices) is not int or devices < 1:
         raise ValueError("Positive device count required")
     path = os.getenv("SENTINEL_FEATURE_MATRIX")
@@ -22,5 +22,14 @@ def packages(devices):
             not isinstance(item, str) or not item.strip() for item in features
         ):
             raise ValueError("Invalid feature list")
-    return {name: matrix[name] for name, (low, high) in LIMITS.items()
-            if low <= devices and (high is None or devices <= high)}
+    eligible = {
+        name: matrix[name]
+        for name, (low, high) in LIMITS.items()
+        if low <= devices and (high is None or devices <= high)
+    }
+    # Both plans are valid at 500; recommend the lower tier unless the caller
+    # explicitly needs Enterprise features. Preserve the existing eligibility API.
+    if recommended_only:
+        name = next(iter(eligible))
+        return {name: eligible[name]}
+    return eligible

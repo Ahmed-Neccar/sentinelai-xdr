@@ -169,3 +169,16 @@ def compare(tenant, train, test, spec, cutoff):
             else:
                 report["fp" if prediction else "fn"].append(ident)
     return result
+
+
+def error_rates(report):
+    """Return per-method rates. Absent label classes have no measurable rate."""
+    result = {}
+    for method, counts in report.items():
+        fp, fn = len(counts["fp"]), len(counts["fn"])
+        negatives, positives = counts["tn"] + fp, counts["tp"] + fn
+        result[method] = {
+            "false_positive_rate": fp / negatives if negatives else None,
+            "false_negative_rate": fn / positives if positives else None,
+        }
+    return result

@@ -3,7 +3,7 @@ import plistlib
 import re
 from zipfile import ZipFile
 
-from sensor.linux.package_lab import FILES, ROOT
+from sensor.linux.package_lab import FILES, ROOT, staged_files
 
 LABEL = "org.sentinelai.sensor"
 PLIST = LABEL + ".plist"
@@ -25,7 +25,7 @@ def build(path, interface):
         archive.writestr(PLIST, plistlib.dumps(job))
 
 
-def stage(root, package, launch, *, bpf=False, tcpdump=False, runtime_ready=False):
+def stage(root, package, launch, *, bpf=False, tcpdump=False, runtime_ready=False, probe=None):
     # runtime_ready represents provisioned interpreter, private credentials and
     # writable state owned by _sentinel. Never change host permissions here.
     if not (bpf and tcpdump and runtime_ready):
@@ -40,15 +40,16 @@ def stage(root, package, launch, *, bpf=False, tcpdump=False, runtime_ready=Fals
     config = plistlib.loads(data[PLIST])
     if config["UserName"] != "_sentinel" or config["Label"] != LABEL:
         raise ValueError("unexpected launch identity")
-    if job.exists():
-        launch("bootout", LABEL)
-    for directory in (app / "runtime", app / "spool", job.parent):
-        directory.mkdir(parents=True, exist_ok=True, mode=0o755 if directory == job.parent else 0o700)
-    for name in FILES:
-        (app / name).write_bytes(data[name])
-    job.write_bytes(data[PLIST])
-    job.chmod(0o644)
-    launch("bootstrap", job)
+    with staged_files(
+        app, job, lambda: launch("bootout", LABEL), lambda: launch("bootstrap", job), probe
+    ):
+        for directory in (app / "runtime", app / "spool", job.parent):
+            directory.mkdir(parents=True, exist_ok=True, mode=0o755 if directory == job.parent else 0o700)
+        for name in FILES:
+            (app / name).write_bytes(data[name])
+        job.write_bytes(data[PLIST])
+        job.chmod(0o644)
+
 
 
 def uninstall(root, launch):

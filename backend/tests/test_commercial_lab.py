@@ -1,7 +1,7 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 
-from app.detection.commercial_lab import TenantRules, compare, correlate
+from app.detection.commercial_lab import TenantRules, compare, correlate, error_rates
 
 
 def event(i, domain="identity", kind="login", **kwargs):
@@ -75,6 +75,14 @@ class Lab(unittest.TestCase):
         self.assertEqual(report["rule"], dict(fp=["3"], fn=["4"], tp=1, tn=1))
         self.assertEqual(report["threshold"], dict(fp=["6"], fn=["5"], tp=1, tn=1))
         self.assertEqual(report["ml"], dict(fp=[], fn=["4"], tp=1, tn=2))
+        rates = error_rates(report)
+        for method in ("rule", "threshold", "ml"):
+            self.assertEqual(rates[method]["false_negative_rate"], 0.5)
+            self.assertEqual(rates[method]["false_positive_rate"], 0 if method == "ml" else 0.5)
+        splits = ((test[:1], "false_negative_rate"), (test[1:2], "false_positive_rate"))
+        for subset, missing in splits:
+            for row in error_rates(compare("a", train, subset, SPEC, 5)).values():
+                self.assertIsNone(row[missing])
         for bad in (train, [event(0, label=True)], [event(8, label=1)]):
             with self.assertRaises(ValueError):
                 compare("a", train, bad, SPEC, 5)
