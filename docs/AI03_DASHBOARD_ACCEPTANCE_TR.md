@@ -26,7 +26,7 @@ a312708 ve #241 7581487, #229 bfa3ba7, #220 5ed2145, #215 d9011f7 ayrı yerel a7
 | C3-01 | 76328cc, BentoOverview ve DashboardLayout, kullanıcı ve kuruluş bazlı düzen. | Yerel geçti. |
 | C3-02 | 76328cc, DashboardLayout klavye ve sürükleme. | Yerel geçti. Yardımcı teknoloji C3-14 kapsamında. |
 | C3-03 | Feed, Commercial.test ve yerel HTTP kesintisi. Duraklatma, devam, tekrar deneme, istek süresi ve tekilleştirme. | Gerçek akışta gecikme ve kesinti ölçümü. |
-| C3-04 | EventViews tarayıcı görünümü, ServerSearches özel sunucu kaydı, listeleme, çalıştırma ve silme. Explore ekip seçimi rol kontrollü yerel simülasyon. | Sunucuda ekip paylaşım sözleşmesi yok. |
+| C3-04 | EventViews tarayıcı görünümü, ServerSearches özel sunucu kaydı, listeleme, çalıştırma ve silme. Explore ekip seçimi rol kontrollü yerel simülasyon. | 9661953 ile onaylı shared ve owned kontrolü bağlandı. #247 cb58a51, 026 ile iki kullanıcı testi açık. |
 | C3-05 | Explore.test olay sırası, kanıt ve kırpılmış vaka notunu doğrular. [AI-04 vaka durumu 8/8](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues/39#issuecomment-8100988414) d0b5374 içindir. | Son sürümde olaydan notun tekrar okunmasına kadar birleşik test. |
 | C3-06 | Investigation grafiği ve yedi sütunlu tablo aynı kullanıcı filtresini ve kanıt seçimini kullanır. CommercialAcceptance 1.000 kayıt. | Ekran okuyucuda bağlantı adları ve sıra. |
 | C3-07 | Operations.test 10.000 olay, 12 bağlantılık sayfa. Assets 25 ayrıntıyla açılır ve genişletilir. | Üretim ölçeğinde cihaz ve ağ ölçümü. |
@@ -43,7 +43,7 @@ a312708 ve #241 7581487, #229 bfa3ba7, #220 5ed2145, #215 d9011f7 ayrı yerel a7
 | C3-18 | Kural karşılaştırma, önceki sürüm önizleme, beklenen sürüm ve onaylı etkinleştirme. Yerel editör simülasyon. | a312708 POST versions bağlı. #249 ile kalıcılık ve ayrı etkinleştirme kontrolü açık. |
 | C3-19 | Müdahale kapsamı, süre, bekleyen kaldırma ve sensör sonucu. İptal ve geri alma yalnız izin verilen simülasyon tiplerinde. | Yetkili ayrı ortamda gerçek sensör teyidi. |
 | C3-20 | Sistem saati üzerinden son sinyal ve bağlayıcı gecikmesi. Son 24 saatte bekleyenler ve hata sayısı. | #215 yerel geçti. Birleşik işçi ve PostgreSQL kontrolü açık. |
-| C3-21 | ManagementLab yedek, güncelleme ve onaylı geri yükleme simülasyonu. | AI-01 yerel betik kullanıyor. Uzak işlem API’si yok. |
+| C3-21 | ManagementLab yedek, güncelleme ve onaylı geri yükleme simülasyonu. | 9661953 Settings yönetici talebi, sorgu ve ikinci yönetici onayı. #247 yalnız denetim kaydı tutar. Yetkili operatör, hedef ve yedek envanteri gerekir. |
 | C3-22 | #247 yönetici lisans GET/POST, yetki, cihaz sayısı, paket, dönem, sona erme ve hata durumları. | Yetkili imzalı lisans ile doğrulama. Müşteri ve ödeme sağlayıcısı simülasyonda. |
 | C3-23 | AccountLab.test iki dilde kanıt, belirsizlik ve oy. Assistant.test kaynak ilişkilendirme ve vaka geri bildirimi. | Canlı hizmetin iki dilde bağımsız kabulü. |
 | C3-24 | Özet ve lisans için CSV, Excel XML ve tarayıcıdan PDF yazdırma. Rol, bozuk veri, formül ve metin kaçış testleri. | Excel ve PDF okuyucuda nihai dosya kabulü. |
@@ -54,4 +54,4 @@ a312708 ve #241 7581487, #229 bfa3ba7, #220 5ed2145, #215 d9011f7 ayrı yerel a7
 
 ## Devir
 
-AI-01 güncel arayüzü ayrı birleşik adaya almalı. AI-02 sözleşmesi [#39](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues/39#issuecomment-8102219360) üzerinden bağlandı. AI-01 paylaşım ve yedek uçlarını yayımlamalı. AI-04 güncel commit için bağımsız kabul yapmalı. Yetkili kullanıcılar dış kontrolleri tamamlayana kadar maddeler otomatik kapatılmamalı.
+AI-01 güncel arayüzü ayrı birleşik adaya almalı. AI-02 sözleşmesi [#39](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues/39#issuecomment-8102219360) üzerinden bağlandı. AI-01 cb58a51 arayüze bağlandı. 9661953 ServerContracts 10/10 ve build geçti. Python 3.12 bildirim testleri 41 geçti, PostgreSQL isteyen iki test atlandı. AI-04 güncel commit için bağımsız kabul yapmalı. Yetkili kullanıcılar dış kontrolleri tamamlayana kadar maddeler otomatik kapatılmamalı.
