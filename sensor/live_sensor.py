@@ -173,6 +173,37 @@ def apply_delivery(args, policy):
         args.batch_size, args.flush_seconds = size, delay
 
 
+def peak_memory_bytes() -> int | None:
+    """Process lifetime high-water mark, normalized to bytes."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("remaining", ctypes.c_size_t * 7),
+            ]
+
+        current = ctypes.WinDLL("kernel32").GetCurrentProcess
+        current.restype = wintypes.HANDLE
+        read = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+        read.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        info = Counters()
+        info.cb = ctypes.sizeof(info)
+        if read(current(), ctypes.byref(info), info.cb):
+            return info.PeakWorkingSetSize
+        return None
+    if sys.platform.startswith("linux") or sys.platform == "darwin":
+        import resource
+
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return peak if sys.platform == "darwin" else peak * 1024
+    return None
+
+
 class ResourceWindow:
     """Per-window soft limits. Network counts outbound JSON bodies, excluding TLS."""
     def __init__(self):
@@ -532,6 +563,8 @@ def replay_spool(api: ApiClient, job_id: str, spool: Path, batch_size: int) -> i
                     api.replaying = False
                 recovered += len(batch)
             path.unlink()
+        except SensorAuthorizationError:
+            raise
         except (OSError, httpx.HTTPError, RuntimeError) as exc:
             print(f"Could not replay queued batch {path.name}; it remains on disk: {exc}", file=sys.stderr)
             break
@@ -855,7 +888,11 @@ def main() -> int:
     )
     spool = Path(__file__).resolve().parent / "spool"
     api.usage = ResourceWindow()
-    replay_spool(api, job_id, spool, args.batch_size)
+    try:
+        replay_spool(api, job_id, spool, args.batch_size)
+    except SensorAuthorizationError as exc:
+        print(f"Sensor access was revoked; stopping capture: {exc}", file=sys.stderr)
+        return 3
     total_sent = 0
     network_sent = 0
     windows_logons_sent = 0
@@ -910,10 +947,7 @@ def main() -> int:
             now = time.monotonic()
             if now - api.usage.started >= 60:
                 try:
-                    peak = None
-                    if sys.platform.startswith("linux"):
-                        import resource
-                        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+                    peak = peak_memory_bytes()
                     print("sensor_usage", json.dumps(api.usage.report(spool, peak)))
                 except OSError:
                     print("Usage snapshot unavailable", file=sys.stderr)
@@ -1012,6 +1046,11 @@ def main() -> int:
                 print("Stop requested from SentinelAI; finishing queued events.")
                 break
             time.sleep(0.25)
+    except SensorAuthorizationError as exc:
+        if not authorization_lost:
+            print(f"Sensor access was revoked; stopping capture: {exc}", file=sys.stderr)
+        authorization_lost = True
+        return_code = 3
     except KeyboardInterrupt:
         print("Stopping captureâ€¦")
     except Exception as exc:
@@ -1071,10 +1110,11 @@ def main() -> int:
             except (httpx.HTTPError, RuntimeError) as exc:
                 path = spool_events(spool, batch)
                 print(f"Final upload failed; saved to {path}: {exc}", file=sys.stderr)
-        try:
-            api.post(f"/api/v1/ingest/live/{job_id}/finish", {})
-        except (httpx.HTTPError, RuntimeError) as exc:
-            print(f"Could not mark the capture session complete: {exc}", file=sys.stderr)
+        if not authorization_lost:
+            try:
+                api.post(f"/api/v1/ingest/live/{job_id}/finish", {})
+            except (httpx.HTTPError, RuntimeError) as exc:
+                print(f"Could not mark the capture session complete: {exc}", file=sys.stderr)
 
     print(
         f"Capture ended. Forwarded {network_sent} network flows, "
