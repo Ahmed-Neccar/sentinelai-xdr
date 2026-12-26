@@ -169,12 +169,20 @@ class SensorAuthorizationError(RuntimeError):
     """The server rejected a sensor credential or live-session authorization."""
 
 
-def apply_delivery(args, policy):
+def apply_delivery(args, policy, revision=None, sensor_id=None):
     if not isinstance(policy, dict):
+        return
+    if sensor_id is not None and policy.get("sensor_id") != str(sensor_id):
         return
     size, delay = policy.get("batch_size"), policy.get("flush_seconds")
     if type(size) is int and type(delay) is int and 1 <= size <= 100 and 1 <= delay <= 60:
         args.batch_size, args.flush_seconds = size, delay
+        if isinstance(revision, str):
+            try:
+                revision = str(UUID(revision))
+            except ValueError:
+                return
+            return {"revision": revision, "batch_size": size, "flush_seconds": delay}
 
 
 def peak_memory_bytes() -> int | None:
@@ -984,6 +992,7 @@ def main() -> int:
     last_windows_poll = last_flush
     last_spool_retry = last_flush
     heartbeat_backoff = Backoff(10.0, 120.0)
+    applied_policy = None
     next_heartbeat_at = last_flush
     upload_backoff = Backoff(5.0, 120.0)
     upload_blocked_until = 0.0
@@ -1017,6 +1026,7 @@ def main() -> int:
                         f"/api/v1/ingest/live/{job_id}/heartbeat",
                         {
                             "interface": args.interface[:255],
+                            **({"applied_policy": applied_policy} if applied_policy else {}),
                             "events_forwarded": total_sent,
                             "event_counts": dict(list(forwarded_event_counts.items())[:16]),
                             "windows_event_ids_configured": windows_event_ids_configured,
@@ -1026,7 +1036,10 @@ def main() -> int:
                         },
                     )
                     if isinstance(heartbeat, dict):
-                        apply_delivery(args, heartbeat.get("delivery_policy"))
+                        applied_policy = apply_delivery(
+                            args, heartbeat.get("delivery_policy"),
+                            heartbeat.get("policy_revision"), sensor_id,
+                        )
                     if allowed_actions and isinstance(heartbeat, dict):
                         server_actions = heartbeat.get("response_actions")
                     heartbeat_backoff.success()

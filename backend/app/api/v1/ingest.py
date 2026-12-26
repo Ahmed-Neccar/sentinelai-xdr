@@ -85,10 +85,18 @@ class LiveCaptureBatch(BaseModel):
     events: list[dict] = Field(min_length=1, max_length=100)
 
 
+class AppliedPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: UUID
+    batch_size: int = Field(strict=True, ge=1, le=100)
+    flush_seconds: int = Field(strict=True, ge=1, le=60)
+
+
 class LiveCaptureDiagnostics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     interface: str | None = Field(default=None, max_length=255)
+    applied_policy: AppliedPolicy | None = None
     events_forwarded: int = Field(default=0, ge=0, le=2_000_000_000)
     event_counts: dict[str, int] = Field(default_factory=dict, max_length=16)
     windows_event_ids_configured: list[int] = Field(default_factory=list, max_length=64)
@@ -471,6 +479,7 @@ async def live_capture_heartbeat(
     if registration is not None:
         registration.last_seen_at = job.last_heartbeat_at
     delivery_policy = None
+    revision = None
     if job.data_source_id is not None:
         source = db.get(DataSource, job.data_source_id, with_for_update=True)
         if source is not None:
@@ -486,6 +495,25 @@ async def live_capture_heartbeat(
                 and candidate.get("sensor_id") == str(registration.sensor_id)
             ):
                 delivery_policy = candidate
+                revision = config.get("policy_revision")
+                ack = payload.applied_policy
+                if (
+                    revision
+                    and ack is not None
+                    and str(ack.revision) == revision
+                    and ack.batch_size == candidate.get("batch_size")
+                    and ack.flush_seconds == candidate.get("flush_seconds")
+                    and not config.get("policy_applied_at")
+                ):
+                    config["policy_applied_at"] = job.last_heartbeat_at.isoformat()
+                    write_audit(
+                        db,
+                        actor_id=actor.id,
+                        action="sensor.policy_applied",
+                        target_type="sensor",
+                        target_id=str(registration.sensor_id),
+                        details={"revision": revision},
+                    )
             source.config = config
     response_actions = _pending_response_actions(db, registration, job.last_heartbeat_at)
     db.commit()
@@ -494,6 +522,7 @@ async def live_capture_heartbeat(
         "last_heartbeat_at": job.last_heartbeat_at,
         "diagnostics_recorded": True,
         "delivery_policy": delivery_policy,
+        "policy_revision": revision,
         # Work for this sensor only, delivered in the response to its own
         # signed request; the server never opens a connection to a host.
         "response_actions": response_actions,
@@ -635,6 +664,72 @@ class DeliveryPolicy(BaseModel):
     flush_seconds: int = Field(ge=1, le=60)
 
 
+class BulkPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sensor_ids: list[UUID] = Field(min_length=1, max_length=100)
+    batch_size: int = Field(strict=True, ge=1, le=100)
+    flush_seconds: int = Field(strict=True, ge=1, le=60)
+
+    @field_validator("sensor_ids")
+    @classmethod
+    def distinct_sensors(cls, values: list[UUID]) -> list[UUID]:
+        if len(values) != len(set(values)):
+            raise ValueError("Duplicate sensor")
+        return values
+
+
+@router.put("/ingest/live/policies/bulk")
+def assign_bulk_policy(payload: BulkPolicy, db: DbDep, actor: AdminUser) -> dict:
+    # Lock registrations in a stable order before sources, as in a signed heartbeat.
+    devices = db.scalars(
+        select(SensorRegistration)
+        .where(
+            SensorRegistration.organization_id == actor.organization_id,
+            SensorRegistration.sensor_id.in_(payload.sensor_ids),
+        )
+        .order_by(SensorRegistration.sensor_id)
+        .with_for_update()
+    ).all()
+    if len(devices) != len(payload.sensor_ids):
+        raise AppError(404, "sensor_not_found", "Registered sensor not found")
+    if any(device.status != "active" for device in devices):
+        raise AppError(409, "sensor_inactive", "All sensors must be active")
+    sources = {
+        src.id: src
+        for src in db.scalars(
+            select(DataSource)
+            .where(
+                DataSource.organization_id == actor.organization_id,
+                DataSource.id.in_([device.data_source_id for device in devices]),
+            )
+            .order_by(DataSource.id)
+            .with_for_update()
+        )
+    }
+    if len(sources) != len(devices):
+        raise AppError(404, "source_not_found", "Sensor data source not found")
+    revision = str(uuid4())
+    policy = payload.model_dump(exclude={"sensor_ids"})
+    for device in devices:
+        source = sources[device.data_source_id]
+        source.config = {
+            **(source.config or {}),
+            "delivery_policy": {**policy, "sensor_id": str(device.sensor_id)},
+            "policy_revision": revision,
+            "policy_applied_at": None,
+        }
+        write_audit(
+            db,
+            actor_id=actor.id,
+            action="sensor.policy_assigned",
+            target_type="sensor",
+            target_id=str(device.sensor_id),
+            details={**policy, "revision": revision},
+        )
+    db.commit()
+    return {"revision": revision, "sensor_ids": payload.sensor_ids}
+
+
 def connection_state(registration, now):
     if registration.status == "revoked":
         return "revoked"
@@ -658,6 +753,9 @@ def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, _: AdminUs
     source = db.get(DataSource, device.data_source_id, with_for_update=True)
     if source is None:
         raise AppError(404, "source_not_found", "Sensor data source not found")
+    source.config = {
+        **(source.config or {}), "policy_revision": str(uuid4()), "policy_applied_at": None
+    }
     value = {**policy.model_dump(), "sensor_id": str(sensor_id)}
     source.config = {**(source.config or {}), "delivery_policy": value}
     db.commit()
@@ -684,6 +782,8 @@ def list_registered_sensors(db: DbDep, _: AdminUser) -> list[dict]:
             ),
             "connection": connection_state(registration, datetime.now(UTC)),
             "delivery_policy": (source.config or {}).get("delivery_policy"),
+            "policy_revision": (source.config or {}).get("policy_revision"),
+            "policy_applied_at": (source.config or {}).get("policy_applied_at"),
             "credential_email": email,
             "source_name": source.name,
             "status": registration.status,
