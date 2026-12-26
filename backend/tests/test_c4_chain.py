@@ -130,3 +130,49 @@ def test_replay_after_lost_ack(tenant, other_tenant, tmp_path, monkeypatch):
                               for i, e in enumerate(events)}
     with other_tenant.session() as db:
         assert not db.execute(query).all()
+
+
+def test_advice_minimization_and_human_feedback(tenant, other_tenant, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.api.v1 import advisor
+    from app.models import ResponseSimulation
+
+    model = AsyncMock(return_value={"state": "offline"})
+    monkeypatch.setattr(advisor, "generate", model)
+    actor = tenant.headers["analyst"]
+    client = tenant.client
+    marker = "restricted-lab-marker"
+    created = client.post("/api/v1/cases", headers=actor, json={"title": marker})
+    assert created.status_code == 201
+    case = created.json()["id"]
+    path = f"/api/v1/cases/{case}/advice"
+    assert client.post(path, headers=tenant.headers["auditor"], json={}).status_code == 403
+    foreign = other_tenant.headers["analyst"]
+    assert client.post(path, headers=foreign, json={}).status_code == 404
+    model.assert_not_awaited()
+    review = client.post(path, headers=actor, json={"language": "en"})
+    assert review.status_code == 200
+    assert review.json()["execution"] == "disabled"
+    assert marker not in review.text
+    basis = review.json()["basis"]
+    assert basis["case_id"] == case
+    model.assert_awaited_once_with("ollama", basis["status"], basis["severity"], "en", admin=False)
+    feedback = {"decision": "accept"}
+    assert client.post(path, headers=actor, json=feedback).status_code == 409
+    feedback["basis"] = basis
+    accepted = client.post(path, headers=actor, json=feedback)
+    assert accepted.status_code == 200
+    assert accepted.json()["execution"] == "disabled"
+    denied = client.post(path, headers=actor, json={"decision": "execute"})
+    assert denied.status_code == 403
+    assert model.await_count == 1
+    with tenant.session() as db:
+        logs = db.scalars(select(AuditLog).where(
+            AuditLog.target_id == case, AuditLog.action.like("case.advice.%")
+        )).all()
+        assert sorted(row.details["decision"] for row in logs) == [
+            "accept", "blocked", "model", "review"
+        ]
+        assert all(marker not in str(row.details) for row in logs)
+        assert not db.scalars(select(ResponseSimulation)).all()
