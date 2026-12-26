@@ -4,6 +4,7 @@ Requires PostgreSQL 16 client/server tools on PATH and psycopg. Never points at 
 existing cluster; creates two disposable data directories and loopback listeners.
 """
 
+import argparse
 import os
 import secrets
 import socket
@@ -22,6 +23,10 @@ def free_port():
 
 
 def main():
+    argparse.ArgumentParser(
+        description="Disposable single-host PostgreSQL failover rehearsal.",
+        epilog="Requires PostgreSQL 16 initdb, pg_ctl and pg_basebackup on PATH; no deployed DB.",
+    ).parse_args()
     with TemporaryDirectory(prefix="sentinel-ha-") as directory:
         root = Path(directory)
         primary, replica = root / "primary", root / "replica"
@@ -53,7 +58,7 @@ def main():
                 db.execute("CREATE TABLE probe (id integer PRIMARY KEY)")
                 db.execute("INSERT INTO probe VALUES (1)")
             subprocess.run(["pg_basebackup", "-h", "127.0.0.1", "-p", str(pport),
-                            "-U", "lab", "-D", replica, "-R", "-X", "stream"],
+                            "-U", "lab", "-D", replica, "-R", "-X", "stream", "-c", "fast"],
                            env=env, check=True)
             ctl(replica, "-l", root / "replica.log", "-o",
                 f"-h 127.0.0.1 -p {rport} -k ''", "start")
