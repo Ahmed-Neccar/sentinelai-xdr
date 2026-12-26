@@ -71,3 +71,25 @@ def test_server_trouble_is_not_mistaken_for_revocation() -> None:
     with pytest.raises(RuntimeError) as failure:
         api._renew_access()
     assert not isinstance(failure.value, SensorAuthorizationError)
+
+
+def test_revocation_after_refresh_stops_replay_and_preserves_spool(tmp_path, monkeypatch):
+    from live_sensor import replay_spool, spool_events
+
+    def handler(request):
+        if request.url.path.endswith("/refresh"):
+            return token("renewed")
+        if request.headers["Authorization"] == "Bearer renewed":
+            return httpx.Response(409, json={"error": {"code": "sensor_revoked"}})
+        return httpx.Response(401)
+
+    api, calls = client_with(handler)
+    monkeypatch.setattr(api, "_sensor_proof", lambda path, body: {})
+    saved = spool_events(tmp_path, [{"dedup_key": "one"}, {"dedup_key": "two"}])
+    original = saved.read_bytes()
+    with api.session, pytest.raises(SensorAuthorizationError):
+        replay_spool(api, "lab", tmp_path, 1)
+    endpoint = "/api/v1/ingest/live/lab/events"
+    assert calls == [endpoint, "/api/v1/auth/refresh", endpoint]
+    assert not api.replaying
+    assert saved.read_bytes() == original

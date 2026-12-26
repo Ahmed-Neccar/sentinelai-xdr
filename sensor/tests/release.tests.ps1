@@ -28,3 +28,14 @@ Denied { Invoke-LabService $d Remove -Pending 0 -Permit ($r.SignData($m,[HashAlg
 Invoke-LabService $d Remove -Pending 0 -Permit ($a.SignData($m,[HashAlgorithmName]::SHA256))
 Check ($d.State -eq 'Absent' -and $d.Audit[-1] -eq 'remove-approved')
 'PASS release and integrity'
+
+# Revocation while probing must abort the signed release and invalidate outstanding packets.
+$d=New-LabSensor $r $a @(1) @(2)
+Invoke-LabService $d Install
+Invoke-LabService $d Start
+$packet=New-LabHeartbeat $d
+Check ((Invoke-LabUpdate $d 1 $b $s 100 { Revoke-LabSensor $d; $true }) -eq 'RolledBack')
+Check ($d.Version -eq 0 -and $d.Binary[0] -eq 1 -and !(Get-LabHealth $d).Healthy)
+Check (!(Test-LabHeartbeat $d $packet))
+Denied { Update-LabCertificate $d }
+'PASS revocation during update'
