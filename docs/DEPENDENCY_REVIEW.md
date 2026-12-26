@@ -14,7 +14,7 @@ remain separate checks.
 
 ## Compatibility triage
 
-All 17 proposals below remain pending independent candidate runs. These decisions
+At initial triage, all 17 proposals below were pending independent candidate runs. The later section records the actual screens. These initial decisions
 are based on the repository manifests and PR titles in scope, with no dependency installation.
 Keep existing locks until the relevant checks pass. Do not combine unrelated upgrades.
 

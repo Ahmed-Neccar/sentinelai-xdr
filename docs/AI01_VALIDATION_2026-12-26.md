@@ -36,8 +36,8 @@ See the PR and #39 for the final exact remote tree/commit and test counts.
 | C1-24 | Manifest stage rejection/rollback and actual PostgreSQL 021 → 025 → 021 → 025 with restricted-role readiness and preserved earlier event ID. | Real signed artifact upgrade, rollback of a populated 025 dataset (024 downgrade removes new archives), verified backup + deployment operator. |
 | C1-25 | Aggregate customer estimate CLI with synthetic capacity/hardware/license budgets and redundant worker estimate. | Authorized customer aggregate, cost evidence and commercial approval; no invented customer values. |
 | C2-07 | Signed heartbeat delivers only assigned policy; offline/online reconnect, foreign/analyst denial and policy audit. | Field signed sensor rollout with independent QA. |
-| C2-19 | GCP bounded page continuation checkpoints persisted in PostgreSQL; failed fetch leaves checkpoint; replay deduplicates and does not poll when inactive. | Real provider failure/rate-limit/cursor semantics; review AWS/Azure bounded-page behavior separately. |
-| C2-21 | Existing AWS CloudTrail and Azure Activity mocked read-only calls; GCP signed OAuth request + read-only activity list mocked transport through actual worker ingestion; curated payload. | Customer-owned AWS/Azure/GCP credential/scope and provider test accounts; no actual cloud calls. |
+| C2-19 | AWS, Azure Activity, Entra and GCP bounded page continuations persist a fixed original query in PostgreSQL; failed fetch leaves checkpoint; replay deduplicates, and inactive licensing prevents provider calls. | Real provider failure/rate-limit/expired-cursor semantics, credentials and field capacity. |
+| C2-21 | AWS CloudTrail, Azure Activity, Entra and GCP read-only mocked calls through actual worker ingestion and checkpoint/replay; GCP signed OAuth and curated payload. | Customer-owned AWS/Azure/GCP credential/scope and provider test accounts; no actual cloud calls. |
 | C4-02 | Previous source at schema 021, actual upgrade/downgrade/re-upgrade and old synthetic probe persistence/readiness; distinct recovered DB. | Combined final candidate and packaged migration on separate staging host. |
 | C4-16 | Source inventory/notice guard retained; all 17 dependency proposals screened independently with positive, failing and blocked evidence in [DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md). | Do not merge dependency changes; CI runners, broker, real image SBOM, platform, optional locks and peer conflicts remain open. |
 
@@ -124,3 +124,25 @@ sensor lab rather than weakening this restriction.
   benchmark set `SENTINEL_SEARCH_BENCH=1`. Optional
   `SENTINEL_SEARCH_PLAN_ADMIN_DSN` refreshes statistics only on the same
   explicit disposable loopback DB, never by elevating the runtime role.
+
+
+## Last integration and cloud continuation follow-up
+
+The second full backend run at local `ebe3cc8` (remote `356b2b1`, tree
+`64e69bf26b2b3df657be03f230f31cde23f7fd08`) passed 587 tests and 67 subtests,
+3 opt-in/conditional skips, 4 warnings in 164 seconds. After this commit,
+review found descending AWS results could re-read the most recent pages
+indefinitely when the old timestamp checkpoint hit the page cap. Azure
+and Entra next-links likewise were not persisted. All now keep fixed
+original start/end and the opaque provider-specific token or validated
+HTTPS next-link; advance time only after the entire window completes.
+Provider URLs outside the expected host, malformed/repeated continuation,
+and failed polls do not advance the durable checkpoint. On the final
+follow-up code, the focused cloud/parser/audit-export/license run passed
+47 tests and 13 subtests against isolated PostgreSQL (2 warnings).
+All four provider paths used mock transports, tenant DB and ingested
+event identity reconciliation; no network provider/account access.
+The first Entra test had a missing required status.errorCode and was
+quarantined; the complete synthetic event succeeded on rerun.
+The final cloud delta has focused coverage; the two full backend runs
+preceded that last delta. Independent combined CI remains required.
