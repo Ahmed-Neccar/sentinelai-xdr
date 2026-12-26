@@ -91,7 +91,9 @@ class AuditTest(unittest.TestCase):
                         AuditExport(name, "lab", scopes)
 
     def test_identity_and_office_exports_resume_after_invalid_record(self):
-        providers = ("active_directory", "entra_signin", "okta", "microsoft_365", "google_workspace")
+        providers = (
+            "active_directory", "entra_signin", "okta", "microsoft_365", "google_workspace"
+        )
         for name in providers:
             with self.subTest(provider=name):
                 source = reader(name)
