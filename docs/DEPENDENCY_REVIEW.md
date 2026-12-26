@@ -56,7 +56,7 @@ this is a compatibility screen, not a regenerated full lock.
 | PR | Executed check | Disposition |
 | --- | --- | --- |
 | #1 | Manifest/action review only; no GitHub-hosted runner available. | Pending runner and pinned revision validation. |
-| #5 | SQLAlchemy 2.1.8; 78 schema, index, scale and commercial tests. | Local screen passes; independent lock/migrations and DB regression required. |
+| #5 | SQLAlchemy 2.1.8; 78 schema/index/scale/commercial tests plus 5 real PostgreSQL tenant/bulk/license regressions. | Local screen passes; independent full lock, previous-schema migrations and full regression required. |
 | #6 | Pydantic 2.14.3 with its core; 125 schema, provider, settings and cloud parser tests. | Local screen passes; schema/client contract diff required. |
 | #7 | redis 8.1.0; 24 production controls, scale and mocked provider tests. | Local screen passes; real Redis/Celery reconnect and replay pending. |
 | #8 | mypy 2.4.1: no issues in 114 source files. | Local screen passes; refresh CI lock and verify on runner. |
@@ -70,7 +70,7 @@ this is a compatibility screen, not a regenerated full lock.
 | #16 | Manifest/action review only; no GitHub-hosted runner available. | Pending cache keys, revision and runner validation. |
 | #17 | Nginx candidate image unavailable (no container engine). | Pending actual image proxy and upload verification. |
 | #19 | httpx 0.29.0 with dependency overlay; 19 synthetic fleet and queue tests. | Local screen passes; raw-capture-dependent sensor tests could not collect under socket restrictions. |
-| #20 | Python 3.13.5, full hashed backend lock installed; 97 schema/provider/config tests. | Host/pinned-lock smoke passes; candidate image and migrated DB validation pending. |
+| #20 | Python 3.13.5, full hashed backend lock installed; 97 schema/provider/config tests plus 3 real PostgreSQL commercial/license HTTP tests. | Host/pinned-lock smoke passes; candidate image, prior-schema migration and full regression pending. |
 | #21 | cryptography 51.0.1; 19 synthetic fleet and queue tests. | Local screen passes; Windows packaging/certificate interoperability pending; raw-capture-dependent tests blocked. |
 
 No dependency PR is approved or merged on this evidence. #10, #11, #12 and #14
