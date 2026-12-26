@@ -1,8 +1,8 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
@@ -186,6 +186,59 @@ def _rule(rule: DetectionRule) -> dict:
         "versions": [
             {"version": v.version, "severity": v.severity, "spec": v.spec} for v in rule.versions
         ],
+    }
+
+
+class RuleRevision(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_current: int = Field(ge=1)
+    threshold: int | None = Field(default=None, ge=1, le=100_000)
+    window_seconds: int | None = Field(default=None, ge=1, le=86_400)
+    severity: Literal["informational", "low", "medium", "high", "critical"] | None = None
+
+
+@router.post("/rules/{rule_pk}/versions", status_code=201)
+def create_version(rule_pk: UUID, payload: RuleRevision, db: DbDep, actor: Admin) -> dict:
+    rule = db.scalar(
+        select(DetectionRule)
+        .where(DetectionRule.id == rule_pk, DetectionRule.organization_id == actor.organization_id)
+        .with_for_update()
+    )
+    if rule is None:
+        raise AppError(404, "not_found", "Rule not found")
+    if rule.current_version != payload.expected_current:
+        raise AppError(409, "version_changed", "Refresh rule versions before proceeding")
+    history = {item.version: item for item in rule.versions}
+    base = history.get(rule.current_version)
+    if base is None:
+        raise AppError(409, "version_missing", "Active rule version unavailable")
+    changes = payload.model_dump(exclude_none=True, exclude={"expected_current"})
+    if rule.rule_id == "suspicious_login_pattern" and "threshold" in changes:
+        changes["min_failures"] = changes.pop("threshold")
+    original = {**base.spec, "severity": base.severity}
+    if not any(original.get(k) != v for k, v in changes.items()):
+        raise AppError(422, "unchanged", "Change at least one rule setting")
+    number = max(history) + 1
+    spec = {**original, **changes, "version": number}
+    db.add(
+        DetectionRuleVersion(
+            rule_pk=rule.id, version=number, severity=spec["severity"], spec=spec
+        )
+    )
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="rule.version_created",
+        target_type="rule",
+        target_id=rule.rule_id,
+        details={"from": base.version, "to": number, "fields": sorted(changes)},
+    )
+    db.commit()
+    return {
+        "version": number,
+        "current_version": payload.expected_current,
+        "spec": spec,
+        "severity": spec["severity"],
     }
 
 
