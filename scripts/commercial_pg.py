@@ -89,7 +89,7 @@ def api_probe(backend, environment):
     )
 
 
-def recovery_probe(db, params, name, event, org):
+def recovery_probe(db, params, name, event, org, archived_event=None):
     """Restore through the existing encrypted backup CLI using the recovery key alone."""
     import psycopg
     from time import monotonic
@@ -120,6 +120,11 @@ def recovery_probe(db, params, name, event, org):
                 "SELECT id::text,organization_id::text,dedup_key FROM security_events WHERE id=%s",
                 (event,),
             ).fetchone() == (event, org, "migration-probe")
+            if archived_event:
+                assert restored.execute(
+                    "SELECT id::text,organization_id::text,dedup_key FROM event_archive WHERE id=%s",
+                    (archived_event,),
+                ).fetchone() == (archived_event, org, "archive-probe")
         print("encrypted recovery into separate database passed", round(monotonic()-start, 3),
               "seconds (same host synthetic rehearsal, not field RTO)", flush=True)
 
@@ -184,7 +189,54 @@ def exercise(port, password, config, previous_backend=None):
                         api_probe(previous_backend if revision == prior else Path("backend").resolve(),
                                   runtime_env)
                     print("migration", direction, revision, "probe identity preserved", flush=True)
-                recovery_probe(db, params, name, event, org)
+                # A full candidate can contain new cold rows not representable
+                # in 021. Refuse silent deletion, recover both tables into a
+                # separate database, then explicitly restore the cold probe
+                # before changing schema.
+                archived_event = str(uuid4())
+                db.execute("""INSERT INTO event_archive(id,organization_id,event_time,ingested_at,
+                           event_type,severity,attributes,raw_payload,schema_version,dedup_key)
+                           VALUES (%s,%s,now(),now(),'net.conn','informational','{}','{}',1,'archive-probe')""",
+                           (archived_event, org))
+                refused = subprocess.run(
+                    [sys.executable, "-m", "alembic", "-c", config, "downgrade", prior],
+                    env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                )
+                assert refused.returncode != 0 and "Archive is not empty" in refused.stdout
+                assert db.execute("SELECT version_num FROM alembic_version").fetchall() == [("025",)]
+                assert db.execute("SELECT relforcerowsecurity FROM pg_class "
+                                  "WHERE relname='event_archive'").fetchone() == (True,)
+                assert db.execute("SELECT id::text FROM event_archive WHERE id=%s",
+                                  (archived_event,)).fetchone() == (archived_event,)
+                print("populated archive downgrade refused atomically", flush=True)
+                recovery_probe(db, params, name, event, org, archived_event)
+                subprocess.run(
+                    [sys.executable, "-c",
+                     "from datetime import UTC,datetime\n"
+                     "from uuid import UUID\n"
+                     "from app.core.lifecycle import restore\n"
+                     "from app.db.session import SessionLocal,set_organization_context\n"
+                     "from sqlalchemy import text\n"
+                     "import sys\n"
+                     "with SessionLocal() as db:\n"
+                     "    org,key=map(UUID,sys.argv[1:])\n"
+                     "    set_organization_context(db,org)\n"
+                     "    assert restore(lambda sql,args:db.execute(text(sql),args),"
+                     "org,key,datetime.now(UTC),1,1)\n"
+                     "    db.commit()", org, archived_event],
+                    cwd=Path("backend").resolve(), env=runtime_env, check=True,
+                )
+                for direction, revision in [("downgrade", prior), ("upgrade", "025")]:
+                    migrate(direction, revision, revision)
+                    assert db.execute(
+                        "SELECT id::text FROM security_events WHERE organization_id=%s ORDER BY id",
+                        (org,),
+                    ).fetchall() == [(key,) for key in sorted([event, archived_event])]
+                    grant()
+                    if previous_backend:
+                        api_probe(previous_backend if revision == prior else Path("backend").resolve(),
+                                  runtime_env)
+                print("explicit cold restore and rollback preserved both probe IDs", flush=True)
                 regressions(runtime_env)
 
 

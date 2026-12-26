@@ -169,16 +169,38 @@ def test_archive_policy_and_restore_across_two_organizations(tenant, other_tenan
         event_id, stamp = restored.id, restored.ingested_at
         db.commit()
     with other_tenant.session() as db:
-        db.add(_event("other", 8))
+        other = _event("other", 8)
+        db.add(other)
+        db.flush()
+        other_id, other_stamp = other.id, other.ingested_at
         db.commit()
+    assert (
+        other_tenant.client.patch(
+            path, headers=other_tenant.headers["administrator"], json=policy
+        ).status_code
+        == 200
+    )
 
     cleanup_expired_events_task(batch_size=1)
     with tenant.session() as db:
         assert db.execute(text("SELECT id FROM event_archive")).scalars().all() == [event_id]
         assert set(db.scalars(select(SecurityEvent.host_id))) == {"keep"}
+        plan = db.execute(
+            text("EXPLAIN (FORMAT JSON) SELECT id FROM event_archive WHERE organization_id=:org"),
+            {"org": tenant.organization_id},
+        ).scalar_one()[0]["Plan"]
+
+        def relations(node):
+            names = {node["Relation Name"]} if "Relation Name" in node else set()
+            for child in node.get("Plans", []):
+                names |= relations(child)
+            return names
+
+        partitions = relations(plan)
+        assert len(partitions) == 1 and next(iter(partitions)).startswith("event_archive_p")
     with other_tenant.session() as db:
-        assert not db.execute(text("SELECT id FROM event_archive")).all()
-        assert set(db.scalars(select(SecurityEvent.host_id))) == {"other"}
+        assert db.execute(text("SELECT id FROM event_archive")).scalars().all() == [other_id]
+        assert not db.scalars(select(SecurityEvent.host_id)).all()
 
     url = f"/api/v1/events/archive/{event_id}/restore"
     assert (
@@ -186,6 +208,8 @@ def test_archive_policy_and_restore_across_two_organizations(tenant, other_tenan
         == 404
     )
     assert client.post(url, headers=tenant.headers["analyst"]).status_code == 403
+    other_url = f"/api/v1/events/archive/{other_id}/restore"
+    assert client.post(other_url, headers=admin).status_code == 404
     assert client.post(url, headers=admin).json() == {"id": str(event_id), "status": "restored"}
     assert client.post(url, headers=admin).status_code == 404
     with tenant.session() as db:
@@ -194,4 +218,10 @@ def test_archive_policy_and_restore_across_two_organizations(tenant, other_tenan
             select(AuditLog).where(AuditLog.action == "retention.event_restored")
         ).one()
         assert log.target_id == str(event_id)
+        assert not db.execute(text("SELECT id FROM event_archive")).all()
+    assert other_tenant.client.post(
+        other_url, headers=other_tenant.headers["administrator"]
+    ).json() == {"id": str(other_id), "status": "restored"}
+    with other_tenant.session() as db:
+        assert db.get(SecurityEvent, other_id).ingested_at == other_stamp
         assert not db.execute(text("SELECT id FROM event_archive")).all()
