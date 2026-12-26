@@ -167,3 +167,7 @@ def test_connection_resume_and_tenant_boundary(tenant, other_tenant, tmp_path, m
     for file in tmp_path.rglob("*.json"):
         assert "private-test-material" not in file.read_text()
     assert set(calls) == {"oauth2.googleapis.com", "logging.googleapis.com"}
+    previous_calls, previous_cursor = list(calls), cursor()
+    monkeypatch.setenv("SENTINEL_LICENSE_PUBLIC_KEY", "synthetic-inactive-license")
+    assert poll() == {"status": "license_required", "events": 0}
+    assert calls == previous_calls and cursor() == previous_cursor

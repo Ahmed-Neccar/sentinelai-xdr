@@ -3,9 +3,61 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from app.models import AuditLog, SensorRegistration
+from app.models import AuditLog, SecurityEvent, SensorRegistration
 from sqlalchemy import select
 from tests.test_response_workflow_api import Sensor, _role
+
+
+def test_signed_sensor_replay_across_sessions_and_tenants(tenant, other_tenant):
+    record = {
+        "event_time": "2026-12-01T01:02:03Z",
+        "event_type": "net.conn",
+        "dedup_key": "synthetic-spool-replay",
+    }
+
+    def enroll(owner):
+        with owner.session() as db:
+            _role(db, "ingestion_service")
+            db.commit()
+        response = owner.client.post(
+            "/api/v1/ingest/live/sensors/enrollment",
+            headers=owner.headers["administrator"],
+            json={"name": "Synthetic replay"},
+        )
+        assert response.status_code == 201, response.text
+        account = response.json()
+        device = Sensor(owner.client, owner.slug, account["email"], account["password"])
+        device.start([])
+        return device
+
+    def submit(device, accepted, duplicates):
+        response = device.post(f"/api/v1/ingest/live/{device.job_id}/events", {"events": [record]})
+        assert response.status_code == 202, response.text
+        assert (response.json()["accepted"], response.json()["duplicates"]) == (
+            accepted,
+            duplicates,
+        )
+
+    def stored(owner):
+        with owner.session() as db:
+            row = db.scalars(
+                select(SecurityEvent).where(SecurityEvent.dedup_key == record["dedup_key"])
+            ).one()
+            return row.id, row.event_time
+
+    sensor = enroll(tenant)
+    submit(sensor, 1, 0)
+    first = stored(tenant)
+    previous_job = sensor.job_id
+    finished = sensor.post(f"/api/v1/ingest/live/{previous_job}/finish", {})
+    assert finished.status_code == 200
+    sensor.start([])
+    assert sensor.job_id != previous_job
+    submit(sensor, 0, 1)
+    assert stored(tenant) == first
+    different = enroll(other_tenant)
+    submit(different, 1, 0)
+    assert stored(other_tenant)[0] != first[0]
 
 
 def test_fleet_policy_scope_and_reconnect(tenant, other_tenant):

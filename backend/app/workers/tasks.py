@@ -58,11 +58,19 @@ def poll_cloud_connector_task(
 ) -> dict[str, str | int]:
     from app.connectors.cloud import poll_cloud_events
     from app.connectors.secrets import decrypt_credentials
+    from app.core.errors import AppError
+    from app.core.licensing import require_ingestion
 
     org_id = UUID(organization_id)
     connector_uuid = UUID(connector_id)
     with SessionLocal() as db:
         set_organization_context(db, org_id)
+        try:
+            require_ingestion(db, org_id)
+        except AppError:
+            # Do not contact a provider or advance its cursor while ingestion
+            # is disabled. A later authorized poll resumes the same window.
+            return {"status": "license_required", "events": 0}
         connector = db.scalar(
             select(CloudConnector).where(CloudConnector.id == connector_uuid).with_for_update()
         )

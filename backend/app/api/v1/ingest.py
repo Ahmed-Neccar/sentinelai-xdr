@@ -19,6 +19,8 @@ from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.licensing import configured as license_configured
+from app.core.licensing import lock as license_lock
 from app.core.licensing import require_ingestion
 from app.core.permissions import ADMIN, ANALYST, INGESTION
 from app.core.scale import FAILED, full
@@ -238,6 +240,11 @@ async def upload(
 async def start_live_capture(
     payload: LiveCaptureStart, db: DbDep, actor: LiveSensorUser, request: Request
 ) -> dict:
+    # All entitlement-protected ingestion paths acquire the tenant lock before
+    # locking a registration/job. Otherwise a concurrent batch can deadlock
+    # with a reconnect holding the registration's row lock.
+    if license_configured():
+        license_lock(db, actor.organization_id)
     sensor_only = not _can_manage_all_live_sessions(actor)
     if sensor_only and payload.sensor_id is None:
         raise AppError(
