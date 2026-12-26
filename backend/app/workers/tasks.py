@@ -95,9 +95,17 @@ def poll_cloud_connector_task(
 
     try:
         credentials = decrypt_credentials(encrypted_credentials)
-        events, next_cursor, truncated = poll_cloud_events(
-            provider, config, credentials, since, now
-        )
+        continuation = None
+        if provider == "gcp_audit":
+            from app.connectors.google_logging import poll_google_events
+
+            events, next_cursor, truncated, continuation = poll_google_events(
+                config, credentials, since, now, prior_cursor.get("continuation")
+            )
+        else:
+            events, next_cursor, truncated = poll_cloud_events(
+                provider, config, credentials, since, now
+            )
         with SessionLocal() as db:
             set_organization_context(db, org_id)
             current_connector = db.get(CloudConnector, connector_uuid)
@@ -143,10 +151,12 @@ def poll_cloud_connector_task(
             if not connector.enabled or connector.status == "revoked":
                 return {"status": "revoked", "events": accepted}
             connector.cursor = {"since": next_cursor.isoformat()}
+            if continuation:
+                connector.cursor["continuation"] = continuation
             connector.last_success_at = now
             connector.status = "partial" if truncated else "healthy"
             connector.last_error = (
-                "Poll page limit reached; next poll resumes from the oldest returned event"
+                "Poll page limit reached; next poll resumes from its checkpoint"
                 if truncated
                 else None
             )

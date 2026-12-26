@@ -57,6 +57,7 @@ ALLOWED_ADAPTERS = {
     "suricata_eve",
     "aws_cloudtrail",
     "azure_activity",
+    "gcp_audit",
     "entra_signin",
 }
 
