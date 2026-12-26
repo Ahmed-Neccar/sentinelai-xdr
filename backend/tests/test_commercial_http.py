@@ -37,3 +37,33 @@ def test_key_boundary(tenant, other_tenant):
     assert client.get(identity, headers=new).status_code == 200
     assert client.post(path + "/revoke", headers=admin).status_code == 200
     assert client.get(identity, headers=new).status_code == 403
+
+    from app.models import AuditLog
+    from sqlalchemy import select
+
+    def actions(owner):
+        with owner.session() as db:
+            rows = db.scalars(
+                select(AuditLog)
+                .where(AuditLog.target_id == key_id, AuditLog.target_type == "api_key")
+                .order_by(AuditLog.seq)
+            ).all()
+            assert all(row.row_hash for row in rows)
+            assert all("key" not in row.details for row in rows)
+            return [row.action for row in rows]
+
+    assert actions(tenant) == [
+        "api_key.issue",
+        "api_key.identify",
+        "api_key.rotate",
+        "api_key.denied",
+        "api_key.identify",
+        "api_key.revoke",
+        "api_key.denied",
+    ]
+    assert actions(other_tenant) == ["api_key.denied"]
+    for owner in (tenant, other_tenant):
+        integrity = owner.client.get(
+            "/api/v1/audit-logs/integrity", headers=owner.headers["auditor"]
+        )
+        assert integrity.status_code == 200 and integrity.json()["ok"]

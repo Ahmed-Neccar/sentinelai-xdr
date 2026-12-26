@@ -29,7 +29,8 @@ class Commercial(unittest.TestCase):
         import __future__
         env = dict(globals(), select=MagicMock(), SensorRegistration=MagicMock(), User=MagicMock(),
                    DataSource=MagicMock(), IngestionJob=MagicMock(), _assert_live_session_access=MagicMock(),
-                   _verify_registered_sensor_request=AsyncMock(), _pending_response_actions=MagicMock())
+                   _verify_registered_sensor_request=AsyncMock(), _pending_response_actions=MagicMock(),
+                   write_audit=MagicMock())
         exec(compile(tree, "ingest", "exec", flags=__future__.annotations.compiler_flag), env)
         db = MagicMock()
         now = datetime.now(UTC)
@@ -41,7 +42,7 @@ class Commercial(unittest.TestCase):
         policy = env["DeliveryPolicy"]
         with self.assertRaises(ValidationError):
             policy(batch_size=101, flush_seconds=1)
-        value = env["assign_policy"](dev.sensor_id, policy(batch_size=7, flush_seconds=2), db, None)
+        value = env["assign_policy"](dev.sensor_id, policy(batch_size=7, flush_seconds=2), db, Obj(id=uuid4()))
         db.execute.return_value.all.return_value = [(dev, "lab", src)]
         row = env["list_registered_sensors"](db, None)[0]
         self.assertEqual((row["connection"], row["sensor_version"]), ("online", "1.2"))

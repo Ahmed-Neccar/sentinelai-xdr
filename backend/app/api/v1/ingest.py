@@ -647,7 +647,7 @@ def connection_state(registration, now):
 
 
 @router.put("/ingest/live/sensors/{sensor_id}/policy")
-def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, _: AdminUser) -> dict:
+def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, actor: AdminUser) -> dict:
     device = db.scalar(
         select(SensorRegistration)
         .where(SensorRegistration.sensor_id == sensor_id)
@@ -662,6 +662,14 @@ def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, _: AdminUs
         raise AppError(404, "source_not_found", "Sensor data source not found")
     value = {**policy.model_dump(), "sensor_id": str(sensor_id)}
     source.config = {**(source.config or {}), "delivery_policy": value}
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="sensor.policy_assigned",
+        target_type="sensor",
+        target_id=str(sensor_id),
+        details=policy.model_dump(),
+    )
     db.commit()
     return value
 
