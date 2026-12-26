@@ -242,4 +242,3 @@ def window(
         size,
         (before_time, before_id) if before_time else None,
     )
-

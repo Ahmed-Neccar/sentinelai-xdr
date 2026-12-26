@@ -2,11 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
-import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 
 test('encrypted backup, independent recovery, isolation, tamper rejection and rollback', t=>{
-  const cwd = mkdtempSync(join(tmpdir(),'recovery-'))
+  const cwd = mkdtempSync(join(process.cwd(),'recovery-'))
   t.after(()=>rmSync(cwd,{recursive:true}))
   const run = (args,status=0)=>{
     const r = spawnSync(process.execPath,[resolve('scripts/recovery.mjs'),...args.split(' ')],{cwd})

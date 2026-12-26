@@ -1,19 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync,sign,randomBytes,createHmac} from 'node:crypto'
-import {mkdtempSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {Commercial} from './commercial.mjs'
 
 function setup(t) {
   const {publicKey,privateKey}=generateKeyPairSync('ed25519')
   const secret=randomBytes(32)
-  const path=join(mkdtempSync(join(tmpdir(),'commercial-')),'test.db')
+  const dir=mkdtempSync(join(process.cwd(),'.commercial-test-'))
+  const path=join(dir,'test.db')
+  const handles=[]
+  t.after(()=>{
+    for(const db of handles) db.close()
+    rmSync(dir,{recursive:true})
+  })
   const clock={now:1000}
   function open(){
     const db=new Commercial(path,'demo',publicKey,secret,()=>clock.now)
-    t.after(()=>db.close())
+    handles.push(db)
     return db
   }
   const db=open()
