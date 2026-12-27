@@ -2,11 +2,13 @@
 
 import os
 import subprocess  # noqa: S404
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -25,27 +27,36 @@ DENIAL = "Preserve recovery requests and sharing metadata before downgrade"
 
 @contextmanager
 def cluster():
-    binaries = Path("/usr/lib/postgresql/16/bin")
     with TemporaryDirectory(prefix="pg026-") as directory:
-        root = Path(directory)
-        assert root.stat().st_mode & 0o077 == 0
-        data = root / "data"
+        assert Path(directory).stat().st_mode & 0o077 == 0
+        name = f"pg026-{uuid4().hex}"
 
         def run(tool, *args):
             subprocess.run(  # noqa: S603
-                [binaries / tool, *args], check=True, timeout=60,
+                [Path("/usr/bin") / tool, *args], check=True, timeout=60,
                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "PGHOST": directory},
             )
 
-        run("initdb", "-D", data, "-U", "bootstrap", "-E", "UTF8",
-            "--auth-local=trust", "--auth-host=reject")
-        run("pg_ctl", "-D", data, "-l", root / "server.log", "-w", "-o",
-            f"-c listen_addresses='' -k {directory}", "start")
+        run(
+            "docker", "run", "--pull=never", "--rm", "-d", "--name", name,
+            "--network=none", "--user", f"{os.getuid()}:{os.getgid()}",
+            "-v", f"{directory}:/socket", "-e", "PGDATA=/tmp/lab026",
+            "-e", "POSTGRES_DB=lab026", "-e", "POSTGRES_USER=bootstrap",
+            "-e", f"POSTGRES_PASSWORD={uuid4().hex}", "postgres:16",
+            "postgres", "-c", "listen_addresses=", "-c", "unix_socket_directories=/socket",
+        )
         try:
-            run("createdb", "-U", "bootstrap", "lab026")
+            for _ in range(120):
+                try:
+                    with psycopg.connect(host=directory, dbname="lab026", user="bootstrap"):
+                        break
+                except psycopg.OperationalError:
+                    time.sleep(0.25)
+            else:
+                pytest.fail("New offline PostgreSQL cluster did not become ready")
             yield directory, run
         finally:
-            run("pg_ctl", "-D", data, "-w", "-m", "fast", "stop")
+            run("docker", "stop", name)
 
 
 @pytest.fixture
@@ -65,7 +76,7 @@ def lab(monkeypatch):
         monkeypatch.setattr(settings, "migration_database_url", url("sentinel_migrator"))
         engine = create_engine(url("sentinel_runtime"), poolclass=NullPool)
         with engine.connect() as db:
-            assert db.scalar(text("SHOW unix_socket_directories")) == socket
+            assert db.scalar(text("SHOW unix_socket_directories")) == "/socket"
         yield cfg, engine
 
 
