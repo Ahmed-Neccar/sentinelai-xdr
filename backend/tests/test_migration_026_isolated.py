@@ -40,13 +40,22 @@ def cluster():
         run(
             "docker", "run", "--pull=never", "--rm", "-d", "--name", name,
             "--network=none", "--user", f"{os.getuid()}:{os.getgid()}",
-            "-v", f"{directory}:/socket", "-e", "PGDATA=/tmp/lab026",
+            "-v", f"{directory}:/var/run/postgresql", "-e", "PGDATA=/tmp/lab026",
             "-e", "POSTGRES_DB=lab026", "-e", "POSTGRES_USER=bootstrap",
             "-e", f"POSTGRES_PASSWORD={uuid4().hex}", "postgres:16",
-            "postgres", "-c", "listen_addresses=", "-c", "unix_socket_directories=/socket",
+            "postgres", "-c", "listen_addresses=",
         )
         try:
             for _ in range(120):
+                # Ignore the temporary server used by the entrypoint during initdb.
+                pid = Path(directory) / ".s.PGSQL.5432.lock"
+                try:
+                    ready = pid.read_text().splitlines()[:1] == ["1"]
+                except FileNotFoundError:
+                    ready = False
+                if not ready:
+                    time.sleep(0.25)
+                    continue
                 try:
                     with psycopg.connect(host=directory, dbname="lab026", user="bootstrap"):
                         break
@@ -76,7 +85,7 @@ def lab(monkeypatch):
         monkeypatch.setattr(settings, "migration_database_url", url("sentinel_migrator"))
         engine = create_engine(url("sentinel_runtime"), poolclass=NullPool)
         with engine.connect() as db:
-            assert db.scalar(text("SHOW unix_socket_directories")) == "/socket"
+            assert db.scalar(text("SHOW unix_socket_directories")) == "/var/run/postgresql"
         yield cfg, engine
 
 
