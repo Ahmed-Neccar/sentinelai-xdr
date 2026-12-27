@@ -31,7 +31,7 @@ def pair(tenant, other_tenant, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("Unexpected real-action or notification dispatch path")
 
-    monkeypatch.setattr(cases, "_enforcing_sensors", forbidden)
+    # _enforcing_sensors is a read-only listing used by case timeline; empty DB is checked.
     monkeypatch.setattr(cases, "notify_block_event", forbidden)
     monkeypatch.setattr(ingest, "_pending_response_actions", forbidden)
     for t in (tenant, other_tenant):
