@@ -29,7 +29,7 @@ export function RecoveryJobs({actor,tr}:{actor:string,tr:boolean}){
         :action==='approve'?{method:'POST'}:undefined)
       if(!uuid.test(result.id)||!result.requester||!['backup','restore'].includes(result.operation)||
         !['requested','approved'].includes(result.status)||(create?(result.operation!==action||result.requester!==actor):result.id!==target)||
-        (action==='restore'&&result.backup_id!==backup)||(action==='approve'&&(result.status!=='approved'||result.approver!==actor)))throw Error()
+        (action==='restore'&&result.backup_id!==backup)||(action==='approve'&&(result.status!=='approved'||result.approver!==actor||result.operation!==job?.operation||result.requester!==job?.requester||result.backup_id!==job?.backup_id)))throw Error()
       if(create)pending.current=null
       setId(result.id)
       setJob(result)

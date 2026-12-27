@@ -20,6 +20,7 @@ export function evidence(build, read) {
     assert.equal(image.name,name)
     const hashes=image.hashes.filter(h=>h.alg==='SHA-256')
     assert.equal(hashes.length,1)
+    assert.equal(typeof hashes[0].content,'string')
     assert.equal('sha256:'+hashes[0].content,digest)
     assert(Array.isArray(bom.components) && bom.components.length>0)
     for(const c of bom.components) {

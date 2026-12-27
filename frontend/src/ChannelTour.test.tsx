@@ -73,3 +73,16 @@ it.each(['en','tr'] as const)('checks only the requested receipt in %s',async la
  await screen.findByText(/Recipient unconfirmed|Alıcı teyidi yok/)
  expect(api.mock.calls.filter(([,init])=>init?.method==='POST')).toHaveLength(1)
 })
+
+it.each(['en','tr'] as const)('announces a dropped test without resending in %s',async language=>{
+ vi.spyOn(window,'confirm').mockReturnValue(true)
+ const api=vi.fn(async (path:string,init?:RequestInit)=>{
+   if(init?.method==='POST')return {channel_id:'abc',delivery_id:'one',status:'queued'}
+   if(path.endsWith('/tests/one'))return {channel_id:'abc',delivery_id:'one',status:'dropped'}
+   return [{id:'abc',kind:'email',enabled:true,name:'Training',min_severity:'high',sent:0,pending:0,failed:0}]
+ })
+ render(<Notifications apiRequest={api} language={language} user={{roles:['administrator']}} setError={vi.fn()}/>)
+ fireEvent.click(await screen.findByRole('button',{name:/send test|deneme gönder/i}))
+ await screen.findByText(/Removed from queue|Gönderilmeden kuyruktan/)
+ expect(api.mock.calls.filter(([,init])=>init?.method==='POST')).toHaveLength(1)
+})

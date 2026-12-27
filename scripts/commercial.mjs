@@ -132,6 +132,9 @@ export class Commercial {
       if (old && old.status !== 'cancelled') requireValid(old.id===e.subscription)
       else requireValid(e.type==='paid' && old?.id !== e.subscription)
       if (e.type === 'cancelled') requireValid(e.plan===old.plan)
+      // Reject ambiguous or unrecognized fields before persisting a receipt.
+      const allowed=['site','event','sequence','subscription','plan','type','invoice','currency','cents']
+      requireValid(Object.keys(e).every(key=>allowed.includes(key)))
       if (e.type !== 'cancelled') {
         requireValid(id(e.invoice) && positive(e.cents) && e.currency==='TRY')
         const previous = this.invoice(e.invoice)

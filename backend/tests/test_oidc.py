@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -11,7 +12,7 @@ from pydantic import ValidationError
 
 
 def test_oidc_transaction_uses_state_nonce_and_pkce(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "secret_key", "test-oidc-state-signing-key")
+    monkeypatch.setattr(settings, "secret_key", secrets.token_hex(32))
     transaction, state, nonce, challenge = oidc.create_transaction("acme")
 
     claims = oidc.read_transaction(transaction, state)
