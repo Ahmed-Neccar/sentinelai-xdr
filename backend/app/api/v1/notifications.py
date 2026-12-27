@@ -146,7 +146,12 @@ def delete_channel(channel_id: UUID, db: DbDep, actor: AdminUser, request: Reque
 
 @router.post("/{channel_id}/test", status_code=202)
 def queue_test(channel_id: UUID, db: DbDep, actor: AdminUser, request: Request) -> dict:
-    channel = _get(db, channel_id)
+    # Serialize the pending check and enqueue for simultaneous administrator requests.
+    channel = db.scalar(
+        select(NotificationChannel).where(NotificationChannel.id == channel_id).with_for_update()
+    )
+    if channel is None:
+        raise AppError(404, "channel_not_found", "Notification channel not found")
     if not channel.enabled:
         raise AppError(409, "channel_disabled", "Enable the channel before sending a test")
     pending_tests = db.scalar(
