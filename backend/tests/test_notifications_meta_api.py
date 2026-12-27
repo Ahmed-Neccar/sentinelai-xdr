@@ -89,3 +89,44 @@ def test_dashboard_reports_settings_and_audit_log(tenant) -> None:
     actions = [row["action"] for row in logs.json()["items"]]
     assert "case.create" in actions and "auth.login" in actions
     assert client.get("/api/v1/audit-logs", headers=h["analyst"]).status_code == 403
+
+
+def test_provider_receipts_are_scoped(tenant, other_tenant):
+    from app.notifications.service import deliver_pending
+
+    client = tenant.client
+    admin = tenant.headers["administrator"]
+    urls = []
+    mail = {"from": "ops@example.org", "to": "team@example.org", "api_key": "x" * 32}
+    for kind, target in (("teams", {"url": HOOK}), ("email", mail)):
+        body = {"name": kind, "kind": kind, "target": target}
+        created = client.post(CHANNELS, headers=admin, json=body)
+        assert created.status_code == 201
+        channel = f"{CHANNELS}/{created.json()['id']}"
+        queued = client.post(channel + "/test", headers=admin)
+        assert queued.status_code == 202
+        urls.append((channel, queued.json()["delivery_id"]))
+    seen = []
+
+    def isolated(kind, target, message):
+        assert target == (mail if kind == "email" else {"url": HOOK})
+        seen.append(kind)
+
+    with tenant.session() as db:
+        assert deliver_pending(db, sender=isolated)["sent"] == 2
+    assert sorted(seen) == ["email", "teams"]
+    for channel, key in urls:
+        url = f"{channel}/tests/{key}"
+        result = client.get(url, headers=admin)
+        assert result.json()["status"] == "sent" and result.json()["sent_at"]
+        assert mail["api_key"] not in result.text and HOOK not in result.text
+        assert client.get(url, headers=other_tenant.headers["administrator"]).status_code == 404
+    assert client.get(f"{urls[0][0]}/tests/{urls[1][1]}", headers=admin).status_code == 404
+    channel = urls[0][0]
+    pending = client.post(channel + "/test", headers=admin).json()
+    assert client.patch(channel, headers=admin, json={"enabled": False}).is_success
+    with tenant.session() as db:
+        assert deliver_pending(db, sender=isolated)["dropped"] == 1
+    url = f"{channel}/tests/{pending['delivery_id']}"
+    assert client.get(url, headers=admin).json()["status"] == "dropped"
+    assert len(seen) == 2
