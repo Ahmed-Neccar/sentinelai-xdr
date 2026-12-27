@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -161,16 +161,81 @@ def credentials_from_file(path: Path) -> tuple[str, str]:
     return email.strip(), password
 
 
+class CaptureEnded(RuntimeError):
+    """The job ended but the device can start a fresh session."""
+
+
 class SensorAuthorizationError(RuntimeError):
     """The server rejected a sensor credential or live-session authorization."""
 
 
-def apply_delivery(args, policy):
+def apply_delivery(args, policy, revision=None, sensor_id=None):
     if not isinstance(policy, dict):
+        return
+    if sensor_id is not None and policy.get("sensor_id") != str(sensor_id):
         return
     size, delay = policy.get("batch_size"), policy.get("flush_seconds")
     if type(size) is int and type(delay) is int and 1 <= size <= 100 and 1 <= delay <= 60:
         args.batch_size, args.flush_seconds = size, delay
+        if isinstance(revision, str):
+            try:
+                revision = str(UUID(revision))
+            except ValueError:
+                return
+            return {"revision": revision, "batch_size": size, "flush_seconds": delay}
+
+
+def peak_memory_bytes() -> int | None:
+    """Process lifetime high-water mark, normalized to bytes."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("remaining", ctypes.c_size_t * 7),
+            ]
+
+        current = ctypes.WinDLL("kernel32").GetCurrentProcess
+        current.restype = wintypes.HANDLE
+        read = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+        read.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        info = Counters()
+        info.cb = ctypes.sizeof(info)
+        if read(current(), ctypes.byref(info), info.cb):
+            return info.PeakWorkingSetSize
+        return None
+    if sys.platform.startswith("linux") or sys.platform == "darwin":
+        import resource
+
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return peak if sys.platform == "darwin" else peak * 1024
+    return None
+
+
+class UploadBudget:
+    """Pace event bodies before signing. Reserve headroom for control traffic."""
+
+    def __init__(self):
+        self.last = time.monotonic()
+        self.cpu = time.process_time()
+
+    def wait(self, size: int) -> None:
+        # No credit from idle periods. Sleep against the larger debt, never spin.
+        now = time.monotonic()
+        cpu = time.process_time()
+        elapsed = now - self.last
+        network = size / (112 << 10)
+        # Bound the delay caused by unrelated capture threads after a long pause.
+        cpu_debt = min(1.0, (cpu - self.cpu) / 0.20 - elapsed)
+        delay = max(network, cpu_debt)
+        if delay > 0:
+            time.sleep(delay)
+        self.last = time.monotonic()
+        self.cpu = time.process_time()
 
 
 class ResourceWindow:
@@ -250,10 +315,18 @@ class ApiClient:
             raise RuntimeError(f"Sign-in after an expired session failed ({login.status_code})")
         self.access_token = login.json()["access_token"]
 
+    def _before_send(self, size: int, count: int, retry: bool) -> None:
+        if count:
+            if not hasattr(self, "budget"):
+                self.budget = UploadBudget()
+            self.budget.wait(size)
+        if hasattr(self, "usage"):
+            self.usage.record(size, count, retry)
+
     def post(self, path: str, payload: dict) -> dict:
         body = json.dumps(payload, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode("utf-8")
-        if hasattr(self, "usage"):
-            self.usage.record(len(body), len(payload.get("events", [])), getattr(self, "replaying", False))
+        count = len(payload.get("events", []))
+        self._before_send(len(body), count, getattr(self, "replaying", False))
         headers = {"Authorization": f"Bearer {self.access_token}", "Content-Type": "application/json"}
         if path.startswith("/api/v1/ingest/live/"):
             headers.update(self._sensor_proof(path, body))
@@ -264,16 +337,22 @@ class ApiClient:
         )
         if response.status_code == 401:
             self._renew_access()
+            self._before_send(len(body), count, True)
             headers["Authorization"] = f"Bearer {self.access_token}"
             if path.startswith("/api/v1/ingest/live/"):
                 headers.update(self._sensor_proof(path, body))
-            if hasattr(self, "usage"):
-                self.usage.record(len(body), len(payload.get("events", [])), True)
             response = self.session.post(
                 f"{self.base_url}{path}",
                 content=body,
                 headers=headers,
             )
+        if response.status_code == 409 and path.startswith("/api/v1/ingest/live/"):
+            try:
+                code = response.json().get("error", {}).get("code")
+            except (ValueError, AttributeError):
+                code = None
+            if code == "capture_not_running":
+                raise CaptureEnded("Capture session ended. Restart with a new job.")
         if response.status_code in (401, 403, 409):
             raise SensorAuthorizationError(
                 f"Sensor access is no longer authorized ({response.status_code}): {safe_message(response)}"
@@ -429,9 +508,8 @@ def _spool_files(spool: Path) -> list[Path]:
     return active
 
 
-def _enforce_spool_limits(spool: Path, incoming_bytes: int) -> int:
+def _enforce_spool_limits(files: list[Path], incoming_bytes: int) -> int:
     """Delete the oldest batches until one more of this size fits. Returns how many were dropped."""
-    files = _spool_files(spool)
     sizes = {}
     for path in files:
         try:
@@ -453,6 +531,27 @@ def _enforce_spool_limits(spool: Path, incoming_bytes: int) -> int:
     return dropped
 
 
+_SPOOL_TIME = "%Y%m%dT%H%M%S%fZ"
+_spool_write_lock = threading.Lock()
+
+
+def _next_spool_stamp(files: list[Path]) -> str:
+    """Keep lexical replay order even after the system clock moves backwards."""
+    now = datetime.now(UTC)
+    for path in reversed(files):
+        stamp = path.stem.split("-", 2)[1]
+        if len(stamp) != 22:
+            continue
+        try:
+            previous = datetime.strptime(stamp, _SPOOL_TIME).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if previous >= now:
+            now = previous + timedelta(microseconds=1)
+        break
+    return now.strftime(_SPOOL_TIME)
+
+
 def spool_events(spool: Path, events: list[dict]) -> Path:
     """Save a batch the server did not take. The file appears complete or not at all."""
     spool.mkdir(parents=True, exist_ok=True)
@@ -460,18 +559,19 @@ def spool_events(spool: Path, events: list[dict]) -> Path:
     data = payload.encode("utf-8")
     if len(data) > SPOOL_MAX_BYTES:
         raise ValueError("Batch exceeds spool capacity")
-    _enforce_spool_limits(spool, len(data))
-    # Windows can return the same wall-clock timestamp for consecutive batches.
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    name = f"unsent-{stamp}-{time.perf_counter_ns():020d}-{uuid4().hex[:6]}.json"
-    path = spool / name
-    temporary = spool / f".tmp-{uuid4().hex}"
-    with temporary.open("xb") as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)  # atomic: a crash leaves only a .tmp file, never half a batch
-    return path
+    with _spool_write_lock:
+        files = _spool_files(spool)
+        stamp = _next_spool_stamp(files)
+        _enforce_spool_limits(files, len(data))
+        name = f"unsent-{stamp}-{time.perf_counter_ns():020d}-{uuid4().hex[:6]}.json"
+        path = spool / name
+        temporary = spool / f".tmp-{uuid4().hex}"
+        with temporary.open("xb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)  # atomic: a crash leaves only a .tmp file, never half a batch
+        return path
 
 
 def _quarantine(path: Path) -> Path | None:
@@ -500,16 +600,30 @@ def _remove_stale_temporaries(spool: Path) -> None:
             pass
 
 
-def replay_spool(api: ApiClient, job_id: str, spool: Path, batch_size: int) -> int:
+def persist_pending(spool: Path, batch: list[dict], pending: queue.SimpleQueue, size: int) -> None:
+    """Drain in order after capture has stopped and the current job has closed."""
+    while batch or not pending.empty():
+        while len(batch) < size and not pending.empty():
+            batch.append(pending.get())
+        spool_events(spool, batch)
+        batch.clear()
+
+
+def replay_spool(
+    api: ApiClient, job_id: str, spool: Path, batch_size: int, *, max_seconds: float | None = None
+) -> int:
     """Forward saved batches to the current live session; retain a file until all posts succeed.
 
     A file that is not a valid batch is set aside as `bad-*` and the next one is tried; a failed
     upload stops the pass (the server is not reachable, so the rest would fail too).
     """
+    deadline = None if max_seconds is None else time.monotonic() + max_seconds
     recovered = 0
     if spool.exists():
         _remove_stale_temporaries(spool)
     for path in _spool_files(spool):
+        if recovered and deadline is not None and time.monotonic() >= deadline:
+            break
         try:
             events = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(events, list) or not all(isinstance(event, dict) for event in events):
@@ -532,6 +646,8 @@ def replay_spool(api: ApiClient, job_id: str, spool: Path, batch_size: int) -> i
                     api.replaying = False
                 recovered += len(batch)
             path.unlink()
+        except (SensorAuthorizationError, CaptureEnded):
+            raise
         except (OSError, httpx.HTTPError, RuntimeError) as exc:
             print(f"Could not replay queued batch {path.name}; it remains on disk: {exc}", file=sys.stderr)
             break
@@ -855,7 +971,14 @@ def main() -> int:
     )
     spool = Path(__file__).resolve().parent / "spool"
     api.usage = ResourceWindow()
-    replay_spool(api, job_id, spool, args.batch_size)
+    try:
+        replay_spool(api, job_id, spool, args.batch_size, max_seconds=1.0)
+    except CaptureEnded as exc:
+        print(exc, file=sys.stderr)
+        return 3
+    except SensorAuthorizationError as exc:
+        print(f"Sensor access was revoked; stopping capture: {exc}", file=sys.stderr)
+        return 3
     total_sent = 0
     network_sent = 0
     windows_logons_sent = 0
@@ -890,10 +1013,12 @@ def main() -> int:
     last_windows_poll = last_flush
     last_spool_retry = last_flush
     heartbeat_backoff = Backoff(10.0, 120.0)
+    applied_policy = None
     next_heartbeat_at = last_flush
     upload_backoff = Backoff(5.0, 120.0)
     upload_blocked_until = 0.0
     authorization_lost = False
+    session_ended = False
     deadline = last_flush + args.duration_seconds if args.duration_seconds else None
 
     try:
@@ -910,10 +1035,7 @@ def main() -> int:
             now = time.monotonic()
             if now - api.usage.started >= 60:
                 try:
-                    peak = None
-                    if sys.platform.startswith("linux"):
-                        import resource
-                        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+                    peak = peak_memory_bytes()
                     print("sensor_usage", json.dumps(api.usage.report(spool, peak)))
                 except OSError:
                     print("Usage snapshot unavailable", file=sys.stderr)
@@ -925,6 +1047,7 @@ def main() -> int:
                         f"/api/v1/ingest/live/{job_id}/heartbeat",
                         {
                             "interface": args.interface[:255],
+                            **({"applied_policy": applied_policy} if applied_policy else {}),
                             "events_forwarded": total_sent,
                             "event_counts": dict(list(forwarded_event_counts.items())[:16]),
                             "windows_event_ids_configured": windows_event_ids_configured,
@@ -934,14 +1057,15 @@ def main() -> int:
                         },
                     )
                     if isinstance(heartbeat, dict):
-                        apply_delivery(args, heartbeat.get("delivery_policy"))
+                        applied_policy = apply_delivery(
+                            args, heartbeat.get("delivery_policy"),
+                            heartbeat.get("policy_revision"), sensor_id,
+                        )
                     if allowed_actions and isinstance(heartbeat, dict):
                         server_actions = heartbeat.get("response_actions")
                     heartbeat_backoff.success()
                     next_heartbeat_at = now + 10.0
-                except SensorAuthorizationError as exc:
-                    authorization_lost = True
-                    print(f"Sensor access was revoked; stopping capture: {exc}", file=sys.stderr)
+                except (SensorAuthorizationError, CaptureEnded):
                     raise
                 except (httpx.HTTPError, RuntimeError) as exc:
                     wait = heartbeat_backoff.failure()
@@ -956,7 +1080,7 @@ def main() -> int:
                             f"/api/v1/ingest/live/{job_id}/actions/{action_id}/result",
                             {"result": state, "detail": detail[:200]},
                         )
-                    except SensorAuthorizationError:
+                    except (SensorAuthorizationError, CaptureEnded):
                         raise
                     except (httpx.HTTPError, RuntimeError) as exc:
                         # The server offers the action again on the next
@@ -981,12 +1105,11 @@ def main() -> int:
                         raise _WaitingToRetry("waiting before the next upload attempt")
                     api.post(f"/api/v1/ingest/live/{job_id}/events", {"events": batch})
                     mark_forwarded(batch)
+                    batch.clear()
                     upload_backoff.success()
                     upload_blocked_until = 0.0
-                    replay_spool(api, job_id, spool, args.batch_size)
-                except SensorAuthorizationError as exc:
-                    authorization_lost = True
-                    print(f"Sensor access was revoked; stopping capture: {exc}", file=sys.stderr)
+                    replay_spool(api, job_id, spool, args.batch_size, max_seconds=1.0)
+                except (SensorAuthorizationError, CaptureEnded):
                     raise
                 except _WaitingToRetry:
                     spool_events(spool, batch)
@@ -1003,7 +1126,7 @@ def main() -> int:
                     f"{process_events_sent} process-start events and {endpoint_events_sent} endpoint/security events"
                 )
             elif spool.exists() and now >= upload_blocked_until and now - last_spool_retry >= args.flush_seconds:
-                replay_spool(api, job_id, spool, args.batch_size)
+                replay_spool(api, job_id, spool, args.batch_size, max_seconds=1.0)
                 last_spool_retry = now
             if deadline and now >= deadline:
                 break
@@ -1012,6 +1135,15 @@ def main() -> int:
                 print("Stop requested from SentinelAI; finishing queued events.")
                 break
             time.sleep(0.25)
+    except CaptureEnded as exc:
+        session_ended = True
+        print(exc, file=sys.stderr)
+        return_code = 3
+    except SensorAuthorizationError as exc:
+        if not authorization_lost:
+            print(f"Sensor access was revoked; stopping capture: {exc}", file=sys.stderr)
+        authorization_lost = True
+        return_code = 3
     except KeyboardInterrupt:
         print("Stopping captureâ€¦")
     except Exception as exc:
@@ -1031,7 +1163,7 @@ def main() -> int:
         try:
             for action_id, state, detail in enforcer.release_isolation("sensor stopped"):
                 print(f"Isolation {action_id} lifted because the sensor is stopping: {state}")
-                if not authorization_lost:
+                if not authorization_lost and not session_ended:
                     try:
                         api.post(
                             f"/api/v1/ingest/live/{job_id}/actions/{action_id}/result",
@@ -1041,6 +1173,8 @@ def main() -> int:
                         pass
         except Exception as exc:  # noqa: BLE001 - never block shutdown
             print(f"Could not lift isolation while stopping: {exc}", file=sys.stderr)
+        if session_ended:
+            persist_pending(spool, batch, pending, args.batch_size)
         if authorization_lost:
             while not pending.empty():
                 pending.get()
@@ -1071,10 +1205,11 @@ def main() -> int:
             except (httpx.HTTPError, RuntimeError) as exc:
                 path = spool_events(spool, batch)
                 print(f"Final upload failed; saved to {path}: {exc}", file=sys.stderr)
-        try:
-            api.post(f"/api/v1/ingest/live/{job_id}/finish", {})
-        except (httpx.HTTPError, RuntimeError) as exc:
-            print(f"Could not mark the capture session complete: {exc}", file=sys.stderr)
+        if not authorization_lost and not session_ended:
+            try:
+                api.post(f"/api/v1/ingest/live/{job_id}/finish", {})
+            except (httpx.HTTPError, RuntimeError) as exc:
+                print(f"Could not mark the capture session complete: {exc}", file=sys.stderr)
 
     print(
         f"Capture ended. Forwarded {network_sent} network flows, "

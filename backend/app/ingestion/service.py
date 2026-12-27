@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -63,23 +64,43 @@ def process_ingestion_job(
                 return
             organization_id = organization.id
         set_organization_context(db, UUID(str(organization_id)))
+        if os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"):
+            from app.core.licensing import lock
+
+            # Match the replay API's lock order: tenant license, then job row.
+            lock(db, UUID(str(organization_id)))
         job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
         if job is None or job.status != "queued":
             return
+        if os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"):
+            from app.core.errors import AppError
+            from app.core.licensing import require_ingestion
+
+            try:
+                require_ingestion(db, UUID(str(organization_id)))
+            except AppError:
+                job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
+                if job is not None and job.status == "queued":
+                    job.status = "failed"
+                    job.error = "Active license and device capacity required"
+                    job.completed_at = datetime.now(UTC)
+                    db.commit()
+                return
         job.status = "running"
         job.started_at = datetime.now(UTC)
         db.flush()
         path = Path(job.stored_path or "")
-        content = path.read_bytes() if path.exists() else b"[]"
         adapter = job.adapter if job.adapter in ADAPTERS else "generic_json"
         normalizer = ADAPTERS[adapter]
         try:
+            # A removed or inaccessible upload is a failed job, not a successful empty batch.
+            content = path.read_bytes()
             records = load_records(
                 content, job.original_filename, adapter, settings.max_upload_rows
             )
         except (ValueError, OSError) as exc:
             job.status = "failed"
-            job.error = str(exc)
+            job.error = "Stored upload unavailable" if isinstance(exc, OSError) else str(exc)
             job.completed_at = datetime.now(UTC)
             job.stats = {"accepted": 0, "quarantined": 0, "duplicates": 0}
             db.commit()
@@ -154,6 +175,7 @@ def process_ingestion_job(
             "quarantined": len(quarantined),
             "duplicates": duplicates,
             "detections_created": detections,
+            "rule_evaluation": (job.stats or {}).get("rule_evaluation", []),
             **({"ml_shadow": job.stats["ml_shadow"]} if "ml_shadow" in (job.stats or {}) else {}),
             "quarantine_samples": quarantined[:50],
         }

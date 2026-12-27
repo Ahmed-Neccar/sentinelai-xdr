@@ -52,3 +52,37 @@ it('posts trimmed case notes and reloads',async()=>{
  await waitFor(()=>expect(api).toHaveBeenCalledWith('/cases/c/comments',{method:'POST',body:'{"body":"note"}'}))
  await waitFor(()=>expect(api).toHaveBeenCalledTimes(3))
 })
+
+import DeliveryPolicy from './DeliveryPolicy'
+it('validates policy limits and distinguishes assignment from device acknowledgement',async()=>{
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true)
+ const sensor={sensor_id:'registered',status:'active'}
+ const reload=vi.fn()
+ vi.mocked(api).mockResolvedValueOnce({sensor_id:sensor.sensor_id,batch_size:50,flush_seconds:10})
+ try{
+  render(<DeliveryPolicy sensor={sensor} tr={false} reload={reload}/>)
+  f.click(screen.getByText(/Delivery policy/))
+  const change=(label:string,value:string)=>f.change(screen.getByLabelText(label),{target:{value}})
+  change('Events per batch','101')
+  change('Flush interval (seconds)','10')
+  f.click(screen.getByText('Assign policy'))
+  expect(confirm).not.toHaveBeenCalled()
+  change('Events per batch','50')
+  f.click(screen.getByText('Assign policy'))
+  await screen.findByText(/Device application unverified/)
+  expect(api).toHaveBeenLastCalledWith('/ingest/live/sensors/registered/policy',{method:'PUT',body:JSON.stringify({batch_size:50,flush_seconds:10})})
+  expect(reload).toHaveBeenCalledOnce()
+ }finally{confirm.mockRestore()}
+})
+
+it('shows English source errors and stale data without claiming a successful refresh',async()=>{
+ const load=vi.fn().mockResolvedValue({items:[event]})
+ render(<Explore tr={false} user={user} load={load}/>)
+ f.click(screen.getByText('Global search'))
+ f.click(screen.getByText('Load sources'))
+ await screen.findByText(/4 results/)
+ load.mockRejectedValue(Error())
+ f.click(screen.getByText('Load sources'))
+ await screen.findByText(/Source failed.*Data may be stale/)
+ expect(screen.queryByText(/✓ Loaded/)).toBeNull()
+})

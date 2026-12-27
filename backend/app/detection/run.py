@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
+from time import perf_counter_ns
 from typing import Any
 from uuid import UUID
 
@@ -322,8 +323,20 @@ def run_detection_for_job(db: Session, job_id: UUID) -> int:
     as_dicts = load_detection_window(db, job_id, lookback, shadow_batch)
     created = 0
     index = EventIndex(as_dicts)
+    performance = []
     for spec in load_enabled_specs(db):
-        findings = evaluate_spec(spec, index.for_spec(spec))
+        candidates = index.for_spec(spec)
+        started = perf_counter_ns()
+        findings = evaluate_spec(spec, candidates)
+        performance.append(
+            {
+                "rule_id": spec["rule_id"],
+                "version": spec.get("version", 1),
+                "events": len(candidates),
+                "matches": len(findings),
+                "elapsed_ns": perf_counter_ns() - started,
+            }
+        )
         for finding in findings:
             persisted = persist_finding(db, finding)
             if persisted:
@@ -337,6 +350,10 @@ def run_detection_for_job(db: Session, job_id: UUID) -> int:
         tenant = db.info.get("organization_id")
         job = db.identity_map.get(db.identity_key(IngestionJob, job_id))
         if tenant and job is not None and job.organization_id == tenant:
+            if performance:
+                job.stats = {**(job.stats or {}), "rule_evaluation": performance}
+            elif "rule_evaluation" in (job.stats or {}):
+                job.stats = {**job.stats, "rule_evaluation": []}
             stats, _ = shadow(shadow_batch, tenant)
             if shadow_batch and settings.ml_scoring_enabled:
                 behavior = summarize(as_dicts, shadow_batch, tenant, datetime.now(UTC))

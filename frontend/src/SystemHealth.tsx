@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { translate, type Language } from './i18n'
 
+import {localDate} from './format'
+
 type Health = {
+  generated_at?:string
   sensors: { online: number; silent: { name: string; last_heartbeat_at: string }[] }
   connectors: {
     name: string
@@ -48,6 +51,14 @@ export default function SystemHealth({
     }
   }, [apiRequest])
 
+  const tr=language==='tr'
+  const age=(value:string|null)=>{
+    if(!value||!data?.generated_at)return ''
+    const elapsed=Date.parse(data.generated_at)-Date.parse(value)
+    if(!Number.isFinite(elapsed)||elapsed<0)return ''
+    const minutes=Math.floor(elapsed/60000)
+    return ' · '+localDate(value,language)+' ('+(minutes<1?'<1':minutes.toLocaleString(tr?'tr-TR':'en-US'))+(tr?' dk':' min')+')'
+  }
   const problems = data && (
     data.sensors.silent.length +
     data.connectors.filter((c) => c.enabled && !c.healthy).length +
@@ -58,6 +69,7 @@ export default function SystemHealth({
       <div className="panel-head">
         <div>
           <h2>{t('System health')}</h2>
+          {data?.generated_at&&<small>{tr?'Durum zamanı':'Snapshot time'} · {localDate(data.generated_at,language)}</small>}
           <p role="status">
             {failed
               ? data
@@ -77,7 +89,7 @@ export default function SystemHealth({
               <b>{t('Sensors')}</b>
               <small>
                 {data.sensors.online} {t('sensors reporting')}
-                {data.sensors.silent.map((s) => ` · ${s.name}: ${t('no heartbeat')}`).join('')}
+                {data.sensors.silent.map((s) => ` · ${s.name}: ${t('no heartbeat')}${age(s.last_heartbeat_at)}`).join('')}
               </small>
             </div>
           </article>
@@ -88,6 +100,7 @@ export default function SystemHealth({
                 <b>{c.name}</b>
                 <small>
                   {c.enabled ? (c.healthy ? t('Polling normally') : t('Failing')) : t('Paused')}
+                  {c.last_success_at && age(c.last_success_at) && <span> · {tr?'Son başarı':'Last success'}{age(c.last_success_at)}</span>}
                   {c.last_error ? ` · ${c.last_error}` : ''}
                 </small>
               </div>
@@ -97,6 +110,7 @@ export default function SystemHealth({
             <span className={`overview-mark ${data.notifications.failed_24h ? 'high' : 'low'}`} />
             <div className="overview-row-copy">
               <b>{t('Notifications')}</b>
+              {data.notifications.pending>0&&<small>{tr?'Son 24 saatte kuyruğa girip bekleyen iletiler var.':'Messages queued in the last 24 hours are still pending.'}</small>}
               <small>
                 {data.notifications.enabled_channels} {t('channels enabled')} · {data.notifications.pending}{' '}
                 {t('waiting')} · {data.notifications.failed_24h} {t('failed in 24 hours')}

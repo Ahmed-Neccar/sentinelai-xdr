@@ -113,7 +113,7 @@ class Scale(unittest.TestCase):
         parsers = modules["app.ingestion.parsers"]
         parsers.ADAPTERS = {"generic_json": None}
         parsers.load_records.return_value = []
-        with patch.dict(sys.modules, modules):
+        with patch.dict(sys.modules, modules), patch.object(Path, "read_bytes", return_value=b"[]"):
             process = runpy.run_path(str(REPO_ROOT / "backend/app/ingestion/service.py"))[
                 "process_ingestion_job"
             ]

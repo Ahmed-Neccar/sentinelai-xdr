@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
-import ResponseLifecycle, { OfflineLock } from './ResponseLifecycle'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import ResponseLifecycle, { OfflineLock, SimulationEnd } from './ResponseLifecycle'
 
 afterEach(cleanup)
 
@@ -20,4 +20,20 @@ it.each([
 it.each(['en', 'tr'] as const)('clears the active step after rejection in %s', language => {
   render(<ResponseLifecycle language={language} action={{ status: 'rejected' }} />)
   expect(screen.getByRole('list').querySelector('[aria-current]')).toBeNull()
+})
+
+it.each([['proposed','cancel'],['approved','cancel'],['simulated','rollback']])('confirms %s and excludes real actions', (status,step)=>{
+ const transition=vi.fn()
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(false)
+ try{
+  const view=(kind:string)=><SimulationEnd kind={kind} tr={false} busy={false} transition={transition} status={status}/>
+  const {rerender}=render(view('isolate_host'))
+  expect(screen.queryByRole('button')).toBeNull()
+  rerender(view('simulate_host_isolation'))
+  fireEvent.click(screen.getByRole('button'))
+  expect(transition).not.toHaveBeenCalled()
+  confirm.mockReturnValue(true)
+  fireEvent.click(screen.getByRole('button'))
+  expect(transition).toHaveBeenCalledWith(step)
+ }finally{confirm.mockRestore()}
 })

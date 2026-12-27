@@ -83,12 +83,17 @@ export function Board({rows,events,roles,actor,inspect,tr}:{rows:Row[];events:bo
   }
   const active=rows.filter(r=>['new','investigating'].includes(r.status))
   const queue=active.filter(r=>!mine||r.assigned_to===actor).sort((a,b)=>String(a.priority||'z').localeCompare(b.priority||'z'))
+  const offset=Math.min(page,Math.max(0,Math.ceil(queue.length/10)-1))*10
   return <section className="ops-board">
     <strong>{label('Filtered cases','Filtrelenen vakalar')}</strong> · {label('Open','Açık')} {active.length} · P1 {active.filter(r=>r.priority==='p1').length} · {label('Unassigned','Atanmamış')} {active.filter(r=>!r.assigned_to).length}
     {canWork&&<details><summary>{label('Analyst queue','Analist kuyruğu')} · {queue.length}</summary>
-      <label><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/>{label('Assigned to me','Bana atananlar')}</label>
-      {queue.slice(0,10).map(r=><div key={r.id}><button onClick={()=>inspect(r)}>{r.priority} · {r.title}</button></div>)}
-      <small>{Math.min(queue.length,10)} / {queue.length}</small>
+      <label><input type="checkbox" checked={mine} onChange={e=>{setMine(e.target.checked);setPage(0)}}/>{label('Assigned to me','Bana atananlar')}</label>
+      {queue.slice(offset,offset+10).map(r=><div key={r.id}><button onClick={()=>inspect(r)}>{r.priority} · {r.title}</button></div>)}
+      <small role="status">{queue.length?offset+1+'–'+Math.min(queue.length,offset+10)+' / '+queue.length:label('No matching cases','Eşleşen vaka yok')}</small>
+      {queue.length>10 && <nav aria-label={label('Queue pages','Kuyruk sayfaları')}>
+        <button disabled={!offset} onClick={()=>setPage(offset/10-1)}>{label('Previous','Önceki')}</button>
+        <button disabled={offset+10>=queue.length} onClick={()=>setPage(offset/10+1)}>{label('Next','Sonraki')}</button>
+      </nav>}
     </details>}
   </section>
 }

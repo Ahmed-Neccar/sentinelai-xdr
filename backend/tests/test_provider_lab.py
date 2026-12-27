@@ -79,6 +79,13 @@ class ProviderTests(unittest.TestCase):
 
 
 class ProviderEvidenceTests(unittest.TestCase):
+    def test_all_audit_sources_require_independent_evidence(self):
+        from app.connectors.audit_export import ADAPTERS
+        from app.connectors.provider_lab import missing_provider_evidence
+
+        self.assertEqual(len(PROVIDERS), len(set(PROVIDERS)))
+        self.assertTrue(set(ADAPTERS) <= missing_provider_evidence([]))
+
     def test_external_report_shape(self):
         from app.connectors.provider_lab import missing_provider_evidence as missing
 

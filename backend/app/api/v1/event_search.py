@@ -108,9 +108,9 @@ def summarize(criteria: EventSearch, db: DbDep, actor: Reader) -> dict:
     return {
         "as_of": result["as_of"],
         "matched": result["total"],
-        "summary": f'{result["total"]} matching events. Showing {len(result["items"])} references.',
+        "summary": f"{result['total']} matching events. Showing {len(result['items'])} references.",
         "sources": [
-            {"time": row["event_time"], "href": f'/api/v1/events/{row["id"]}'}
+            {"time": row["event_time"], "href": f"/api/v1/events/{row['id']}"}
             for row in result["items"]
         ],
     }
@@ -120,6 +120,7 @@ class SavedSearch(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=100)
     criteria: EventSearch
+    shared: bool = Field(default=False, strict=True)
 
 
 def _scope(actor: TokenUser) -> dict:
@@ -131,18 +132,20 @@ def save_search(payload: SavedSearch, db: DbDep, actor: Reader) -> dict:
     key = uuid4()
     db.execute(
         text(
-            "INSERT INTO saved_event_searches (id, organization_id, owner_id, name, criteria) "
-            "VALUES (:id, :org, :owner, :name, :criteria)"
+            "INSERT INTO saved_event_searches "
+            "(id, organization_id, owner_id, name, criteria, shared) "
+            "VALUES (:id, :org, :owner, :name, :criteria, :shared)"
         ),
         {
             **_scope(actor),
             "id": str(key),
             "name": payload.name,
+            "shared": payload.shared,
             "criteria": payload.criteria.model_dump_json(),
         },
     )
     db.commit()
-    return {"id": key, **payload.model_dump()}
+    return {"id": key, "owned": True, **payload.model_dump()}
 
 
 @router.get("/saved-searches")
@@ -156,14 +159,14 @@ def saved_searches(
     total = db.scalar(
         text(
             "SELECT count(*) FROM saved_event_searches "
-            "WHERE organization_id=:org AND owner_id=:owner"
+            "WHERE organization_id=:org AND (owner_id=:owner OR shared)"
         ),
         args,
     )
     rows = db.execute(
         text(
-            "SELECT id, name, criteria FROM saved_event_searches "
-            "WHERE organization_id=:org AND owner_id=:owner"
+            "SELECT id, name, criteria, shared, owner_id=:owner FROM saved_event_searches "
+            "WHERE organization_id=:org AND (owner_id=:owner OR shared)"
             " ORDER BY name, id LIMIT :size OFFSET :offset"
         ),
         {**args, "size": size, "offset": (page - 1) * size},
@@ -173,8 +176,14 @@ def saved_searches(
         "page": page,
         "size": size,
         "items": [
-            {"id": key, "name": name, "criteria": EventSearch.model_validate_json(criteria)}
-            for key, name, criteria in rows
+            {
+                "id": key,
+                "name": name,
+                "shared": bool(shared),
+                "owned": bool(owned),
+                "criteria": EventSearch.model_validate_json(criteria),
+            }
+            for key, name, criteria, shared, owned in rows
         ],
     }
 
@@ -190,7 +199,7 @@ def run_saved_search(
     raw = db.scalar(
         text(
             "SELECT criteria FROM saved_event_searches "
-            "WHERE organization_id=:org AND owner_id=:owner"
+            "WHERE organization_id=:org AND (owner_id=:owner OR shared)"
             " AND id=:id"
         ),
         {**_scope(actor), "id": str(key)},

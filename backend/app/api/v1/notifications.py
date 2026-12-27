@@ -24,8 +24,8 @@ class ChannelInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=200)
-    kind: Literal["webhook", "slack", "telegram"]
-    target: dict[str, str] = Field(min_length=1, max_length=2)
+    kind: Literal["webhook", "slack", "telegram", "teams", "email"]
+    target: dict[str, str] = Field(min_length=1, max_length=3)
     min_severity: Severity = "high"
     include_summary: bool = False
     enabled: bool = True
@@ -160,7 +160,10 @@ def queue_test(channel_id: UUID, db: DbDep, actor: AdminUser, request: Request) 
     )
     if pending_tests:
         raise AppError(409, "test_pending", "A test notification is already waiting to be sent")
-    db.add(NotificationDelivery(channel_id=channel.id, kind="test"))
+    delivery = NotificationDelivery(channel_id=channel.id, kind="test")
+    db.add(delivery)
+    db.flush()
+    delivery_id = delivery.id
     write_audit(
         db,
         actor_id=actor.id,
@@ -170,7 +173,28 @@ def queue_test(channel_id: UUID, db: DbDep, actor: AdminUser, request: Request) 
         ip_address=client_ip(request),
     )
     db.commit()
-    return {"channel_id": channel.id, "status": "queued"}
+    return {"channel_id": channel.id, "delivery_id": delivery_id, "status": "queued"}
+
+
+@router.get("/{channel_id}/tests/{delivery_id}")
+def test_receipt(channel_id: UUID, delivery_id: UUID, db: DbDep, _: AdminUser) -> dict:
+    _get(db, channel_id)
+    row = db.scalar(
+        select(NotificationDelivery).where(
+            NotificationDelivery.channel_id == channel_id,
+            NotificationDelivery.id == delivery_id,
+            NotificationDelivery.kind == "test",
+        )
+    )
+    if row is None:
+        raise AppError(404, "test_not_found", "Test notification not found")
+    return {
+        "channel_id": channel_id,
+        "delivery_id": row.id,
+        "status": row.status,
+        "attempts": row.attempts,
+        "sent_at": row.sent_at,
+    }
 
 
 def _view(channel: NotificationChannel, counts: dict[tuple[UUID, str], int]) -> dict:

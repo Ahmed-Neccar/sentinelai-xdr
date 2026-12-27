@@ -5,16 +5,21 @@ import {mkdirSync,statfsSync,writeFileSync,readFileSync,copyFileSync,renameSync,
 import {join,resolve} from 'node:path'
 import {gzipSync,gunzipSync} from 'node:zlib'
 import {pathToFileURL} from 'node:url'
+import {verify} from './candidate.mjs'
 import {bootstrap} from './management.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 
-const files=['management.mjs','commercial.mjs','distribution.mjs']
+const files=['management.mjs','commercial.mjs','distribution.mjs','candidate.mjs']
 const save=(path,data)=>writeFileSync(path,data,{mode:0o600,flag:'wx'})
 const hash=data=>createHash('sha256').update(data).digest('hex')
-export function pack(out) {
-  const bundle=gzipSync(JSON.stringify({version:'1.0',schema:2,
-    files:Object.fromEntries(files.map(f=>[f,readFileSync(new URL(f,import.meta.url),'utf8')]))}))
+export function pack(out, build, manifest) {
+  verify(manifest, build)
+  // Use committed bytes from the verified revision, independent of local edits.
+  const sources = Object.fromEntries(files.map(name => [
+    name, execFileSync('git', ['show', manifest.sha + ':scripts/' + name], {encoding:'utf8'})
+  ]))
+  const bundle = gzipSync(JSON.stringify({version:'1.0',schema:2,manifest,files:sources}))
   save(out,bundle)
   return hash(bundle)
 }
@@ -63,6 +68,9 @@ export function upgrade(root,file,digest,probe=()=>true) {
   assert.equal(hash(bytes),digest)
   const bundle=JSON.parse(gunzipSync(bytes,{maxOutputLength:1024*1024}))
   assert(bundle.version==='1.0' && bundle.schema===2)
+  assert.equal(bundle.manifest.compatibility.schema,'026')
+  assert.deepEqual(Object.keys(bundle.files).sort(),[...files].sort())
+  for(const name of files) assert(typeof bundle.files[name]==='string' && bundle.files[name].length)
   const old=current(root)
   check(old,1)
   const dir=mkdtempSync(join(resolve(root),'release-'))
@@ -77,7 +85,7 @@ export function upgrade(root,file,digest,probe=()=>true) {
     db.exec('BEGIN; ALTER TABLE customers ADD COLUMN active INTEGER NOT NULL DEFAULT 1; PRAGMA user_version=2; COMMIT')
   } finally {db.close()}
   save(join(dir,'previous'),old)
-  assert(probe(dir))
+  assert.equal(probe(dir),true)
   activate(root,dir,2)
 }
 export function rollback(root) {
@@ -94,7 +102,11 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       break
     }
     case 'install': install(root,readFileSync(a),readFileSync(b),c); break
-    case 'pack': console.log(pack(root)); break
+    case 'pack': {
+      const read = file => JSON.parse(readFileSync(file,'utf8'))
+      console.log(pack(root,read(a),read(b)))
+      break
+    }
     case 'upgrade': upgrade(root,a,b); break
     case 'rollback': rollback(root); break
     case 'serve': {
@@ -103,6 +115,6 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       api.server(dir,root).listen(8443,'127.0.0.1')
       break
     }
-    default: throw Error('install DIR CERT KEY HOST | pack FILE | upgrade DIR FILE SHA256 | rollback DIR | serve DIR')
+    default: throw Error('install DIR CERT KEY HOST | pack FILE BUILD_JSON MANIFEST_JSON | upgrade DIR FILE SHA256 | rollback DIR | serve DIR')
   }
 }

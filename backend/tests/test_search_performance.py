@@ -8,8 +8,10 @@ from time import perf_counter_ns
 from uuid import uuid4
 
 import pytest
+from app.core.scale import BUDGET, event_window
 from app.models import SecurityEvent
-from sqlalchemy import insert, update
+from sqlalchemy import create_engine, insert, text, update
+from sqlalchemy.engine import make_url
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 BENCH = os.getenv("SENTINEL_SEARCH_BENCH") == "1"
@@ -96,6 +98,73 @@ def test_event_search(tenant, other_tenant, count):
             print(f"\nBENCH {count} {name} {len(times)} {median(times):.3f} {p95:.3f}")
 
 
+@pytest.mark.skipif(not BENCH, reason="Opt-in PostgreSQL keyset plan rehearsal")
+def test_keyset_query_plan(tenant, other_tenant):
+    ids = _seed(tenant, 10000)
+    # Deliberately include a larger neighboring tenant, with newer events,
+    # rather than assuming an index choice from a mostly single-tenant table.
+    neighbor_count = int(os.getenv("SENTINEL_SEARCH_PLAN_NEIGHBOR", "100000"))
+    assert 1000 <= neighbor_count <= 100000
+    _seed(other_tenant, neighbor_count)
+    # Test-only option: refresh planner stats after the bulk synthetic seed,
+    # without granting ANALYZE/table ownership to the restricted API role.
+    admin_url = os.getenv("SENTINEL_SEARCH_PLAN_ADMIN_DSN")
+    if admin_url:
+        admin, runtime = make_url(admin_url), make_url(os.environ["MFA_TEST_DATABASE_URL"])
+        assert admin.host in ("127.0.0.1", "localhost")
+        assert (admin.host, admin.port, admin.database) == (
+            runtime.host,
+            runtime.port,
+            runtime.database,
+        )
+        engine = create_engine(admin)
+        try:
+            with engine.begin() as db:
+                db.execute(text("ANALYZE security_events"))
+        finally:
+            engine.dispose()
+
+    def summarize(node):
+        result = [(node["Node Type"], node.get("Index Name"))]
+        for child in node.get("Plans", []):
+            result.extend(summarize(child))
+        return result
+
+    plans = []
+    with tenant.session() as db:
+        assert (
+            db.execute(
+                text(
+                    "SELECT 1 FROM pg_indexes WHERE tablename='security_events' "
+                    "AND indexname='event_seek'"
+                )
+            ).scalar_one()
+            == 1
+        )
+        db.execute(text(BUDGET))
+
+        def run(sql, args):
+            plan = db.execute(text("EXPLAIN (ANALYZE, FORMAT JSON) " + sql), args).scalar_one()
+            plans.append((summarize(plan[0]["Plan"]), plan[0]["Execution Time"]))
+            return db.execute(text(sql), args).mappings()
+
+        page = event_window(run, tenant.organization_id, 100)
+        assert [str(row["id"]) for row in page["items"]] == ids[-100:][::-1]
+        assert page["has_more"]
+        last = page["items"][-1]
+        following = event_window(run, tenant.organization_id, 100, (last["event_time"], last["id"]))
+        assert [str(row["id"]) for row in following["items"]] == ids[-200:-100][::-1]
+        print(
+            f"\nKeyset PostgreSQL plans (10,000 + {neighbor_count} neighbor rows, "
+            f"refreshed stats={bool(admin_url)}, execution ms): {plans}"
+        )
+        # Normal planning is workload-dependent. Enforce the endpoint's actual
+        # statement budget above; report indexes rather than forcing the SQL
+        # planner. An independent plan-specific gate can opt into strict use.
+        if os.getenv("SENTINEL_SEARCH_REQUIRE_SEEK") == "1":
+            assert all(any(index == "event_seek" for _, index in plan) for plan, _ in plans), plans
+
+
 @pytest.mark.skipif(
     os.getenv("SENTINEL_SEARCH_TIES") != "1", reason="Opt-in reproducer for issue #48"
 )
@@ -114,7 +183,8 @@ def test_equal_timestamp_pages(tenant):
         seen = []
         for page in range(1, ceil(len(expected) / SIZE) + 1):
             response = tenant.client.get(
-                URL, headers=tenant.headers["analyst"],
+                URL,
+                headers=tenant.headers["analyst"],
                 params={**params, "page_size": SIZE, "page": page},
             )
             assert response.status_code == 200

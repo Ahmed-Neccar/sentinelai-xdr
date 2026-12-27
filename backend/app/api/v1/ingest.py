@@ -19,6 +19,9 @@ from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.licensing import configured as license_configured
+from app.core.licensing import lock as license_lock
+from app.core.licensing import require_ingestion
 from app.core.permissions import ADMIN, ANALYST, INGESTION
 from app.core.scale import FAILED, full
 from app.core.security import hash_password
@@ -57,6 +60,7 @@ ALLOWED_ADAPTERS = {
     "suricata_eve",
     "aws_cloudtrail",
     "azure_activity",
+    "gcp_audit",
     "entra_signin",
 }
 
@@ -85,10 +89,18 @@ class LiveCaptureBatch(BaseModel):
     events: list[dict] = Field(min_length=1, max_length=100)
 
 
+class AppliedPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: UUID
+    batch_size: int = Field(strict=True, ge=1, le=100)
+    flush_seconds: int = Field(strict=True, ge=1, le=60)
+
+
 class LiveCaptureDiagnostics(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     interface: str | None = Field(default=None, max_length=255)
+    applied_policy: AppliedPolicy | None = None
     events_forwarded: int = Field(default=0, ge=0, le=2_000_000_000)
     event_counts: dict[str, int] = Field(default_factory=dict, max_length=16)
     windows_event_ids_configured: list[int] = Field(default_factory=list, max_length=64)
@@ -172,6 +184,7 @@ async def upload(
     data_source_id: UUID | None = Form(default=None),
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> dict:
+    require_ingestion(db, actor.organization_id)
     if adapter not in ALLOWED_ADAPTERS:
         raise AppError(400, "invalid_adapter", "Unknown adapter")
     filename = safe_filename(file.filename or "upload.json")
@@ -215,11 +228,13 @@ async def upload(
         stats={},
     )
     db.add(job)
+    db.flush()  # Assign the job ID within the same transaction as its audit record.
     write_audit(
         db,
         actor_id=actor.id,
         action="ingest.upload",
         target_type="ingestion_job",
+        target_id=str(job.id),
         ip_address=client_ip(request),
         details={"filename": filename, "adapter": adapter},
     )
@@ -233,6 +248,11 @@ async def upload(
 async def start_live_capture(
     payload: LiveCaptureStart, db: DbDep, actor: LiveSensorUser, request: Request
 ) -> dict:
+    # All entitlement-protected ingestion paths acquire the tenant lock before
+    # locking a registration/job. Otherwise a concurrent batch can deadlock
+    # with a reconnect holding the registration's row lock.
+    if license_configured():
+        license_lock(db, actor.organization_id)
     sensor_only = not _can_manage_all_live_sessions(actor)
     if sensor_only and payload.sensor_id is None:
         raise AppError(
@@ -369,6 +389,7 @@ async def start_live_capture(
                 "This sensor already has a recent live session",
             )
 
+    require_ingestion(db, actor.organization_id, enroll=sensor_only and registration is None)
     if source is None:
         source = DataSource(
             name=payload.source_name,
@@ -388,6 +409,8 @@ async def start_live_capture(
     else:
         source.config = {
             **(source.config or {}),
+            # Delivery settings are in memory. A new process must attest again.
+            "policy_applied_at": None,
             "capture_mode": "passive",
             "payload_collection": False,
             "sensor_id": payload.sensor_id,
@@ -471,6 +494,7 @@ async def live_capture_heartbeat(
     if registration is not None:
         registration.last_seen_at = job.last_heartbeat_at
     delivery_policy = None
+    revision = None
     if job.data_source_id is not None:
         source = db.get(DataSource, job.data_source_id, with_for_update=True)
         if source is not None:
@@ -486,6 +510,25 @@ async def live_capture_heartbeat(
                 and candidate.get("sensor_id") == str(registration.sensor_id)
             ):
                 delivery_policy = candidate
+                revision = config.get("policy_revision")
+                ack = payload.applied_policy
+                if (
+                    revision
+                    and ack is not None
+                    and str(ack.revision) == revision
+                    and ack.batch_size == candidate.get("batch_size")
+                    and ack.flush_seconds == candidate.get("flush_seconds")
+                    and not config.get("policy_applied_at")
+                ):
+                    config["policy_applied_at"] = job.last_heartbeat_at.isoformat()
+                    write_audit(
+                        db,
+                        actor_id=actor.id,
+                        action="sensor.policy_applied",
+                        target_type="sensor",
+                        target_id=str(registration.sensor_id),
+                        details={"revision": revision},
+                    )
             source.config = config
     response_actions = _pending_response_actions(db, registration, job.last_heartbeat_at)
     db.commit()
@@ -494,6 +537,7 @@ async def live_capture_heartbeat(
         "last_heartbeat_at": job.last_heartbeat_at,
         "diagnostics_recorded": True,
         "delivery_policy": delivery_policy,
+        "policy_revision": revision,
         # Work for this sensor only, delivered in the response to its own
         # signed request; the server never opens a connection to a host.
         "response_actions": response_actions,
@@ -635,6 +679,72 @@ class DeliveryPolicy(BaseModel):
     flush_seconds: int = Field(ge=1, le=60)
 
 
+class BulkPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sensor_ids: list[UUID] = Field(min_length=1, max_length=100)
+    batch_size: int = Field(strict=True, ge=1, le=100)
+    flush_seconds: int = Field(strict=True, ge=1, le=60)
+
+    @field_validator("sensor_ids")
+    @classmethod
+    def distinct_sensors(cls, values: list[UUID]) -> list[UUID]:
+        if len(values) != len(set(values)):
+            raise ValueError("Duplicate sensor")
+        return values
+
+
+@router.put("/ingest/live/policies/bulk")
+def assign_bulk_policy(payload: BulkPolicy, db: DbDep, actor: AdminUser) -> dict:
+    # Lock registrations in a stable order before sources, as in a signed heartbeat.
+    devices = db.scalars(
+        select(SensorRegistration)
+        .where(
+            SensorRegistration.organization_id == actor.organization_id,
+            SensorRegistration.sensor_id.in_(payload.sensor_ids),
+        )
+        .order_by(SensorRegistration.sensor_id)
+        .with_for_update()
+    ).all()
+    if len(devices) != len(payload.sensor_ids):
+        raise AppError(404, "sensor_not_found", "Registered sensor not found")
+    if any(device.status != "active" for device in devices):
+        raise AppError(409, "sensor_inactive", "All sensors must be active")
+    sources = {
+        src.id: src
+        for src in db.scalars(
+            select(DataSource)
+            .where(
+                DataSource.organization_id == actor.organization_id,
+                DataSource.id.in_([device.data_source_id for device in devices]),
+            )
+            .order_by(DataSource.id)
+            .with_for_update()
+        )
+    }
+    if len(sources) != len(devices):
+        raise AppError(404, "source_not_found", "Sensor data source not found")
+    revision = str(uuid4())
+    policy = payload.model_dump(exclude={"sensor_ids"})
+    for device in devices:
+        source = sources[device.data_source_id]
+        source.config = {
+            **(source.config or {}),
+            "delivery_policy": {**policy, "sensor_id": str(device.sensor_id)},
+            "policy_revision": revision,
+            "policy_applied_at": None,
+        }
+        write_audit(
+            db,
+            actor_id=actor.id,
+            action="sensor.policy_assigned",
+            target_type="sensor",
+            target_id=str(device.sensor_id),
+            details={**policy, "revision": revision},
+        )
+    db.commit()
+    return {"revision": revision, "sensor_ids": payload.sensor_ids}
+
+
 def connection_state(registration, now):
     if registration.status == "revoked":
         return "revoked"
@@ -645,7 +755,7 @@ def connection_state(registration, now):
 
 
 @router.put("/ingest/live/sensors/{sensor_id}/policy")
-def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, _: AdminUser) -> dict:
+def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, actor: AdminUser) -> dict:
     device = db.scalar(
         select(SensorRegistration)
         .where(SensorRegistration.sensor_id == sensor_id)
@@ -658,8 +768,19 @@ def assign_policy(sensor_id: UUID, policy: DeliveryPolicy, db: DbDep, _: AdminUs
     source = db.get(DataSource, device.data_source_id, with_for_update=True)
     if source is None:
         raise AppError(404, "source_not_found", "Sensor data source not found")
+    source.config = {
+        **(source.config or {}), "policy_revision": str(uuid4()), "policy_applied_at": None
+    }
     value = {**policy.model_dump(), "sensor_id": str(sensor_id)}
     source.config = {**(source.config or {}), "delivery_policy": value}
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="sensor.policy_assigned",
+        target_type="sensor",
+        target_id=str(sensor_id),
+        details=policy.model_dump(),
+    )
     db.commit()
     return value
 
@@ -684,6 +805,12 @@ def list_registered_sensors(db: DbDep, _: AdminUser) -> list[dict]:
             ),
             "connection": connection_state(registration, datetime.now(UTC)),
             "delivery_policy": (source.config or {}).get("delivery_policy"),
+            "policy_revision": (source.config or {}).get("policy_revision"),
+            "policy_applied_at": (
+                (source.config or {}).get("policy_applied_at")
+                if registration.status == "active" and registration.public_key
+                else None
+            ),
             "credential_email": email,
             "source_name": source.name,
             "status": registration.status,
@@ -864,6 +991,7 @@ async def ingest_live_batch(
     if job.status != "running" or not job.original_filename.startswith("live-capture:"):
         raise AppError(409, "capture_not_running", "Live capture session is not running")
     _assert_live_session_access(job, actor)
+    require_ingestion(db, actor.organization_id)
     registration = _assert_registered_sensor_session(db, job, actor)
     if registration is not None:
         await _verify_registered_sensor_request(request, registration)
@@ -1189,3 +1317,53 @@ def _job(job: IngestionJob) -> dict:
 def dead_letter(db: DbDep, actor: AdminUser) -> list[dict]:
     rows = db.execute(text(FAILED), {"org": actor.organization_id}).mappings()
     return [dict(row) for row in rows]
+
+
+@router.post("/ingest/dead-letter/{job_id}/replay", status_code=202)
+def replay_failed_job(job_id: UUID, db: DbDep, actor: AdminUser) -> dict:
+    """Retry the original job, retaining its identity and tenant-local deduplication."""
+    require_ingestion(db, actor.organization_id)
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
+        {"tenant": str(actor.organization_id)},
+    )
+    job = db.get(IngestionJob, job_id, with_for_update=True)
+    if job is None:
+        raise AppError(404, "not_found", "Job not found")
+    if job.status != "failed" or not job.stored_path:
+        raise AppError(409, "job_not_replayable", "Job is not a failed stored upload")
+    try:
+        path = Path(job.stored_path)
+        resolved = path.resolve(strict=True)
+        resolved.relative_to(Path(settings.upload_dir).resolve())
+        if path.is_symlink() or not resolved.is_file():
+            raise ValueError
+        if resolved.stat().st_size > settings.max_upload_bytes:
+            raise ValueError
+    except (OSError, ValueError):
+        raise AppError(409, "upload_unavailable", "Stored upload is not available") from None
+    if full(lambda sql, args: db.execute(text(sql), args), actor.organization_id):
+        raise AppError(429, "queue_full", "Upload queue at capacity")
+    job.status = "queued"
+    job.error = None
+    job.started_at = job.completed_at = None
+    write_audit(
+        db,
+        actor_id=actor.id,
+        action="ingest.replay_requested",
+        target_type="ingestion_job",
+        target_id=str(job_id),
+    )
+    db.commit()
+    try:
+        enqueue_ingestion(job_id, actor.organization_id)
+    except Exception as exc:  # noqa: BLE001 - avoid leaking queue errors
+        failed = db.get(IngestionJob, job_id, with_for_update=True)
+        if failed is not None and failed.status == "queued":
+            failed.status = "failed"
+            failed.error = "Replay could not be queued"
+            failed.completed_at = datetime.now(UTC)
+            db.commit()
+        raise AppError(503, "replay_queue_unavailable", "Replay could not be queued") from exc
+    db.refresh(job)
+    return _job(job)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from hashlib import sha256
 from typing import Any
 
 from pydantic import ValidationError
@@ -93,8 +94,11 @@ def normalize_generic(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
         "host_id": _clip(first(raw.get("host_id"), raw.get("host"), raw.get("hostname"))),
         "severity": parse_severity(raw.get("severity")),
         "attributes": {
-            **({"event_family": COVERAGE_V1[str(event_type).strip()]}
-               if str(event_type).strip() in COVERAGE_V1 else {}),
+            **(
+                {"event_family": COVERAGE_V1[str(event_type).strip()]}
+                if str(event_type).strip() in COVERAGE_V1
+                else {}
+            ),
             "file_name": _clip(raw.get("file_name")),
             "identity_id": _clip(raw.get("identity_id")),
             "username": _clip(raw.get("username")),
@@ -329,6 +333,40 @@ def normalize_azure_activity(raw: dict[str, Any], row_number: int) -> dict[str, 
     return normalized
 
 
+def normalize_gcp_audit(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
+    payload = _dict_or_empty(raw.get("protoPayload"))
+    auth = _dict_or_empty(payload.get("authenticationInfo"))
+    metadata = _dict_or_empty(payload.get("requestMetadata"))
+    status = _dict_or_empty(payload.get("status"))
+    action, event_id, log_name = payload.get("methodName"), raw.get("insertId"), raw.get("logName")
+    if not all(isinstance(value, str) and value for value in (action, event_id, log_name)):
+        raise RowError(row_number, "Google audit entry requires methodName, insertId and logName")
+    timestamp = parse_dt(raw.get("timestamp"))
+    if timestamp is None:
+        raise RowError(row_number, "Google audit entry requires timestamp")
+    # insertId is unique only within its log/timestamp scope.
+    dedup = sha256(json.dumps([log_name, timestamp.isoformat(), event_id]).encode()).hexdigest()
+    normalized = normalize_generic(
+        {
+            "event_time": timestamp.isoformat(),
+            "event_type": "cloud.gcp.audit",
+            "source_name": "gcp.audit",
+            "src_ip": parse_ip(metadata.get("callerIp")),
+            "action": action,
+            "actor": auth.get("principalEmail"),
+            "username": auth.get("principalEmail"),
+            "service": payload.get("serviceName"),
+            "resource_id": payload.get("resourceName"),
+            "outcome": "failure" if status.get("code") else "success",
+            "dedup_key": f"gcp-audit:{dedup}",
+        },
+        row_number,
+    )
+    normalized["attributes"]["adapter"] = "gcp_audit"
+    # Keep only curated fields; arbitrary request/response bodies are not event evidence.
+    return normalized
+
+
 def normalize_entra_signin(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
     status = _dict_or_empty(raw.get("status"))
     device = _dict_or_empty(raw.get("deviceDetail"))
@@ -440,6 +478,7 @@ ADAPTERS = {
     "suricata_eve": normalize_suricata_eve,
     "aws_cloudtrail": normalize_aws_cloudtrail,
     "azure_activity": normalize_azure_activity,
+    "gcp_audit": normalize_gcp_audit,
     "entra_signin": normalize_entra_signin,
 }
 
