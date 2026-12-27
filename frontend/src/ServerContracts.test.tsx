@@ -14,14 +14,14 @@ const view={host:'demo',range:'24h' as const,query:' auth ',severity:'high',type
 const click=(name:string)=>fireEvent.click(screen.getByText(name))
 
 it('saves private server criteria, reruns them under current credentials and confirms deletion',async()=>{
- const item={id:'one',name:'Demo',criteria:{range:'24h'}}
+ const item={owned:true,id:'one',name:'Demo',criteria:{range:'24h'}}
  const page={items:[item],page:1,size:10,total:1}
  request.mockResolvedValueOnce(item).mockResolvedValueOnce(page)
    .mockResolvedValueOnce({total:1,as_of:'2026-01-01T00:01Z',items:[{id:'sample',event_type:'login',event_time:'2026-01-01T00:00Z'}]})
    .mockResolvedValueOnce({deleted:true}).mockResolvedValueOnce({...page,total:0,items:[]})
  render(<ServerSearches tr={false} view={view}/>)
  click('My server searches')
- fireEvent.change(screen.getByLabelText('Private search name'),{target:{value:'Demo'}})
+ fireEvent.change(screen.getByLabelText('Search name'),{target:{value:'Demo'}})
  click('Save filters on server')
  await screen.findByText('Private search saved.')
  expect(request).toHaveBeenNthCalledWith(1,'/saved-searches',{method:'POST',body:JSON.stringify({name:'Demo',criteria:{range:'24h',host:'demo',type:null,severity:'high',query:'auth'}})})
@@ -33,7 +33,7 @@ it('saves private server criteria, reruns them under current credentials and con
  expect(request).toHaveBeenCalledTimes(3)
  confirm.mockReturnValue(true)
  click('Delete · Demo')
- await screen.findByText('No private searches.')
+ await screen.findByText('No searches.')
  expect(request).toHaveBeenNthCalledWith(4,'/saved-searches/one',{method:'DELETE'})
 })
 
@@ -41,10 +41,10 @@ it('does not silently drop an unsupported source filter or expose a failed reque
  request.mockRejectedValue(Error('internal'))
  render(<ServerSearches tr view={{...view,source:'local label'}}/>)
  click('Sunucudaki aramalarım')
- fireEvent.change(screen.getByLabelText('Özel arama adı'),{target:{value:'test'}})
+ fireEvent.change(screen.getByLabelText('Arama adı'),{target:{value:'test'}})
  click('Filtreleri sunucuya kaydet')
  expect(request).not.toHaveBeenCalled()
- click('Özel aramaları yenile')
+ click('Aramaları yenile')
  await screen.findByText(/İstek başarısız/)
  expect(document.body.textContent).not.toContain('internal')
 })
@@ -75,4 +75,34 @@ it.each(['tr','en'] as const)('calculates heartbeat and connector delays against
  await screen.findByText(/17 (min|dk)/)
  screen.getByText(/23 (min|dk)/)
  screen.getByText(/Son 24 saatte|Messages queued/)
+})
+
+import {RecoveryJobs} from './RecoveryJobs'
+it.each([true,false])('separates request and approval tr=%s',async tr=>{
+ vi.spyOn(window,'confirm').mockReturnValue(true)
+ const id='00000000-1111-4222-8333-444444444444'
+ const job={id,requester:'a',operation:'backup',status:'requested'}
+ request.mockResolvedValueOnce(job).mockResolvedValueOnce({...job,approver:'b',status:'approved'})
+ const {rerender}=render(<RecoveryJobs actor="a" tr={tr}/>)
+ click(tr?'Kurtarma talepleri':'Recovery requests')
+ click(tr?'Yedekleme talep et':'Request backup')
+ await screen.findByText(/Requested|Talep edildi/)
+ const approve=tr?'Talebi onayla':'Approve request'
+ expect(screen.queryByText(approve)).toBeNull()
+ rerender(<RecoveryJobs actor="b" tr={tr}/>)
+ click(approve)
+ await screen.findByText(/Approved|Onaylandı/)
+ expect(request).toHaveBeenLastCalledWith('/recovery-jobs/'+id+'/approve',{method:'POST'})
+})
+it('shares only by consent and hides deletion for other owners',async()=>{
+ vi.spyOn(window,'confirm').mockReturnValue(true)
+ request.mockResolvedValueOnce({}).mockResolvedValueOnce({items:[{id:'x',name:'Shared item',shared:true,owned:false,criteria:{range:'24h'}}],total:1,page:1,size:10})
+ render(<ServerSearches tr={false} view={view}/>)
+ click('My server searches')
+ fireEvent.change(screen.getByLabelText('Search name'),{target:{value:'Demo'}})
+ click('Share with organization')
+ fireEvent.submit(screen.getByLabelText('Search name').closest('form')!)
+ await screen.findByText('Shared item')
+ expect(screen.queryByText('Delete · Shared item')).toBeNull()
+ expect(request).toHaveBeenCalledWith('/saved-searches',expect.objectContaining({body:expect.stringContaining('"shared":true')}))
 })

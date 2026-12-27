@@ -29,7 +29,12 @@ def test_notification_channel_crud_and_test_queue(tenant) -> None:
     )
     assert patched.status_code == 200 and patched.json()["min_severity"] == "critical"
 
-    assert client.post(f"{url}/test", headers=admin).status_code == 202
+    queued = client.post(f"{url}/test", headers=admin)
+    assert queued.status_code == 202
+    receipt = f"{url}/tests/{queued.json()['delivery_id']}"
+    assert client.get(receipt, headers=h["analyst"]).status_code == 403
+    assert client.get(receipt, headers=admin).json()["status"] == "pending"
+    assert client.get(f"{url}/tests/{channel['id']}", headers=admin).status_code == 404
     assert client.post(f"{url}/test", headers=admin).status_code == 409
     client.patch(url, headers=admin, json={"enabled": False})
     assert client.post(f"{url}/test", headers=admin).status_code == 409

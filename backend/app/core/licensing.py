@@ -29,12 +29,23 @@ def configured() -> bool:
     return bool(os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"))
 
 
-def verified_snapshot(site: UUID, body: str, signature: str) -> dict[str, Any]:
+def verified_snapshot(
+    site: UUID, body: str, signature: str, *, stored: bool = False
+) -> dict[str, Any]:
     try:
         key = Ed25519PublicKey.from_public_bytes(
             base64.b64decode(os.environ["SENTINEL_LICENSE_PUBLIC_KEY"], validate=True)
         )
-        key.verify(base64.b64decode(signature, validate=True), body.encode("utf-8"))
+        sig = base64.b64decode(signature, validate=True)
+        try:
+            key.verify(sig, body.encode())
+        except InvalidSignature:
+            if not stored:
+                raise
+            previous = os.environ["SENTINEL_LICENSE_PREVIOUS_PUBLIC_KEY"]
+            Ed25519PublicKey.from_public_bytes(base64.b64decode(previous, validate=True)).verify(
+                sig, body.encode()
+            )
         value = json.loads(body)
     except (KeyError, ValueError, TypeError, binascii.Error, InvalidSignature):
         raise AppError(422, "invalid_license", "License signature or document is invalid") from None
@@ -135,9 +146,9 @@ def status(db: Session, site: UUID) -> dict[str, Any]:
     if row is None:
         return {**result, "phase": "inactive"}
     state = row.value
-    license = verified_snapshot(site, state["body"], state["signature"])
+    license = verified_snapshot(site, state["body"], state["signature"], stored=True)
     now = _now()
-    if now < state["observed_at"]:
+    if state["revision"] != license["revision"] or now < state["observed_at"]:
         return {**result, "phase": "clock_rollback", "revision": license["revision"]}
     row.value = {**state, "observed_at": now}
     if license["kind"] == "revoke":
