@@ -1,6 +1,6 @@
 import {it,expect,vi,afterEach} from 'vitest'
 import {render,screen,cleanup,fireEvent as f,waitFor} from '@testing-library/react'
-import {Explore,Timeline} from './Explore'
+import {Explore,Timeline,createExploreSearch} from './Explore'
 import {CaseDetail} from './App'
 import {api} from './services/http'
 vi.mock('./services/http',async original=>({...await original<object>(),api:vi.fn()}))
@@ -85,4 +85,62 @@ it('shows English source errors and stale data without claiming a successful ref
  f.click(screen.getByText('Load sources'))
  await screen.findByText(/Source failed.*Data may be stale/)
  expect(screen.queryByText(/✓ Loaded/)).toBeNull()
+})
+
+function searchHarness(){
+ const controller=createExploreSearch()
+ const setters={status:vi.fn(),wait:vi.fn(),fail:vi.fn(),update:vi.fn(),stamp:vi.fn(),expire:vi.fn()}
+ const clear=()=>Object.values(setters).forEach(spy=>spy.mockClear())
+ const start=()=>{
+  const pending=Array.from({length:4},()=>{
+   let resolve!:(v:any)=>void,reject!:(e:Error)=>void
+   const promise=new Promise<any>((yes,no)=>{resolve=yes;reject=no})
+   return {promise,resolve,reject}
+  })
+  let index=0
+  const load=vi.fn(()=>pending[index++].promise)
+  const done=controller.search(load,[],(_tu,en)=>en,setters)
+  expect(load.mock.calls).toHaveLength(4)
+  return {done,settle:async(prefix:string,errors:number[]=[])=>{
+   pending.forEach((p,i)=>errors.includes(i)?p.reject(Error('source failed')):p.resolve({items:[{id:prefix+i}]}))
+   await done
+  }}
+ }
+ const noWrites=()=>Object.values(setters).forEach(spy=>expect(spy).not.toHaveBeenCalled())
+ return {controller,setters,clear,start,noWrites}
+}
+it.each([{errors:[]},{errors:[1]}])('ignores all settled responses after cleanup ($errors)',async({errors})=>{
+ const h=searchHarness(), batch=h.start()
+ h.controller.invalidate()
+ h.clear()
+ await batch.settle('old',errors)
+ h.noWrites()
+})
+it('preserves newer rows when an older batch settles last',async()=>{
+ const h=searchHarness(),old=h.start(),fresh=h.start()
+ await fresh.settle('new')
+ expect(h.setters.update).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({id:'new0'})]))
+ h.clear()
+ await old.settle('old')
+ h.noWrites()
+})
+it('does not clear busy when obsolete failed batch settles before current batch',async()=>{
+ const h=searchHarness(),old=h.start(),fresh=h.start()
+ expect(h.setters.wait).toHaveBeenLastCalledWith(true)
+ h.clear()
+ await old.settle('old',[0,1,2,3])
+ h.noWrites()
+ await fresh.settle('new')
+ expect(h.setters.wait).toHaveBeenLastCalledWith(false)
+})
+it.each([{errors:[],count:4},{errors:[1],count:3}])('commits active search ($count rows)',async({errors,count})=>{
+ const h=searchHarness(),batch=h.start()
+ await batch.settle('active',errors)
+ expect(h.setters.fail).toHaveBeenCalledWith(errors.length>0)
+ expect(h.setters.update).toHaveBeenCalledTimes(1)
+ expect(h.setters.update.mock.calls[0][0]).toHaveLength(count)
+ expect(h.setters.stamp).toHaveBeenCalledTimes(1)
+ expect(h.setters.expire).toHaveBeenCalledWith(false)
+ expect(h.setters.status).toHaveBeenLastCalledWith(errors.length?'':'Loaded')
+ expect(h.setters.wait).toHaveBeenLastCalledWith(false)
 })
