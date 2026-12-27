@@ -32,6 +32,12 @@ test("image SBOMs require all six matching container digests and populated compo
     components:[{name:'demo',version:'1'}]})
   const result=evidence(build,name=>JSON.stringify(report(name)))
   assert.equal(Object.keys(result.reports).length,6)
+  assert.throws(()=>evidence(build,name=>{
+    const bom=report(name)
+    const hash=bom.metadata.component.hashes[0]
+    hash.content=[hash.content]
+    return JSON.stringify(bom)
+  }))
   assert.throws(()=>evidence(build,name=>JSON.stringify({...report(name),components:[]})))
   assert.throws(()=>evidence(build,()=>JSON.stringify(report('backend'))))
   assert.throws(()=>evidence(build,name=>JSON.stringify(report(name)).replace('11111111','00000000')))
