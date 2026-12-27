@@ -32,7 +32,9 @@ def _valid_benchmark(report: object) -> bool:
             return False
         for metric in ("precision", "recall", "f1", "fpr"):
             value = row.get(metric)
-            if type(value) not in (int, float) or not 0 <= value <= 1:
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                return False
+            if not 0 <= value <= 1:
                 return False
     return True
 
