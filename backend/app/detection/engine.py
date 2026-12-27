@@ -25,6 +25,8 @@ def matches(event: dict[str, Any], match: dict[str, Any]) -> bool:
         if isinstance(expected, dict):
             op = expected.get("op", "eq")
             value = expected.get("value")
+            if op in ("contains", "startswith", "endswith") and not isinstance(actual, str):
+                return False
             text = "" if actual is None else str(actual)
             if op == "eq" and actual != value:
                 return False
@@ -75,7 +77,11 @@ def evaluate_rule(spec: dict[str, Any], events: list[dict[str, Any]]) -> list[di
             _first(event.get(field), (event.get("attributes") or {}).get(field))
             for field in group_by
         )
-        if any(part in (None, "") for part in key):
+        # Group dimensions are identifiers, not arbitrary JSON containers.
+        if any(
+            not isinstance(part, (str, int)) or isinstance(part, bool) or part == ""
+            for part in key
+        ):
             continue
         buckets[(ws, key)].append(event)
 

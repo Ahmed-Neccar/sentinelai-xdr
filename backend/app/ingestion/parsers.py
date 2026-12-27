@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Any
 
@@ -150,9 +151,29 @@ def normalize_generic(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
     }
 
 
+def _zeek_byte_count(value: Any, row_number: int, field: str) -> int:
+    if value is None or value == "":
+        return 0
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        try:
+            value = int(value)
+        except ValueError:
+            raise RowError(row_number, f"Invalid Zeek {field}") from None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise RowError(row_number, f"Invalid Zeek {field}")
+    return value
+
+
 def normalize_zeek_conn(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
     orig = _dict_or_empty(raw.get("id"))
-    event_time = parse_dt(raw.get("ts"))
+    timestamp = raw.get("ts")
+    if isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool):
+        try:
+            event_time = datetime.fromtimestamp(timestamp, tz=UTC)
+        except (ValueError, OverflowError, OSError):
+            event_time = None
+    else:
+        event_time = parse_dt(timestamp)
     if event_time is None:
         raise RowError(row_number, "Zeek conn record missing ts")
     return {
@@ -168,7 +189,8 @@ def normalize_zeek_conn(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
         "attributes": {
             "protocol": raw.get("proto"),
             "service": raw.get("service"),
-            "bytes": (raw.get("orig_bytes") or 0) + (raw.get("resp_bytes") or 0),
+            "bytes": _zeek_byte_count(raw.get("orig_bytes"), row_number, "orig_bytes")
+            + _zeek_byte_count(raw.get("resp_bytes"), row_number, "resp_bytes"),
             "conn_state": raw.get("conn_state"),
             "connection_id": _clip(raw.get("uid")),
             "adapter": "zeek.conn",
@@ -508,19 +530,15 @@ def _load_json_like(text: str, max_rows: int) -> list[dict[str, Any]]:
     if not stripped:
         return []
     if stripped.startswith("[") or stripped.startswith("{"):
-        payload = json.loads(stripped)
-        if isinstance(payload, dict):
-            for wrapper in ("events", "Records", "records", "value", "items"):
-                if isinstance(payload.get(wrapper), list):
-                    payload = payload[wrapper]
-                    break
-        if isinstance(payload, dict):
-            payload = [payload]
-        if not isinstance(payload, list):
-            raise ValueError("JSON must be an object, array, or {events: []}")
-        if len(payload) > max_rows:
-            raise ValueError(f"Row count exceeds limit of {max_rows}")
-        return payload
+        try:
+            payload = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            # A JSON-lines stream starts with an object too. Only trailing data
+            # after a complete object is ambiguous; malformed JSON still fails.
+            if not stripped.startswith("{") or exc.msg != "Extra data":
+                raise
+        else:
+            return _unpack_json_payload(payload, max_rows)
     records: list[dict[str, Any]] = []
     for line in stripped.splitlines():
         if not line.strip():
@@ -529,3 +547,18 @@ def _load_json_like(text: str, max_rows: int) -> list[dict[str, Any]]:
             raise ValueError(f"Row count exceeds limit of {max_rows}")
         records.append(json.loads(line))
     return records
+
+
+def _unpack_json_payload(payload: Any, max_rows: int) -> list[dict[str, Any]]:
+    if isinstance(payload, dict):
+        for wrapper in ("events", "Records", "records", "value", "items"):
+            if isinstance(payload.get(wrapper), list):
+                payload = payload[wrapper]
+                break
+    if isinstance(payload, dict):
+        payload = [payload]
+    if not isinstance(payload, list):
+        raise ValueError("JSON must be an object, array, or {events: []}")
+    if len(payload) > max_rows:
+        raise ValueError(f"Row count exceeds limit of {max_rows}")
+    return payload
