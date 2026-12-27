@@ -142,21 +142,22 @@ class AuditTest(unittest.TestCase):
             AuditExport("okta", "other", ["okta.logs.read"]).read(rows, cursor)
 
     def test_existing_pollers_offline(self):
-        import runpy
-        import sys
         from datetime import datetime
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import patch
 
-        modules = {name: MagicMock() for name in ("httpx", "boto3", "botocore", "botocore.config")}
+        from app.connectors.cloud import poll_cloud_events as poll
+
         now = datetime.fromisoformat(T)
-        with patch.dict(sys.modules, modules):
-            poll = runpy.run_module("app.connectors.cloud")["poll_cloud_events"]
-            aws = modules["boto3"].Session.return_value.client.return_value
+        with (
+            patch("app.connectors.cloud.boto3.Session") as session,
+            patch("app.connectors.cloud.httpx.Client") as http_client,
+        ):
+            aws = session.return_value.client.return_value
             row = CASES["aws_cloudtrail"][0]["Records"][0]
             aws.lookup_events.return_value = {"Events": [{"CloudTrailEvent": json.dumps(row)}]}
             keys = {"access_key_id": "demo", "secret_access_key": "demo"}
             self.assertEqual(poll("aws_cloudtrail", {}, keys, now, now), ([row], now, False))
-            client = modules["httpx"].Client.return_value.__enter__.return_value
+            client = http_client.return_value.__enter__.return_value
             response = client.request.return_value
             response.status_code = 200
             config = dict(tenant_id="demo", client_id="demo", subscription_id="demo")

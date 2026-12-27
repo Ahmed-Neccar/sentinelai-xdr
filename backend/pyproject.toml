@@ -8,6 +8,8 @@ readme = "README.md"
 [tool.pytest.ini_options]
 pythonpath = [".", ".."]
 testpaths = ["tests"]
+# The combined tree provides the shared-search and recovery APIs required here.
+python_files = ["test_*.py", "*_test.py", "joint_dashboard.py"]
 filterwarnings = [
   "ignore::DeprecationWarning",
 ]
