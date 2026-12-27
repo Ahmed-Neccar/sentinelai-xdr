@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db.session import set_organization_context
 from app.detection.run import run_detection_for_job
+from app.ingestion.container_events import ContainerRowError
 from app.ingestion.parsers import ADAPTERS, RowError, load_records, validate_normalized_event
 from app.models import DataSource, IngestionJob, SecurityEvent
 
@@ -118,6 +119,10 @@ def process_ingestion_job(
                 normalized = validate_normalized_event(normalizer(raw, index), index)
             except RowError as exc:
                 quarantined.append({"row": exc.row_number, "error": exc.message})
+                continue
+            except ContainerRowError as exc:
+                # Only explicitly classified adapter input errors are row-local.
+                quarantined.append({"row": index, "error": str(exc)})
                 continue
             pending.append(
                 {
