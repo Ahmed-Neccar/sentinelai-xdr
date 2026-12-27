@@ -25,6 +25,10 @@ ORDER BY e.event_time,e.id LIMIT 51
 """
 
 
+def turkish_lower(value: str) -> str:
+    return value.replace("I", "ı").replace("İ", "i").lower()
+
+
 def valid_event_id(value):
     try:
         return str(UUID(str(value))) == str(value)
@@ -63,13 +67,16 @@ def validate_events(rows):
 
 def report(question, org, fetch):
     prompt, _, key = question.strip().replace("İ", "i").lower().removesuffix("?").rpartition(" ")
+    turkish = turkish_lower(question.strip())
+    tr_prompt = turkish.removesuffix("?").rpartition(" ")[0]
     for position, pair in enumerate(PROMPTS):
-        if prompt in pair:
+        if prompt in pair or tr_prompt == pair[0]:
+            prompt = pair[1] if prompt == pair[1] else pair[0]
             index = position
             break
     else:
         return None
-    if not org or len(question) > 160 or str(UUID(key)) != key:
+    if not org or len(question) > 160 or not valid_event_id(key):
         raise ValueError("Invalid alert")
     rows = fetch(SQL, {"org": org, "alert": UUID(key)})
     if not rows:
