@@ -86,3 +86,17 @@ it('shows English source errors and stale data without claiming a successful ref
  await screen.findByText(/Source failed.*Data may be stale/)
  expect(screen.queryByText(/✓ Loaded/)).toBeNull()
 })
+
+it('does not commit a completed search after the view unmounts',async()=>{
+ let resolve!: (value:any)=>void
+ const pending=new Promise<any>(done=>{resolve=done})
+ const load=vi.fn(()=>pending)
+ const view=render(<Explore tr={false} user={user} load={load}/>)
+ f.click(screen.getByText('Global search'))
+ f.click(screen.getByText('Load sources'))
+ await waitFor(()=>expect(load).toHaveBeenCalledTimes(4))
+ view.unmount()
+ resolve({items:[event]})
+ await Promise.resolve()
+ expect(screen.queryByText(/4 results/)).toBeNull()
+})
