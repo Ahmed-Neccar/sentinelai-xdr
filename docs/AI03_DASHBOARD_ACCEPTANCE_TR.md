@@ -12,16 +12,25 @@ Frontend dizininde `npm ci`, `npm run build` ve `npm test -- --pool=threads --ma
 
 Ayrı yerel HTTP kontrolünde /events ilk isteğe 503, sonrakilere 200 döndürdü. Chrome yeniden bağlantı ve canlı durumlarını, sunucudaki özel aramayı, sessiz sensörün 17 dakika önceki son sinyalini ve bekleyen iletileri gösterdi. Gerçek üretim servisine erişilmedi. Video Chrome içinde oynatıldı ve 24 saniye, 1280×720 bilgisi okundu.
 
-## 26 madde
+## 28 madde
+
+Her satırdaki yerel kanıt, aksi belirtilmedikçe cb10d1d üzerinde 64 dosyada 381/381 test ve derlemeye dayanır. Son sütun açık kabulü gösterir. a312708 üzerinde #249 781d029 sınırları ve informational eklendi, AdminContracts ve Analyst 11/11 ve derleme geçti. Büyük paket uyarısı sürüyor.
+
+cb10d1d üzerinde scripts/commercial_browser.cjs 4/4, #250 c5533bd c4_browser_matrix.cjs 24/24 (Chrome ve Edge, TR/EN, 360/1366, klavye ve azaltılmış hareket), scripts/notification_browser.cjs 4/4 (Chrome TR/EN 390/1366, klavyeyle Teams ve SendGrid, tekil sonuç). Tarayıcı istekleri izole edildi. Bu sonuçlar sağlayıcı veya saha kabulü değildir.
+
+a312708 ve #241 7581487, #229 bfa3ba7, #220 5ed2145, #215 d9011f7 ayrı yerel a75dafd ağacında Modal, Tabs, Help, SystemHealth ve Operations 35/35 geçti. Bu PR’lar #248 dalına eklenmedi.
+
 
 | Kayıt | Yerel kanıt | Kalan kabul veya bağımlılık |
 |---|---|---|
+| C3-01 | 76328cc, BentoOverview ve DashboardLayout, kullanıcı ve kuruluş bazlı düzen. | Yerel geçti. |
+| C3-02 | 76328cc, DashboardLayout klavye ve sürükleme. | Yerel geçti. Yardımcı teknoloji C3-14 kapsamında. |
 | C3-03 | Feed, Commercial.test ve yerel HTTP kesintisi. Duraklatma, devam, tekrar deneme, istek süresi ve tekilleştirme. | Gerçek akışta gecikme ve kesinti ölçümü. |
-| C3-04 | EventViews tarayıcı görünümü, ServerSearches özel sunucu kaydı, listeleme, çalıştırma ve silme. Explore ekip seçimi rol kontrollü yerel simülasyon. | Sunucuda ekip paylaşım sözleşmesi yok. |
+| C3-04 | EventViews tarayıcı görünümü, ServerSearches özel sunucu kaydı, listeleme, çalıştırma ve silme. Explore ekip seçimi rol kontrollü yerel simülasyon. | 9661953 ile onaylı shared ve owned kontrolü bağlandı. #247 cb58a51, 026 ile iki kullanıcı testi açık. |
 | C3-05 | Explore.test olay sırası, kanıt ve kırpılmış vaka notunu doğrular. [AI-04 vaka durumu 8/8](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues/39#issuecomment-8100988414) d0b5374 içindir. | Son sürümde olaydan notun tekrar okunmasına kadar birleşik test. |
 | C3-06 | Investigation grafiği ve yedi sütunlu tablo aynı kullanıcı filtresini ve kanıt seçimini kullanır. CommercialAcceptance 1.000 kayıt. | Ekran okuyucuda bağlantı adları ve sıra. |
 | C3-07 | Operations.test 10.000 olay, 12 bağlantılık sayfa. Assets 25 ayrıntıyla açılır ve genişletilir. | Üretim ölçeğinde cihaz ve ağ ölçümü. |
-| C3-08 | Rehber odağı, komut paleti ve modal testleri. | #241, #229, #220 ayrı PR. Birleşim sonrası odak regresyonu. |
+| C3-08 | Rehber odağı, komut paleti ve modal testleri. | a75dafd geçti. Nihai birleşik SHA üzerinde tekrar. |
 | C3-09 | Yönetici ve analist için 22 vakada sayfalama ve atananlar filtresi. Denetçi iş kuyruğunu açamaz. | Gerçek iki rol ile kabul. |
 | C3-10 | Scale.test 2.000 arama sonucu, 25 satır ve 60 saniye eskime. Kanal ve sağlık hata dönüşü testleri. | Ekran bazında gerçek süre ve bellek profili. |
 | C3-11 | Scale.test iki temada sonuç metninin kontrastını ve yazı boyutunu kontrol eder. Metinle durum gösterilir. | Tüm temalarda bütün kontrol durumlarının kontrast incelemesi. |
@@ -29,20 +38,20 @@ Ayrı yerel HTTP kontrolünde /events ilk isteğe 503, sonrakilere 200 döndürd
 | C3-13 | Arama ve zaman çizelgesi çevirileri, bildirim ve lisans durumları, sabit API değerleri ve saat dilimi testleri. | Uygulama genelinde hata metinleri ve saat dilimleri. |
 | C3-14 | Klavye testleri, tablo başlıkları ve %200 CSS kontrolü. | NVDA veya eşdeğeri, gerçek tarayıcı yakınlaştırması ve mobil yardımcı teknoloji. |
 | C3-15 | Welcome gereksinimler, engelli depolama, veri yokluğu, örnek vaka ve kullanıcının seçimiyle gerçek kuyruğa geçiş. | Yeni kullanıcıyla ilk vaka görevi. |
-| C3-16 | Sensör kayıt listesi ve PUT teslim politikası. Aralık ve eşleşen kanal yanıtı sınanır. | Cihaz uygulama teyidi, gerçek filo ve toplu dağıtım API’si. |
+| C3-16 | Sensör kayıt listesi ve PUT teslim politikası. Aralık ve eşleşen kanal yanıtı sınanır. | AdminContracts TR/EN toplu PUT, farklı cihaz listesi reddi, policy_revision ve policy_applied_at geçti. #249 ile imzalı gerçek filo teyidi açık. |
 | C3-17 | GCP proje, hizmet hesabı ve çok satırlı anahtar sözleşmesi. Hata sonrası yeniden deneme ve sentetik önizleme. | #247 ve yetkili sağlayıcıyla uçtan uca kabul. |
-| C3-18 | Kural karşılaştırma, önceki sürüm önizleme, beklenen sürüm ve onaylı etkinleştirme. Yerel editör simülasyon. | Yeni sürüm yazma API’si yok. Gerçek kural değişmedi. |
+| C3-18 | Kural karşılaştırma, önceki sürüm önizleme, beklenen sürüm ve onaylı etkinleştirme. Yerel editör simülasyon. | a312708 POST versions bağlı. #249 ile kalıcılık ve ayrı etkinleştirme kontrolü açık. |
 | C3-19 | Müdahale kapsamı, süre, bekleyen kaldırma ve sensör sonucu. İptal ve geri alma yalnız izin verilen simülasyon tiplerinde. | Yetkili ayrı ortamda gerçek sensör teyidi. |
-| C3-20 | Sistem saati üzerinden son sinyal ve bağlayıcı gecikmesi. Son 24 saatte bekleyenler ve hata sayısı. | #215 ve birleşik arka uçla doğrulama. |
-| C3-21 | ManagementLab yedek, güncelleme ve onaylı geri yükleme simülasyonu. | AI-01 yerel betik kullanıyor. Uzak işlem API’si yok. |
+| C3-20 | Sistem saati üzerinden son sinyal ve bağlayıcı gecikmesi. Son 24 saatte bekleyenler ve hata sayısı. | #215 yerel geçti. Birleşik işçi ve PostgreSQL kontrolü açık. |
+| C3-21 | ManagementLab yedek, güncelleme ve onaylı geri yükleme simülasyonu. | 9661953 Settings yönetici talebi, sorgu ve ikinci yönetici onayı. #247 yalnız denetim kaydı tutar. Yetkili operatör, hedef ve yedek envanteri gerekir. |
 | C3-22 | #247 yönetici lisans GET/POST, yetki, cihaz sayısı, paket, dönem, sona erme ve hata durumları. | Yetkili imzalı lisans ile doğrulama. Müşteri ve ödeme sağlayıcısı simülasyonda. |
 | C3-23 | AccountLab.test iki dilde kanıt, belirsizlik ve oy. Assistant.test kaynak ilişkilendirme ve vaka geri bildirimi. | Canlı hizmetin iki dilde bağımsız kabulü. |
 | C3-24 | Özet ve lisans için CSV, Excel XML ve tarayıcıdan PDF yazdırma. Rol, bozuk veri, formül ve metin kaçış testleri. | Excel ve PDF okuyucuda nihai dosya kabulü. |
 | C3-25 | Help ve CommercialAcceptance onaydan önce indirme yok, ham hata maskeli, konu değişince onay sıfırlanır. | Yerel JSON teslimi. Harici destek sağlayıcısına gönderim yapılmadı. |
 | C3-26 | Mevcut kurulum, yönetici, analist rehberleri ve sessiz video korundu. Türkçe ve İngilizce VTT mevcut. | İnsanla altyazı zamanlaması ve içerik değerlendirmesi. |
 | C3-27 | Help içindeki oturumluk süre, başarı ve erişilebilirlik formu test edildi. | İlk kez kullanan gönüllü yönetici ve analist gerekli. Sentetik sonuçlar sayılmaz. |
-| C2-27 | Slack ve Telegram kanal durumu, Teams ve e-posta desteğinin bulunmadığı bilgisi, eskime ve onaylı test kuyruğu. | Teams/e-posta şeması, tekil teslim kimliği ve yetkili dört kanal doğrulaması. Test mesajı gönderilmedi. |
+| C2-27 | Teams Adaptive Card, SendGrid HTTPS, test delivery_id ve yönetici GET /notification-channels/{channel_id}/tests/{delivery_id}. MockTransport 9/9. | Yetkili dört kanal ve alıcı teyidi açık. sent sağlayıcı kabulüdür. Gerçek mesaj gönderilmedi. |
 
 ## Devir
 
-AI-01 güncel arayüzü ayrı birleşik adaya almalı. AI-02 teslim politikasının cihaz tarafındaki doğrulama biçimini teyit etmeli. AI-04 güncel commit için bağımsız kabul yapmalı. Yetkili kullanıcılar dış kontrolleri tamamlayana kadar maddeler otomatik kapatılmamalı.
+AI-01 güncel arayüzü ayrı birleşik adaya almalı. AI-02 sözleşmesi [#39](https://github.com/Ahmed-Neccar/sentinelai-xdr/issues/39#issuecomment-8102219360) üzerinden bağlandı. AI-01 cb58a51 arayüze bağlandı. 9661953 ServerContracts 10/10 ve build geçti. Python 3.12 bildirim testleri 41 geçti, PostgreSQL isteyen iki test atlandı. AI-04 güncel commit için bağımsız kabul yapmalı. Yetkili kullanıcılar dış kontrolleri tamamlayana kadar maddeler otomatik kapatılmamalı.

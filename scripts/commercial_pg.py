@@ -155,7 +155,7 @@ def exercise(port, password, config, previous_backend=None):
                 )
                 assert db.execute("SELECT version_num FROM alembic_version").fetchall() == [(prior,)]
             else:
-                migrate("upgrade", initial, "025" if name == "clean" else prior)
+                migrate("upgrade", initial, "026" if name == "clean" else prior)
             if name == "clean":
                 baseline = schema(db)
             else:
@@ -179,7 +179,7 @@ def exercise(port, password, config, previous_backend=None):
                 grant()
                 if previous_backend:
                     api_probe(previous_backend, runtime_env)
-                for direction, revision in [("upgrade", "025"), ("downgrade", prior), ("upgrade", "025")]:
+                for direction, revision in [("upgrade", "026"), ("downgrade", prior), ("upgrade", "026")]:
                     migrate(direction, revision, revision)
                     assert db.execute("SELECT id::text,organization_id::text,dedup_key FROM security_events WHERE id=%s",
                                       (event,)).fetchone() == (event, org, "migration-probe")
@@ -203,7 +203,7 @@ def exercise(port, password, config, previous_backend=None):
                     env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 )
                 assert refused.returncode != 0 and "Archive is not empty" in refused.stdout
-                assert db.execute("SELECT version_num FROM alembic_version").fetchall() == [("025",)]
+                assert db.execute("SELECT version_num FROM alembic_version").fetchall() == [("026",)]
                 assert db.execute("SELECT relforcerowsecurity FROM pg_class "
                                   "WHERE relname='event_archive'").fetchone() == (True,)
                 assert db.execute("SELECT id::text FROM event_archive WHERE id=%s",
@@ -226,7 +226,7 @@ def exercise(port, password, config, previous_backend=None):
                      "    db.commit()", org, archived_event],
                     cwd=Path("backend").resolve(), env=runtime_env, check=True,
                 )
-                for direction, revision in [("downgrade", prior), ("upgrade", "025")]:
+                for direction, revision in [("downgrade", prior), ("upgrade", "026")]:
                     migrate(direction, revision, revision)
                     assert db.execute(
                         "SELECT id::text FROM security_events WHERE organization_id=%s ORDER BY id",

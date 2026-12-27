@@ -149,3 +149,13 @@ def test_signed_lifecycle(tenant, other_tenant, tmp_path, monkeypatch):
             select(AuditLog).where(AuditLog.action == "commercial.license_applied")
         ).all()
         assert {row.details["revision"] for row in rows} == {1, 2, 3, 4, 5}
+    previous = key
+    monkeypatch.setenv("SENTINEL_LICENSE_PREVIOUS_PUBLIC_KEY",
+                       base64.b64encode(previous.public_key().public_bytes_raw()).decode())
+    new_key = Ed25519PrivateKey.generate()
+    monkeypatch.setenv("SENTINEL_LICENSE_PUBLIC_KEY",
+                       base64.b64encode(new_key.public_key().public_bytes_raw()).decode())
+    assert status()["phase"] == "revoked"
+    assert apply(revision=6, kind="revoke").status_code == 422
+    key = new_key
+    assert apply(revision=6, kind="revoke").status_code == 200

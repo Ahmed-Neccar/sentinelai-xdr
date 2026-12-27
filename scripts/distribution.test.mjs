@@ -30,10 +30,10 @@ $c.ExportCertificatePem()
 "---split---"
 $r.ExportPkcs8PrivateKeyPem()
 `],{encoding:'utf8'}).split('---split---').map(x=>x.trim())
-function setup(t, beforeRemove) {
+function setup(t, stop) {
   const tmp=mkdtempSync(resolve('.dist-test-'))
-  t.after(async ()=>{
-    await beforeRemove?.()
+  t.after(async()=>{
+    await stop?.()
     rmSync(tmp,{recursive:true,force:true})
   })
   const root=join(tmp,'site')
@@ -83,6 +83,7 @@ test('C1-22/C1-23 clean installation with verified HTTPS customer API',async t=>
     service.once('error',reject)
     service.listen(0,'127.0.0.1',done)
   })
+
   const admin='Bearer '+readFileSync(join(root,'admin.token'),'utf8')
   const call=(method,path,data,authorization=admin,servername='localhost')=>new Promise((done,reject)=>{
     const req=request({hostname:'127.0.0.1',port:service.address().port,servername,
@@ -130,6 +131,7 @@ test('C1-24 staged migration, health failure and rollback',t=>{
   db.close()
   assert.throws(()=>upgrade(root,file,'invalid'))
   assert.throws(()=>upgrade(root,file,digest,()=>false))
+  assert.throws(()=>upgrade(root,file,digest,async()=>false))
   assert.equal(current(root),old)
   upgrade(root,file,digest)
   for(const [name,v] of [['before.db',1],['commercial.db',2]]) {

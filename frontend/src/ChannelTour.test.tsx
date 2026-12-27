@@ -44,7 +44,7 @@ it('separates unavailable providers, stale channel data and empty configuration'
  render(<Notifications apiRequest={api} language="en" user={{roles:['administrator']}} setError={vi.fn()}/>)
  await screen.findByText('Channels unavailable. Retry.')
  expect(screen.queryByText('No notification channels configured yet.')).toBeNull()
- expect(screen.getAllByText('Unsupported by this API version')).toHaveLength(2)
+ expect(screen.queryByText('Unsupported by this API version')).toBeNull()
  const refresh=()=>fireEvent.click(screen.getByRole('button',{name:'Refresh'}))
  refresh()
  await screen.findByText('Sandbox')
@@ -55,4 +55,21 @@ it('separates unavailable providers, stale channel data and empty configuration'
  refresh()
  await screen.findByText('No notification channels configured yet.')
  expect(api.mock.calls.every(args=>args.length===1)).toBe(true)
+})
+
+it.each(['en','tr'] as const)('checks only the requested receipt in %s',async language=>{
+ vi.spyOn(window,'confirm').mockReturnValue(true)
+ let matches=false
+ const api=vi.fn(async (path:string,init?:RequestInit)=>{
+   if(init?.method==='POST')return {channel_id:'abc',delivery_id:'one',status:'queued'}
+   if(path==='/notification-channels/abc/tests/one')return {channel_id:'abc',delivery_id:matches?'one':'two',status:'sent'}
+   return [{id:'abc',kind:'teams',enabled:true,name:'Training',min_severity:'high',sent:99,pending:0,failed:0}]
+ })
+ render(<Notifications apiRequest={api} language={language} user={{roles:['administrator']}} setError={vi.fn()}/>)
+ fireEvent.click(await screen.findByRole('button',{name:/send test|deneme gönder/i}))
+ const retry=await screen.findByRole('button',{name:/Status unknown|Durum bilinmiyor/})
+ matches=true
+ fireEvent.click(retry)
+ await screen.findByText(/Recipient unconfirmed|Alıcı teyidi yok/)
+ expect(api.mock.calls.filter(([,init])=>init?.method==='POST')).toHaveLength(1)
 })
