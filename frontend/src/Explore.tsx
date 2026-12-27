@@ -8,6 +8,33 @@ const empty = {text:'',host:'',severity:'',kind:''}
 const sources = ['events','hosts','cases','detections']
 const account = (r:Row)=>String(r.user_name || r.username || r.attributes?.user_name || r.attributes?.username || r.attributes?.user || '—')
 
+// Shared by the UI and regression tests; callbacks are the actual state setters.
+export function createExploreSearch(){
+  const latestSearch={current:0}
+  return {
+    invalidate:()=>{latestSearch.current++},
+    async search(load:(url:string)=>Promise<any>, rows:Row[], t:(tu:string,en:string)=>string,
+      {status,wait,fail,update,stamp,expire}:{status:(v:string)=>void;wait:(v:boolean)=>void;fail:(v:boolean)=>void;update:(v:Row[])=>void;stamp:(v:number)=>void;expire:(v:boolean)=>void}){
+      const request=++latestSearch.current
+      status('')
+      wait(true)
+      const results=await Promise.allSettled(sources.map(async kind=>{
+        const data=await load('/'+kind+'?page_size=100')
+        return (Array.isArray(data)?data:data.items).map((row:Row)=>({...row,kind}))
+      }))
+      if(request!==latestSearch.current)return
+      fail(results.some(r=>r.status==='rejected'))
+      if(results.some(r=>r.status==='fulfilled')){
+        update(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
+        stamp(Date.now())
+        expire(false)
+      }else if(rows.length)expire(true)
+      status(results.every(r=>r.status==='fulfilled')?t('Yüklendi','Loaded'):'')
+      wait(false)
+    }
+  }
+}
+
 export function Timeline({events,tr=true}:{events:Row[],tr?:boolean}) {
   const [selected,select] = useState<string>()
   const rows = [...events].sort((a,b)=>Date.parse(a.event_time)-Date.parse(b.event_time))
@@ -50,8 +77,8 @@ export function Explore({user,load,tr=true}:{user:User;tr?:boolean;load:(url:str
   const [message,status]=useState('')
   const [rows,update]=useState<Row[]>([])
   const [busy,wait]=useState(false)
-  const latestSearch=useRef(0)
-  useEffect(()=>()=>{latestSearch.current++},[])
+  const searchController=useRef(createExploreSearch())
+  useEffect(()=>()=>searchController.current.invalidate(),[])
   function read():Saved[]{
     const data=JSON.parse(localStorage.getItem(key)||'[]')
     if(!Array.isArray(data))throw Error()
@@ -78,24 +105,7 @@ export function Explore({user,load,tr=true}:{user:User;tr?:boolean;load:(url:str
     return ()=>clearTimeout(timer)
   },[loaded])
   useEffect(()=>go(0),[q,rows])
-  async function search(){
-    const request=++latestSearch.current
-    status('')
-    wait(true)
-    const results=await Promise.allSettled(sources.map(async kind=>{
-      const data=await load('/'+kind+'?page_size=100')
-      return (Array.isArray(data)?data:data.items).map((row:Row)=>({...row,kind}))
-    }))
-    if(request!==latestSearch.current)return
-    fail(results.some(r=>r.status==='rejected'))
-    if(results.some(r=>r.status==='fulfilled')){
-      update(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
-      stamp(Date.now())
-      expire(false)
-    }else if(rows.length)expire(true)
-    status(results.every(r=>r.status==='fulfilled')?t('Yüklendi','Loaded'):'')
-    wait(false)
-  }
+  const search=()=>searchController.current.search(load,rows,t,{status,wait,fail,update,stamp,expire})
   const index=useMemo(()=>rows.map(r=>JSON.stringify(r).toLowerCase()),[rows])
   const term=q.text.trim().toLowerCase()
   const hits=useMemo(()=>rows.filter((r,i)=>(!q.kind||q.kind===r.kind)&&(!q.host||q.host===r.host_id)&&
