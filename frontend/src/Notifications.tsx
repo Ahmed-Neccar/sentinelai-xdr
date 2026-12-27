@@ -238,7 +238,7 @@ function Receipt({id,channel,request,tr}:{
       try {
         const row=await request('/notification-channels/'+encodeURIComponent(channel)+'/tests/'+encodeURIComponent(id))
         if(!active)return
-        if(row?.delivery_id!==id || row.channel_id!==channel || !['pending','sent','failed'].includes(row.status))throw Error()
+        if(row?.delivery_id!==id || row.channel_id!==channel || !['pending','sent','failed','dropped'].includes(row.status))throw Error()
         setStatus(row.status)
         if(row.status==='pending')timer=window.setTimeout(check,5000)
       } catch {
@@ -250,6 +250,7 @@ function Receipt({id,channel,request,tr}:{
   },[channel,id,request,retry])
   return <small style={{overflowWrap:'anywhere'}}>Test {id} · {
     status==='sent' ? (tr?'Sağlayıcı kabul etti. Alıcı teyidi yok.':'Provider accepted. Recipient unconfirmed.')
+    : status==='dropped' ? (tr?'Gönderilmeden kuyruktan çıkarıldı.':'Removed from queue without sending.')
     : status==='failed' ? (tr?'Gönderim başarısız.':'Delivery failed.')
     : status==='pending' ? (tr?'Kuyrukta':'Pending')
     : <button onClick={()=>setRetry(value=>value+1)}>{tr?'Durum bilinmiyor. Yeniden dene':'Status unknown. Retry'}</button>
