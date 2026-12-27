@@ -92,6 +92,7 @@ def _upload(client, org, source, adapter, key, content):
             job.status, job.error, tuple(job.stats.get(name) for name in COUNTS),
             job.stats.get("quarantine_samples", []), bool(job.completed_at),
         )
+        stored_rows = db.scalars(select(SecurityEvent)).all()
         rows = {
             row.dedup_key: (
                 str(row.id), str(row.ingestion_job_id), str(row.data_source_id),
@@ -99,9 +100,9 @@ def _upload(client, org, source, adapter, key, content):
                 row.attributes.get("actor_id") or row.attributes.get("audit_id"),
                 row.event_time.astimezone(UTC).isoformat(), row.schema_version,
             )
-            for row in db.scalars(select(SecurityEvent)).all()
+            for row in stored_rows
         }
-        assert len(rows) == len({row[0] for row in rows.values()})
+        assert len(stored_rows) == len(rows) == len({row[0] for row in rows.values()})
         assert int(db.scalar(text("SELECT current_setting('server_version_num')"))) >= 160000
         assert db.scalar(text(
             "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user"
@@ -165,9 +166,21 @@ def test_container_mixed_upload_is_row_local(tenant, other_tenant, tmp_path, mon
                 assert all(db.get(SecurityEvent, UUID(row[0])) is None
                            for row in valid["rows"].values())
             observations.append((source, first, retry, valid, malformed_file))
+            # Only synthetic metadata; the captured red-test log exposes both tenant snapshots.
+            for label, result in (
+                ("mixed-first", first), ("mixed-retry", retry),
+                ("valid-only", valid), ("bad-json", malformed_file),
+            ):
+                print("AI02_CONTAINER_OBS", json.dumps({
+                    "adapter": adapter, "case": case, "tenant": str(org.organization_id),
+                    "source": source, "attempt": label, "http": result["http"],
+                    "job_id": result["job_id"], "job": result["job"],
+                    "source_error": result["source_error"], "db_count": len(result["rows"]),
+                    "ids": {key: row[:2] for key, row in result["rows"].items()},
+                }, sort_keys=True))
 
     # Check the valid-only and whole-file failure controls even on the unfixed source.
-    for source, first, retry, valid, malformed_file in observations:
+    for source, _first, _retry, valid, malformed_file in observations:
         assert valid["http"] == 202 and valid["job"][0] == "completed", observations
         assert valid["job"][1] is None and valid["job"][3] == []
         assert set(valid["rows"]) == set(expected), observations
