@@ -137,7 +137,9 @@ def visible(t, x, y, role):
     ):
         assert [row["id"] for row in get(route, payload).json()["items"]] == x.events
     # Interleave tenant requests with explicit foreign marker, ID and owner checks.
-    empty = get("/event-search", {"range": "all", "query": y.marker}).json()
+    # The response echoes caller-supplied criteria; only matched rows are data.
+    empty = read(t, h, "/event-search", {"range": "all", "query": y.marker}).json()
+    assert empty["criteria"]["query"] == y.marker
     assert empty["total"] == 0 and empty["items"] == []
     assert get("/events/" + x.events[0]).json()["host_id"] == x.marker
     saved = {row["id"]: row["owned"] for row in get("/saved-searches").json()["items"]}
