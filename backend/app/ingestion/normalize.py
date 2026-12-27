@@ -26,7 +26,10 @@ def parse_dt(value: Any) -> datetime | None:
             return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
+    try:
+        return dt.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
 
 
 def parse_ip(value: Any) -> str | None:
@@ -39,11 +42,11 @@ def parse_ip(value: Any) -> str | None:
 
 
 def parse_port(value: Any) -> int | None:
-    if value in (None, ""):
+    if isinstance(value, bool) or not isinstance(value, int | str):
         return None
     try:
         port = int(value)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     if 0 <= port <= 65535:
         return port
