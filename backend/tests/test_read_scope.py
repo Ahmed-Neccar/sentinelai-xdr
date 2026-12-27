@@ -6,8 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
-
 from app.core.config import settings
 from app.core.security import create_access_token, decode_token
 from app.detection.ml import status
@@ -20,6 +18,7 @@ from app.models.entities import (
     User,
     UserRole,
 )
+from sqlalchemy import select
 
 API = "/api/v1"
 
