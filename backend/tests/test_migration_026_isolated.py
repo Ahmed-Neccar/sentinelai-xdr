@@ -27,8 +27,10 @@ DENIAL = "Preserve recovery requests and sharing metadata before downgrade"
 
 @contextmanager
 def cluster():
-    with TemporaryDirectory(prefix="pg026-") as directory:
-        assert Path(directory).stat().st_mode & 0o077 == 0
+    with TemporaryDirectory(prefix="pg026-") as private:
+        assert Path(private).stat().st_mode & 0o077 == 0
+        directory = str(Path(private) / "socket")
+        Path(directory).mkdir(mode=0o700)
         name = f"pg026-{uuid4().hex}"
 
         def run(tool, *args):
@@ -85,7 +87,9 @@ def lab(monkeypatch):
         monkeypatch.setattr(settings, "migration_database_url", url("sentinel_migrator"))
         engine = create_engine(url("sentinel_runtime"), poolclass=NullPool)
         with engine.connect() as db:
-            assert db.scalar(text("SHOW unix_socket_directories")) == "/var/run/postgresql"
+            assert db.execute(text(
+                "SELECT current_database(),current_user,inet_server_addr()"
+            )).one() == ("lab026", "sentinel_runtime", None)
         yield cfg, engine
 
 
