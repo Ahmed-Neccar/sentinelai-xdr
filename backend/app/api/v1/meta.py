@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, true
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbDep, client_ip, require_roles
@@ -48,40 +48,52 @@ class SettingsPatch(BaseModel):
 
 @router.get("/dashboard/summary")
 def dashboard(db: DbDep, _: Reader) -> dict:
-    events = db.scalar(select(func.count()).select_from(SecurityEvent)) or 0
-    detections = db.scalar(select(func.count()).select_from(Detection)) or 0
-    open_cases = (
-        db.scalar(
-            select(func.count()).select_from(Case).where(Case.status.in_(("new", "investigating")))
-        )
-        or 0
+    # Under READ COMMITTED, separate statements can see different ingest commits.
+    # Keep totals, severity buckets and the newest event/receipt pair in one snapshot.
+    totals = select(
+        select(func.count()).select_from(SecurityEvent).scalar_subquery().label("events"),
+        select(func.count())
+        .select_from(Case)
+        .where(Case.status.in_(("new", "investigating")))
+        .scalar_subquery()
+        .label("open_cases"),
+    ).subquery()
+    newest = (
+        select(SecurityEvent.event_time, SecurityEvent.ingested_at)
+        .order_by(SecurityEvent.event_time.desc(), SecurityEvent.ingested_at.desc())
+        .limit(1)
+        .subquery()
     )
-    sev_rows = db.execute(
-        select(Detection.severity, func.count()).group_by(Detection.severity)
+    buckets = (
+        select(Detection.severity, func.count().label("amount"))
+        .group_by(Detection.severity)
+        .subquery()
+    )
+    # The single totals row survives even when events or detections are empty.
+    rows = db.execute(
+        select(totals, newest, buckets)
+        .select_from(totals.outerjoin(newest, true()).outerjoin(buckets, true()))
     ).all()
+    snapshot = rows[0]
+    distribution = {row.severity: row.amount for row in rows if row.severity is not None}
     queued, oldest = db.execute(
         select(func.count(), func.min(IngestionJob.created_at)).where(
             IngestionJob.status == "queued"
         )
     ).one()
-    newest = db.execute(
-        select(SecurityEvent.event_time, SecurityEvent.ingested_at)
-        .order_by(SecurityEvent.event_time.desc(), SecurityEvent.ingested_at.desc())
-        .limit(1)
-    ).first()
     jobs = db.scalars(select(IngestionJob).order_by(IngestionJob.created_at.desc()).limit(8)).all()
     return {
         "generated_at": datetime.now(UTC),
-        "event_count": events,
+        "event_count": snapshot.events,
         "ingestion": {
             "queued": queued,
             "oldest_queued_at": oldest,
-            "latest_event_at": newest.event_time if newest else None,
-            "latest_ingested_at": newest.ingested_at if newest else None,
+            "latest_event_at": snapshot.event_time,
+            "latest_ingested_at": snapshot.ingested_at,
         },
-        "detection_count": detections,
-        "open_cases": open_cases,
-        "severity_distribution": {row[0]: row[1] for row in sev_rows},
+        "detection_count": sum(distribution.values()),
+        "open_cases": snapshot.open_cases,
+        "severity_distribution": distribution,
         "recent_jobs": [
             {
                 "id": j.id,
