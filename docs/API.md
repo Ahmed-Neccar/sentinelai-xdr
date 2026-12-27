@@ -13,6 +13,20 @@ Interactive docs in Compose: `http://127.0.0.1:8001/docs` (OpenAPI). For a host-
 - No stack traces in bodies
 - Rate limits: login and ingest are stricter than read endpoints
 
+## Development automation sandbox
+
+The development-only `/automation` routes simulate offline examples in one API process.
+Each process keeps its own tenant-scoped plans, runs and audit history in memory.
+A retry for an existing sample on the same active playbook version returns the stored
+result in that process. Another worker or a restarted server has no shared record.
+An unknown version returns 409 `stale` on simulation. Rollback without a successful
+run returns 409 `invalid_run`. Recreating a plan can reuse version and artifact IDs.
+
+Check the run status even on HTTP 200. A failed simulation can return `failed`.
+Rollback marks local simulated artifacts void. These records provide no durable audit
+trail, cross-worker deduplication or device recovery. The separate case response
+workflow has its own records and approval rules.
+
 ## Status codes
 
 | Code | When |
