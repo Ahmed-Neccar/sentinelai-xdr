@@ -1,4 +1,4 @@
-import {useState,useMemo,useEffect} from 'react'
+import {useState,useMemo,useEffect,useRef} from 'react'
 
 type Row = Record<string,any>
 type User = {id:string;organization_id:string;roles:string[]}
@@ -50,6 +50,8 @@ export function Explore({user,load,tr=true}:{user:User;tr?:boolean;load:(url:str
   const [message,status]=useState('')
   const [rows,update]=useState<Row[]>([])
   const [busy,wait]=useState(false)
+  const latestSearch=useRef(0)
+  useEffect(()=>()=>{latestSearch.current++},[])
   function read():Saved[]{
     const data=JSON.parse(localStorage.getItem(key)||'[]')
     if(!Array.isArray(data))throw Error()
@@ -77,12 +79,14 @@ export function Explore({user,load,tr=true}:{user:User;tr?:boolean;load:(url:str
   },[loaded])
   useEffect(()=>go(0),[q,rows])
   async function search(){
+    const request=++latestSearch.current
     status('')
     wait(true)
     const results=await Promise.allSettled(sources.map(async kind=>{
       const data=await load('/'+kind+'?page_size=100')
       return (Array.isArray(data)?data:data.items).map((row:Row)=>({...row,kind}))
     }))
+    if(request!==latestSearch.current)return
     fail(results.some(r=>r.status==='rejected'))
     if(results.some(r=>r.status==='fulfilled')){
       update(results.flatMap(r=>r.status==='fulfilled'?r.value:[]))
