@@ -110,7 +110,7 @@ def seed(engine):
             db.execute(Organization.__table__.insert().values(id=org, slug=name, name=name))
             db.execute(User.__table__.insert().values(
                 organization_id=org, id=owner, email=f"{name}@example.test",
-                hashed_password="disabled-fixture",
+                hashed_password=uuid4().hex,
             ))
             db.execute(text(
                 "INSERT INTO saved_event_searches (organization_id,id,owner_id,name,criteria) "
@@ -133,6 +133,11 @@ def verify(engine, rows, revision, shared=None):
         )) == int(revision == "026")
         if revision == "026":
             assert db.scalar(text("SELECT count(*) FROM recovery_jobs")) == 0
+            assert db.execute(text(
+                "SELECT is_nullable,column_default FROM information_schema.columns "
+                "WHERE table_schema='public' AND table_name='saved_event_searches' "
+                "AND column_name='shared'"
+            )).one() == ("NO", "false")
             assert db.scalar(text(
                 "SELECT count(*) FROM pg_class WHERE relname IN "
                 "('saved_event_searches','recovery_jobs') AND relrowsecurity "
@@ -193,12 +198,15 @@ def test_refuse_loss(lab, blocker):
     with pytest.raises(DBAPIError, match=DENIAL) as exc:
         command.downgrade(cfg, "025")
     assert exc.value.orig.sqlstate == "P0001"
-    command.upgrade(cfg, "026")
-    verify(engine, rows, "026", org if blocker == "shared" else None)
-    with scoped(engine, org) as db:
-        assert db.execute(text("SELECT * FROM recovery_jobs")).all() == before
-    with scoped(engine, rows[0][0]) as db:
-        assert db.scalar(text("SELECT count(*) FROM recovery_jobs")) == 0
+    # A refused downgrade must be atomic even before the next Alembic invocation.
+    for repeat in (False, True):
+        if repeat:
+            command.upgrade(cfg, "026")
+        verify(engine, rows, "026", org if blocker == "shared" else None)
+        with scoped(engine, org) as db:
+            assert db.execute(text("SELECT * FROM recovery_jobs")).all() == before
+        with scoped(engine, rows[0][0]) as db:
+            assert db.scalar(text("SELECT count(*) FROM recovery_jobs")) == 0
 
 
 def test_constraints_and_scope(lab):
