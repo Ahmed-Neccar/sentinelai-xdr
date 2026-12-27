@@ -16,6 +16,18 @@ def test_saved_search_access_and_replay(tenant, other_tenant):
     replay = client.post(path + "/run?page=2&size=1", headers=actor).json()
     assert replay["page"] == 2 and replay["criteria"]["host"] == "synthetic"
     assert client.delete(path, headers=actor).status_code == 200
+    shared = client.post(base, headers=actor, json={**payload, "shared": True})
+    assert shared.status_code == 201 and shared.json()["owned"]
+    path = f"{base}/{shared.json()['id']}"
+    peer = tenant.headers["auditor"]
+    item = client.get(base, headers=peer).json()["items"][0]
+    assert item["shared"] and not item["owned"]
+    assert client.post(path + "/run", headers=peer).status_code == 200
+    assert client.delete(path, headers=peer).status_code == 404
+    outsider = other_tenant.headers["administrator"]
+    assert client.get(base, headers=outsider).json()["total"] == 0
+    assert client.post(path + "/run", headers=outsider).status_code == 404
+    assert client.delete(path, headers=actor).status_code == 200
 
 
 def test_queue_and_simulated_actions(tenant, other_tenant):
@@ -46,3 +58,22 @@ def test_queue_and_simulated_actions(tenant, other_tenant):
     timeline = client.get(path + "/timeline", headers=actor).json()
     phases = {row["phase"] for row in timeline if row["kind"] == "response"}
     assert {"cancelled", "approved", "simulated", "rolled_back"} <= phases
+
+def test_recovery_contract(tenant, other_tenant):
+    from uuid import uuid4
+
+    client = tenant.client
+    admin = tenant.headers["administrator"]
+    base = "/api/v1/recovery-jobs"
+    payload = {"operation": "restore", "request_id": str(uuid4())}
+    assert client.post(base, headers=admin, json=payload).status_code == 422
+    payload["backup_id"] = str(uuid4())
+    assert client.post(base, headers=tenant.headers["analyst"], json=payload).status_code == 403
+    for _ in range(2):
+        result = client.post(base, headers=admin, json=payload)
+        assert result.status_code == 202 and result.json()["status"] == "requested"
+    path = base + "/" + payload["request_id"]
+    assert client.get(path, headers=other_tenant.headers["administrator"]).status_code == 404
+    assert client.post(path + "/approve", headers=admin).status_code == 409
+    payload["backup_id"] = str(uuid4())
+    assert client.post(base, headers=admin, json=payload).status_code == 409

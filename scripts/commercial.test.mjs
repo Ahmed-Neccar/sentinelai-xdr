@@ -1,19 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync,sign,randomBytes,createHmac} from 'node:crypto'
-import {mkdtempSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {Commercial} from './commercial.mjs'
 
 function setup(t) {
   const {publicKey,privateKey}=generateKeyPairSync('ed25519')
   const secret=randomBytes(32)
-  const path=join(mkdtempSync(join(tmpdir(),'commercial-')),'test.db')
+  const dir=mkdtempSync(join(process.cwd(),'.commercial-test-'))
+  const path=join(dir,'test.db')
+  const handles=[]
+  t.after(()=>{
+    for(const db of handles) db.close()
+    rmSync(dir,{recursive:true})
+  })
   const clock={now:1000}
   function open(){
     const db=new Commercial(path,'demo',publicKey,secret,()=>clock.now)
-    t.after(()=>db.close())
+    handles.push(db)
     return db
   }
   const db=open()
@@ -75,6 +80,7 @@ test('C1-21 sandbox billing and durable deduplication',t=>{
   const {db,open,send}=setup(t)
   assert.throws(()=>send({},1000,db,' '))
   assert.throws(()=>send({},699))
+  assert.throws(()=>send({unrecognized:'value'}))
   assert.equal(send(),'active')
   assert.equal(send({},1000,open()),'duplicate')
   assert.throws(()=>send({cents:1}))
@@ -84,6 +90,10 @@ test('C1-21 sandbox billing and durable deduplication',t=>{
   assert.throws(()=>send({sequence:4,event:'c',invoice:'ii'}))
   assert.equal(send({sequence:3,event:'c',invoice:'ii'}),'active')
   assert.equal(db.invoice('ii').cents,500)
+  assert.throws(()=>send({sequence:4,event:'d',type:'cancelled',plan:'Enterprise'}))
+  assert.throws(()=>send({sequence:4,event:'d',type:'cancelled',extra:'x'.repeat(8200)}))
   assert.equal(send({sequence:4,event:'d',type:'cancelled'}),'cancelled')
+  assert.throws(()=>send({sequence:5,event:'e',subscription:'next',invoice:'ii'}))
+  assert.equal(send({sequence:5,event:'e',subscription:'next',invoice:'iii'}),'active')
   assert.equal(db.status().write,false)
 })

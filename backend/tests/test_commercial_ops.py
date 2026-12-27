@@ -48,9 +48,15 @@ class CommercialOps(unittest.TestCase):
     def test_limits(self):
         for n in [0, -1, True, 1.5]:
             self.assertRaises(ValueError, packages, n)
-        for n, expected in [(1, ["Starter"]), (50, ["Starter"]), (51, ["Professional"]),
-                            (499, ["Professional"]), (500, ["Professional", "Enterprise"]),
-                            (501, ["Enterprise"]), (100000, ["Enterprise"])]:
+        for n, expected in [
+            (1, ["Starter"]),
+            (50, ["Starter"]),
+            (51, ["Professional"]),
+            (499, ["Professional"]),
+            (500, ["Professional", "Enterprise"]),
+            (501, ["Enterprise"]),
+            (100000, ["Enterprise"]),
+        ]:
             self.assertEqual(list(packages(n)), expected)
 
     def test_matrix(self):
@@ -60,3 +66,8 @@ class CommercialOps(unittest.TestCase):
             self.assertEqual(packages(50), {"Starter": ["events"]})
             path.write_text("{}")
             self.assertRaises(ValueError, packages, 50)
+
+    def test_recommended_boundary(self):
+        self.assertEqual(list(packages(499, recommended_only=True)), ["Professional"])
+        self.assertEqual(list(packages(500, recommended_only=True)), ["Professional"])
+        self.assertEqual(list(packages(501, recommended_only=True)), ["Enterprise"])

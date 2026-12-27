@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -23,7 +24,7 @@ class ConnectorInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=200)
-    provider: Literal["aws_cloudtrail", "azure_activity", "entra_signin"]
+    provider: Literal["aws_cloudtrail", "azure_activity", "entra_signin", "gcp_audit"]
     config: dict[str, str] = Field(max_length=8)
     credentials: dict[str, str] = Field(min_length=1, max_length=4)
     enabled: bool = True
@@ -46,11 +47,13 @@ class ConnectorInput(BaseModel):
             "aws_cloudtrail": {"region"},
             "azure_activity": {"tenant_id", "client_id", "subscription_id"},
             "entra_signin": {"tenant_id", "client_id"},
+            "gcp_audit": {"project_id", "client_email"},
         }[self.provider]
         expected_credentials = {
             "aws_cloudtrail": {"access_key_id", "secret_access_key"},
             "azure_activity": {"client_secret"},
             "entra_signin": {"client_secret"},
+            "gcp_audit": {"private_key"},
         }[self.provider]
         allowed_credentials = expected_credentials
         if self.provider == "aws_cloudtrail":
@@ -64,6 +67,14 @@ class ConnectorInput(BaseModel):
             region = self.config["region"]
             if len(region) > 64 or not region.replace("-", "").isalnum():
                 raise ValueError("AWS region is invalid")
+        elif self.provider == "gcp_audit":
+            if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]", self.config["project_id"]):
+                raise ValueError("GCP project ID is invalid")
+            if not re.fullmatch(
+                r"[a-zA-Z0-9._-]{1,128}@[a-zA-Z0-9.-]{1,128}\.gserviceaccount\.com",
+                self.config["client_email"],
+            ):
+                raise ValueError("GCP service account email is invalid")
         else:
             for field in expected_config:
                 if not self.config[field] or len(self.config[field]) > 128:
@@ -160,6 +171,10 @@ def replace_connector(
     if connector.status in {"queued", "polling"}:
         raise AppError(409, "poll_in_progress", "Pause credential changes until polling completes")
     connector.name = payload.name
+    # A cursor belongs to the previous provider resource, not merely its name.
+    if connector.config != payload.config:
+        connector.cursor = {}
+        connector.last_success_at = None
     connector.config = payload.config
     connector.credentials_encrypted = encrypt_credentials(payload.credentials)
     connector.enabled = payload.enabled

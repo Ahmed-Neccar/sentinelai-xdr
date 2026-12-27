@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
@@ -42,6 +43,7 @@ def csv_cell(value: object) -> str:
 class SettingsPatch(BaseModel):
     retention_days: int | None = Field(default=None, ge=1, le=3650)
     upload_retention_days: int | None = Field(default=None, ge=1, le=3650)
+    archive_days: int | None = Field(default=None, ge=0, le=3650, strict=True)
 
 
 @router.get("/dashboard/summary")
@@ -342,13 +344,12 @@ def get_settings(
     db: DbDep, user: Annotated[TokenUser, Depends(require_roles(ADMIN, AUDITOR, ANALYST))]
 ) -> dict:
     row = db.scalar(select(SystemSetting).where(SystemSetting.key == "retention"))
-    upload_row = db.scalar(
-        select(SystemSetting).where(SystemSetting.key == "upload_retention")
-    )
+    upload_row = db.scalar(select(SystemSetting).where(SystemSetting.key == "upload_retention"))
     return {
         "retention_days": (row.value or {}).get("days", settings.retention_days)
         if row
         else settings.retention_days,
+        "archive_days": (row.value or {}).get("archive_days", 0) if row else 0,
         "upload_retention_days": (upload_row.value or {}).get(
             "days", settings.upload_retention_days
         )
@@ -363,34 +364,83 @@ def get_settings(
 
 
 @router.patch("/settings")
-def patch_settings(payload: SettingsPatch, db: DbDep, _: Admin) -> dict:
-    if payload.retention_days is not None:
-        if payload.retention_days < 1 or payload.retention_days > 3650:
-            from app.core.errors import AppError
-
-            raise AppError(400, "invalid_setting", "retention_days out of range")
-        row = db.scalar(select(SystemSetting).where(SystemSetting.key == "retention"))
+def patch_settings(payload: SettingsPatch, db: DbDep, actor: Admin) -> dict:
+    if payload.retention_days is not None or payload.archive_days is not None:
+        # Serialise policy creation; the row lock coordinates existing policies with cleanup.
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:tenant, 0))"),
+            {"tenant": str(actor.organization_id)},
+        )
+        row = db.scalar(
+            select(SystemSetting).where(SystemSetting.key == "retention").with_for_update()
+        )
+        policy = dict(row.value) if row else {"days": settings.retention_days}
+        if payload.retention_days is not None:
+            policy["days"] = payload.retention_days
+        if payload.archive_days is not None:
+            policy["archive_days"] = payload.archive_days
         if row is None:
-            db.add(SystemSetting(key="retention", value={"days": payload.retention_days}))
+            db.add(SystemSetting(key="retention", value=policy))
         else:
-            row.value = {**row.value, "days": payload.retention_days}
+            row.value = policy
+        write_audit(
+            db,
+            actor_id=actor.id,
+            action="retention.policy_updated",
+            target_type="retention",
+            details=policy,
+        )
     if payload.upload_retention_days is not None:
         row = db.scalar(select(SystemSetting).where(SystemSetting.key == "upload_retention"))
         if row is None:
             db.add(
-                SystemSetting(
-                    key="upload_retention", value={"days": payload.upload_retention_days}
-                )
+                SystemSetting(key="upload_retention", value={"days": payload.upload_retention_days})
             )
         else:
             row.value = {"days": payload.upload_retention_days}
-    if payload.retention_days is not None or payload.upload_retention_days is not None:
+    if any(
+        value is not None
+        for value in (payload.retention_days, payload.upload_retention_days, payload.archive_days)
+    ):
         db.commit()
-    return get_settings(db, _)
+    return get_settings(db, actor)
+
+
+@router.post("/events/archive/{event_id}/restore")
+def restore_archived_event(event_id: UUID, db: DbDep, actor: Admin) -> dict:
+    from app.core.lifecycle import restore
+
+    row = db.scalar(select(SystemSetting).where(SystemSetting.key == "retention").with_for_update())
+    policy = row.value if row else {}
+    try:
+        restored = restore(
+            lambda sql, args: db.execute(text(sql), args),
+            actor.organization_id,
+            event_id,
+            datetime.now(UTC),
+            policy.get("days", settings.retention_days),
+            policy.get("archive_days", 0),
+        )
+        if not restored:
+            raise AppError(404, "archive_not_found", "Restorable event not found")
+        write_audit(
+            db,
+            actor_id=actor.id,
+            action="retention.event_restored",
+            target_type="security_event",
+            target_id=str(event_id),
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "restore_conflict", "Event already exists") from exc
+    return {"id": event_id, "status": "restored"}
 
 
 @router.get("/commercial/packages")
-def commercial_packages(devices: Annotated[int, Query(ge=1)], user: Reader):
+def commercial_packages(
+    devices: Annotated[int, Query(ge=1)], user: Reader, recommended_only: bool = False
+):
     from app.core.packages import packages
 
-    return packages(devices)
+    return packages(devices, recommended_only=recommended_only)

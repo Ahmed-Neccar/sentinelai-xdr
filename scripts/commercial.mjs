@@ -114,7 +114,7 @@ export class Commercial {
 
   // Local sandbox protocol. Payment never grants an unsigned entitlement.
   notify(timestamp, body, mac) {
-    requireValid(positive(timestamp) && typeof body === 'string' && Buffer.isBuffer(mac) &&
+    requireValid(positive(timestamp) && typeof body === 'string' && Buffer.byteLength(body)<=8192 && Buffer.isBuffer(mac) &&
       mac.length === 32 && timingSafeEqual(mac,
         createHmac('sha256',this.#secret).update(timestamp+'.'+body).digest()))
     const e = JSON.parse(body)
@@ -131,6 +131,10 @@ export class Commercial {
       const old = s.subscription
       if (old && old.status !== 'cancelled') requireValid(old.id===e.subscription)
       else requireValid(e.type==='paid' && old?.id !== e.subscription)
+      if (e.type === 'cancelled') requireValid(e.plan===old.plan)
+      // Reject ambiguous or unrecognized fields before persisting a receipt.
+      const allowed=['site','event','sequence','subscription','plan','type','invoice','currency','cents']
+      requireValid(Object.keys(e).every(key=>allowed.includes(key)))
       if (e.type !== 'cancelled') {
         requireValid(id(e.invoice) && positive(e.cents) && e.currency==='TRY')
         const previous = this.invoice(e.invoice)

@@ -105,7 +105,7 @@ class CommercialWorkflow(unittest.TestCase):
         with closing(sqlite3.connect(":memory:")) as conn:
             conn.execute(
                 "CREATE TABLE saved_event_searches(id PRIMARY KEY,"
-                " organization_id, owner_id, name, criteria)"
+                " organization_id, owner_id, name, criteria, shared)"
             )
             db = NS(
                 execute=conn.execute,
@@ -129,6 +129,21 @@ class CommercialWorkflow(unittest.TestCase):
             with patch.object(s, "search") as run:
                 s.run_saved_search(key, db, actor, 3, 5)
                 run.assert_called_once_with(s.EventSearch(host="demo"), db, actor, 3, 5)
+            peer = NS(id=uuid4(), organization_id=actor.organization_id)
+            shared = s.save_search(
+                s.SavedSearch(name="C", criteria={"host": "demo"}, shared=True), db, actor
+            )["id"]
+            row = s.saved_searches(db, peer)["items"][0]
+            self.assertTrue(row["shared"])
+            self.assertFalse(row["owned"])
+            with patch.object(s, "search") as run:
+                s.run_saved_search(shared, db, peer)
+                self.assertIs(run.call_args.args[2], peer)
+            with self.assertRaises(AppError):
+                s.delete_saved_search(shared, db, peer)
+            with self.assertRaises(AppError):
+                s.run_saved_search(shared, db, NS(id=actor.id, organization_id=uuid4()))
+            s.delete_saved_search(shared, db, actor)
             s.delete_saved_search(key, db, actor)
             self.assertEqual(s.saved_searches(db, actor)["total"], 1)
             with self.assertRaises(ValueError):
