@@ -5,7 +5,13 @@ from uuid import UUID
 
 from app.core.config import settings
 from app.detection.builtin_rules import BUILTIN_RULES
-from app.models import Detection, DetectionEvidence, DetectionRule, DetectionRuleVersion, SecurityEvent
+from app.models import (
+    Detection,
+    DetectionEvidence,
+    DetectionRule,
+    DetectionRuleVersion,
+    SecurityEvent,
+)
 from sqlalchemy import select, text
 
 
@@ -116,8 +122,12 @@ def test_ai05_detection_pg(tenant, tmp_path, monkeypatch):
     expected = {key: set() for key in ids}
 
     def add(key, seconds, kind, **fields):
-        events.append({"dedup_key": key, "event_time": (start + timedelta(seconds=seconds)).isoformat(),
-                       "event_type": kind, **fields})
+        events.append({
+            "dedup_key": key,
+            "event_time": (start + timedelta(seconds=seconds)).isoformat(),
+            "event_type": kind,
+            **fields,
+        })
         return key
 
     # Bad scalar containers arrive before positives, so one malformed field cannot abort them.
