@@ -117,7 +117,7 @@ def test_signed_offline_replay_lost_ack_postgresql(tenant, tmp_path, monkeypatch
             content=request.content, headers=dict(request.headers),
         )
         if request.url.path.endswith("/events"):
-            assert reply.status_code == 200, reply.text
+            assert reply.status_code == 202, reply.text
             received.append(json.loads(request.content)["events"])
             acks.append(_counts(reply.json()))
             if len(acks) == 1:
