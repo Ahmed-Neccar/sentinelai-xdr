@@ -79,7 +79,7 @@ def evaluate_rule(spec: dict[str, Any], events: list[dict[str, Any]]) -> list[di
         )
         # Group dimensions are identifiers, not arbitrary JSON containers.
         if any(
-            not isinstance(part, (str, int)) or isinstance(part, bool) or part == ""
+            not isinstance(part, str | int) or isinstance(part, bool) or part == ""
             for part in key
         ):
             continue

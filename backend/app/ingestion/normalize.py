@@ -42,7 +42,7 @@ def parse_ip(value: Any) -> str | None:
 
 
 def parse_port(value: Any) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
+    if isinstance(value, bool) or not isinstance(value, int | str):
         return None
     try:
         port = int(value)

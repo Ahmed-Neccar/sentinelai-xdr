@@ -167,7 +167,7 @@ def _zeek_byte_count(value: Any, row_number: int, field: str) -> int:
 def normalize_zeek_conn(raw: dict[str, Any], row_number: int) -> dict[str, Any]:
     orig = _dict_or_empty(raw.get("id"))
     timestamp = raw.get("ts")
-    if isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool):
+    if isinstance(timestamp, int | float) and not isinstance(timestamp, bool):
         try:
             event_time = datetime.fromtimestamp(timestamp, tz=UTC)
         except (ValueError, OverflowError, OSError):
