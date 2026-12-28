@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../services/http'
 import AutomationCenter from './AutomationCenter'
+import { isCenter } from './automationContract'
 import { audit, center, failed, preview, simulated, skipped, step, timelineStep, version } from './automationTestFixtures'
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks()})
@@ -11,6 +12,16 @@ const run = simulated()
 const badCenter = (row:unknown) => center({versions:[row]})
 const badRun = (value:unknown) => badCenter(version({runs:{'demo-1':value}}))
 const without = (value:Record<string,unknown>, key:string) => Object.fromEntries(Object.entries(value).filter(([k])=>k!==key))
+const simulatedAudit = audit('simulated',{sample:'demo-1',attempts:[
+  {product:'Lab EDR',action:'simulate_host_isolation',status:'simulated'}
+]})
+const rollbackAudit = audit('rolled_back',{sample:'demo-1',attempts:[
+  {product:'Lab EDR',action:'release',status:'rolled_back'}
+]})
+const rolled = {...run,status:'rolled_back',undo:['simulate_host_isolation'],artifacts:[]}
+const recorded = (runs:Record<string,unknown>, entries:unknown[]) => center({versions:[
+  version({approved_by:'reviewer',runs,audit:[audit(),audit('approved',{actor:'reviewer'}),...entries]})
+]})
 const bad: [string,unknown][] = [
   ['Mix exact missing versions',{actor:'fixture',write:true,approve:false,samples:{}}],
   ['root null',null], ['root array',[]], ['root empty',{}],
@@ -52,6 +63,9 @@ const bad: [string,unknown][] = [
   ['malformed audit row',badCenter(version({audit:[null]}))], ['bad audit action',badCenter(version({audit:[audit('unknown')]}))],
   ['bad audit attempts',badCenter(version({audit:[audit('simulated',{sample:'demo-1',attempts:{}})]}))],
   ['bad audit attempt row',badCenter(version({audit:[audit('simulated',{sample:'demo-1',attempts:[{product:'Lab EDR',action:{},status:'simulated'}]})]}))],
+  ['run still simulated after rollback audit',recorded({'demo-1':run},[simulatedAudit,rollbackAudit])],
+  ['rollback contradicts last audit',recorded({'demo-1':rolled},[simulatedAudit])],
+  ['orphan run audit after reset',recorded({},[simulatedAudit,rollbackAudit])],
   ['duplicate version',center({versions:[version(),version()]})]
 ]
 const badPreview: [string,unknown][] = [
@@ -63,6 +77,13 @@ const badPreview: [string,unknown][] = [
  ['invalid duration',preview({...run,duration_seconds:Infinity})],
  ['unexpected rolled back',preview({...run,status:'rolled_back',undo:['simulate_host_isolation'],artifacts:[]})]
 ]
+it('accepts matching terminal evidence per sample and a fresh empty lab history',()=>{
+  expect(isCenter(recorded({'demo-1':rolled,'demo-3':skipped()},[
+    simulatedAudit,rollbackAudit,audit('skipped',{sample:'demo-3',attempts:[]})
+  ]))).toBe(true)
+  expect(isCenter(center())).toBe(true)
+})
+
 const lang = ['en','tr'] as const
 const texts={
  en:{loadFailed:'Version history could not be loaded. Refresh to try again.',readStale:'Version history is out of date. Refresh the history before taking action.',invalidHistory:'Invalid version history response.',invalidPreview:'Invalid preview response.',invalidAck:'Invalid operation acknowledgement.',previewInvalid:'Preview failed. Refresh the history before taking action.',current:'Up to date',empty:'No versions yet.',refresh:'Refresh',propose:'Propose version',preview:'Preview',ready:'Preview ready',saved:'Saved',savedStale:'Saved. Version history is out of date. Refresh the history; do not repeat the operation.',unconfirmed:'Save not confirmed. Refresh the history before trying again.',unconfirmedStale:'Save not confirmed. History refresh failed; refresh again before repeating the operation.',cancel:'Cancel'},
