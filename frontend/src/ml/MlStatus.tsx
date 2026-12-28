@@ -119,7 +119,7 @@ export default function MlStatus({ language, apiRequest }: Props) {
     {view.phase !== 'ready' && view.runtime && <p>
       <strong>{t('Son alınan model durumu (güncel değil)','Last available runtime status (not current)')}</strong>: <span>{runtimeText}</span>
     </p>}
-    <button type="button" disabled={view.phase === 'loading'} onClick={() => setRefresh(n => n + 1)}>{t('Yenile','Refresh')}</button>
+    <button type="button" className="secondary" style={{minHeight:44}} disabled={view.phase === 'loading'} onClick={() => setRefresh(n => n + 1)}>{t('Yenile','Refresh')}</button>
     <p>{t('Üretim onayı yok. Sentetik deney kurulu modelin kalitesini doğrulamaz.',
       'No production approval. Synthetic results do not validate the installed model.')}</p>
     {view.phase === 'ready' && view.benchmarkState === 'invalid' &&
