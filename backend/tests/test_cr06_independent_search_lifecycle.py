@@ -138,7 +138,10 @@ def _assert_page(body, ledger, current, criteria, page, size):
 def _retire(org, reader=None):
     with org.session() as db:
         if reader is not None:
-            assert db.connection().connection.driver_connection is not reader.connection.driver_connection
+            assert (
+                db.connection().connection.driver_connection
+                is not reader.connection.driver_connection
+            )
         outcome = sweep(lambda sql, args: db.execute(text(sql), args),
                         org.organization_id, CLOCK, KEEP, ARCHIVE, 100)
         db.commit()
@@ -147,7 +150,10 @@ def _retire(org, reader=None):
 
 def _bring_back(org, ledger, labels, reader):
     with org.session() as db:
-        assert db.connection().connection.driver_connection is not reader.connection.driver_connection
+        assert (
+            db.connection().connection.driver_connection
+            is not reader.connection.driver_connection
+        )
         outcomes = [restore(lambda sql, args: db.execute(text(sql), args),
                             org.organization_id, ledger[label]["id"], CLOCK, KEEP, ARCHIVE)
                     for label in labels]
