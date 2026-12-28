@@ -158,3 +158,8 @@ html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {col
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* Keep the mobile footer below the cold overview loading placeholder until real data arrives. */
+@media (max-width:540px) {
+  .bento-content > .loading-lines { min-block-size: clamp(16rem, 38vh, 22rem); }
+}
