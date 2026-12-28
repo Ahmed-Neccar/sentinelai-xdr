@@ -149,3 +149,43 @@ def test_job_outcome(tenant, offline, monkeypatch, scores, expected):
         )
     else:
         assert stats == {"status": expected}
+
+
+@pytest.mark.parametrize("values, expected, minimum, anomalies", [
+    pytest.param(np.array([-0.5, 0.25], dtype=np.float32), "scored", -0.5, 1,
+                 id="float32-real"),
+    pytest.param(np.array([1, 2], dtype=np.int64), "scored", 1.0, 0,
+                 id="int64-real"),
+    pytest.param([-0.5, np.bool_(False)], "invalid", None, None,
+                 id="numpy-boolean"),
+    pytest.param([-0.5, np.complex128(0.25)], "invalid", None, None,
+                 id="complex"),
+    pytest.param(np.array([[-0.5], [0.25]]), "invalid", None, None,
+                 id="nested-array"),
+    pytest.param([-0.5, 0.25, 0.0], "invalid", None, None,
+                 id="too-many"),
+    pytest.param([-0.5, np.float32(-np.inf)], "invalid", None, None,
+                 id="partial-negative-infinity"),
+    pytest.param([-0.5, -0.75], "scored", -0.75, 2,
+                 id="one-shot"),
+])
+def test_mix_independent_numeric_contract(
+    tenant, offline, monkeypatch, values, expected, minimum, anomalies, request,
+):
+    # The existing harness substitutes all artifact boundaries; no deserialization.
+    if request.node.callspec.id == "one-shot":
+        values = iter(values)
+    model = install(monkeypatch, values)
+    runtime(tenant, "loaded", "iforest-v1")
+    assert model.calls == 0
+    stats = batch(tenant)
+    assert model.calls == 1
+    assert stats.pop("ueba")["status"] == "cold_start"
+    if expected == "invalid":
+        # Even a previous valid anomalous score cannot leak partial results.
+        assert stats == {"status": "invalid"}
+    else:
+        assert stats == dict(
+            status="scored", model_version="iforest-v1", events=2, entities=2,
+            truncated=False, anomalies=anomalies, min_score=minimum, threshold=0.0,
+        )
