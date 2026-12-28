@@ -10,7 +10,7 @@ SentinelAI XDR is a defensive, self-hosted security monitoring platform for a la
 
 | Area | Included |
 |---|---|
-| Collection | JSON/CSV, Zeek, and Suricata EVE file import; a Windows host sensor for passive TCP/UDP header metadata and opt-in Windows Security events; read-only polling of AWS CloudTrail, Azure Activity Log, and Microsoft Entra sign-ins |
+| Collection | Offline JSON/CSV and source-specific file adapters; Windows passive header collection and opt-in Windows Security events; Linux network-only lab path; implemented read-only cloud audit pollers for AWS CloudTrail, Azure Activity, Entra sign-ins and Google Cloud Audit Logs. See the [support/evidence matrix](docs/XDR_CAPABILITY_READINESS.md#sensor-and-connector-support-evidence-matrix) for what was actually verified. |
 | Detection | Versioned built-in rules with evidence-linked findings; correlation into cases by shared source, host, account, or resource inside a time window |
 | Investigation | Cases with assignment, priority, notes, status history, and CSV export of events and detections |
 | Notification | Webhook, Slack-compatible, and Telegram channels for new findings above a chosen severity, response approvals and outcomes, silent sensors and failing cloud connectors |
@@ -22,7 +22,7 @@ What it is not: a full EDR, a whole-network monitor (an ordinary Wi-Fi adapter s
 
 ## Quick start (local lab)
 
-Requirements: Docker Desktop with Compose v2, about 4 GB of free memory, Windows 10/11 for the host sensor (the server stack itself runs anywhere Docker does).
+Requirements: Docker Desktop with Compose v2, about 4 GB of free memory, Windows 10/11 for the local Windows sensor/controller walkthrough (the server stack itself requires a compatible Docker host).
 
 1. Copy `.env.example` to `.env`.
 2. Replace every placeholder secret in `.env`: `SECRET_KEY`, the three `POSTGRES_*PASSWORD` values, `SENTINEL_BOOTSTRAP_ADMIN_PASSWORD`, and `SENTINEL_SENSOR_PASSWORD`. Set `MFA_ENCRYPTION_KEY` and `CLOUD_CONNECTOR_ENCRYPTION_KEY` to two different URL-safe base64 keys of 32 random bytes. [DEPLOYMENT.md](DEPLOYMENT.md#3-configuration) shows how to generate them.
@@ -58,7 +58,7 @@ Follow [sensor/README.md](sensor/README.md). In short: install Npcap, create a d
 
 ## Cloud sources and notifications
 
-- Cloud connectors are added under **Cloud connectors** with read-only provider credentials; see [docs/CLOUD_CONNECTORS.md](docs/CLOUD_CONNECTORS.md). Only AWS CloudTrail has been exercised against a real account.
+- Cloud connectors are added under **Cloud connectors** with read-only provider credentials; see [docs/CLOUD_CONNECTORS.md](docs/CLOUD_CONNECTORS.md). The dated lab record reports historical AWS CloudTrail and Azure Activity polls; Entra sign-in and Google Cloud Audit Logs have offline/mock evidence, not verified live provider support. None is a production-support claim.
 - Notification channels are added under **Notifications**; see [docs/OPERATIONS.md](docs/OPERATIONS.md#alert-notifications) for what a message contains and how delivery behaves.
 
 ## Additional organizations
@@ -103,7 +103,7 @@ Backups contain telemetry and must be protected. Details, scheduling, and the re
 |---|---|
 | `backend/` | FastAPI application, Celery tasks, Alembic migrations, tests |
 | `frontend/` | React/TypeScript console served by NGINX |
-| `sensor/` | Windows host sensor and its local controller |
+| `sensor/` | Windows host sensor/controller, Linux network-only lab path and offline packaging fixtures |
 | `scripts/` | Backup, restore, off-site upload, load test, and evaluation tooling |
 | `research/` | Detection evaluation framework: labelled simulation, precision/recall/F1/FPR with confidence intervals, method comparison and the report (see `research/README.md`) |
 | `infra/aws/` | Least-privilege IAM and bucket policy templates for off-site backups |
@@ -135,6 +135,6 @@ Backups contain telemetry and must be protected. Details, scheduling, and the re
 - The whole stack runs on one personal computer: no high availability, no separate database host, no support or release process.
 - Azure Activity, OIDC single sign-on (Microsoft Entra) and two independent sensors were exercised once each on the author's lab. Entra sign-in logs (they need a paid licence), a second real Windows computer as a remote sensor, and recovery on a second machine have not been tested.
 - Performance was measured on one laptop with synthetic data. The API runs one process by default (`API_WORKERS` is available but unused), the text search scans the organization's events, and detection re-reads the recent-event window for every job.
-- The sensor is not a full EDR and runs as a scheduled task or from a console, not as a signed, self-updating Windows service. Only Windows is supported.
+- The sensor is not a full EDR. Windows console/scheduled-task collection has historical lab evidence; Linux network-only collection was exercised in a Docker lab. Physical Linux/systemd, signed Windows SCM/GPO/Intune and macOS/launchd operation are not verified. Packaging fixtures are not supported installations. See the [support/evidence matrix](docs/XDR_CAPABILITY_READINESS.md#sensor-and-connector-support-evidence-matrix).
 - Alerting covers detections, response workflow events, silent sensors and failing cloud connectors, plus a webhook for failed backups. It is not an on-call system: a stopped worker or scheduler cannot report itself.
 - Detection content is a small set of rules; none has been evaluated on real telemetry.
