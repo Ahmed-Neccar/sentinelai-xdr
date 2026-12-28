@@ -185,7 +185,11 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
     with tenant.session() as db:
         seed_rules(db)
         db.commit()
-    now = datetime.now(UTC)
+    wall_clock = datetime.now(UTC)
+    # Use the prior completed five-minute rule bucket, away from its boundary.
+    # A fixture straddling an aligned window can legitimately produce no finding.
+    now = wall_clock.replace(minute=(wall_clock.minute // 5) * 5, second=0, microsecond=0)
+    now -= timedelta(seconds=30)
     rows = [
         {
             "event_time": (now - timedelta(seconds=i)).isoformat(),
@@ -198,6 +202,7 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
     ]
     actual = service.run_detection_for_job
     shadow_batches = []
+    partial_findings = []
 
     def capture_shadow(batch, _tenant):
         shadow_batches.append({row["id"] for row in batch})
@@ -208,6 +213,9 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
 
     def after_partial_finding(db, job_id, **kwargs):
         assert actual(db, job_id, **kwargs) >= 1
+        db.flush()
+        finding = db.scalars(select(Detection).where(Detection.rule_id == "auth_bruteforce")).one()
+        partial_findings.append(finding.id)
         raise RuntimeError("Synthetic failure after rule evaluation")
 
     monkeypatch.setattr(service, "run_detection_for_job", after_partial_finding)
@@ -215,6 +223,7 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
     assert uploaded.status_code == 202
     job_id = uploaded.json()["id"]
     assert _job(tenant, job_id)["status"] == "failed"
+    assert len(partial_findings) == 1  # The injected failure ran after the intended finding.
     original = _event_ids(tenant, job_id)
     assert len(original) == 10
     with tenant.session() as db:
@@ -232,7 +241,7 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
         linked = set(db.scalars(
             select(DetectionEvidence.event_id).where(DetectionEvidence.detection_id == finding.id)
         ))
-        assert linked and linked <= set(original)
+        assert linked == set(original)
 
 
 def test_replay_refuses_mismatched_committed_counter(tenant, tmp_path, monkeypatch):
