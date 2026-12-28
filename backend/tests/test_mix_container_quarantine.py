@@ -59,7 +59,7 @@ def test_mix_independent_mixed_container_replay(
         assert source_response.status_code == 201
         source = source_response.json()["id"]
 
-        def upload(key):
+        def upload(key, org=org, foreign=foreign, auth=auth, source=source):
             response = org.client.post(
                 "/api/v1/ingest/upload",
                 headers={**auth, "Idempotency-Key": key},
