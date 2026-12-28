@@ -3,6 +3,7 @@
 import os
 import subprocess  # noqa: S404
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -254,3 +255,55 @@ def test_constraints_and_scope(lab):
         assert db.execute(text(
             "SELECT organization_id,id,requester,approver,approved_at FROM recovery_jobs"
         )).one() == (a, key, actor, reviewer, now)
+
+
+@pytest.mark.parametrize("commit_writer", [True, False])
+def test_mix_downgrade_waits_for_inflight_sharing_write(lab, commit_writer):
+    """A concurrent committed share must survive; an aborted share must not block downgrade."""
+    cfg, engine = lab
+    rows = seed(engine)
+    command.upgrade(cfg, "026")
+    org = rows[1][0]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with engine.connect() as writer:
+            tx = writer.begin()
+            try:
+                writer.execute(text("SELECT set_config('app.current_organization_id', :org, true)"),
+                               {"org": str(org)})
+                assert writer.execute(text(
+                    "UPDATE saved_event_searches SET shared=true"
+                )).rowcount == 1
+                future = pool.submit(command.downgrade, cfg, "025")
+                # Observe the actual waiter, not an arbitrary timing delay.
+                deadline = time.monotonic() + 20
+                with engine.connect() as observer:
+                    while time.monotonic() < deadline:
+                        waiting = observer.scalar(text(
+                            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_class c "
+                            "ON c.oid=l.relation WHERE c.relname='saved_event_searches' "
+                            "AND l.mode='AccessExclusiveLock' AND NOT l.granted)"
+                        ))
+                        if waiting:
+                            break
+                        assert not future.done()
+                        time.sleep(0.05)
+                    else:
+                        pytest.fail("Downgrade did not wait for the uncommitted writer")
+                assert not future.done()
+                if commit_writer:
+                    tx.commit()
+                else:
+                    tx.rollback()
+            finally:
+                if tx.is_active:
+                    tx.rollback()
+        if commit_writer:
+            with pytest.raises(DBAPIError, match=DENIAL) as err:
+                future.result(timeout=30)
+            assert err.value.orig.sqlstate == "P0001"
+            verify(engine, rows, "026", org)
+        else:
+            future.result(timeout=30)
+            verify(engine, rows, "025")
+            command.upgrade(cfg, "026")
+            verify(engine, rows, "026")
