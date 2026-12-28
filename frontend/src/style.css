@@ -136,3 +136,7 @@ form.preferences>.primary{margin:0 22px 22px}
 .session-actions{padding:6px 22px 20px}
 .integrity{max-width:none}.integrity .panel-head{align-items:flex-start;gap:16px;flex-wrap:wrap}.integrity-actions{display:flex;gap:8px;flex-wrap:wrap}.integrity-head{display:block;margin-top:8px;color:var(--muted,#91a0ad);font-size:12px;line-height:1.5}.integrity-head code{font-size:12px}
 .integrity.ok h2{color:#62dcc3}.integrity.broken{border-color:#e0707a}.integrity.broken h2{color:#ff9aa3}
+
+/* Native workspace headings retain a deliberate visual hierarchy. */
+.workspace-module-title { font-size: 1.5rem; font-weight: 700; line-height: 1.3; margin-block: .6em; overflow-wrap: anywhere; }
+.workspace-module-subtitle { font-size: 1.05rem; font-weight: 650; line-height: 1.4; margin-block: 1em .5em; overflow-wrap: anywhere; }

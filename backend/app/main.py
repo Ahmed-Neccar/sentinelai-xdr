@@ -1,5 +1,6 @@
+import asyncio
 import hashlib
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
@@ -34,7 +35,18 @@ async def lifespan(app: FastAPI):
         initialize_data(db)
     finally:
         db.close()
-    yield
+    reconciler = None
+    if settings.job_runner == "thread":
+        from app.workers.upload_dispatch import run_thread_reconciler
+
+        reconciler = asyncio.create_task(run_thread_reconciler())
+    try:
+        yield
+    finally:
+        if reconciler is not None:
+            reconciler.cancel()
+            with suppress(asyncio.CancelledError):
+                await reconciler
 
 
 app = FastAPI(

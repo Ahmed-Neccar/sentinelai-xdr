@@ -68,7 +68,7 @@ export function upgrade(root,file,digest,probe=()=>true) {
   assert.equal(hash(bytes),digest)
   const bundle=JSON.parse(gunzipSync(bytes,{maxOutputLength:1024*1024}))
   assert(bundle.version==='1.0' && bundle.schema===2)
-  assert.equal(bundle.manifest.compatibility.schema,'026')
+  assert.equal(bundle.manifest.compatibility.schema,'027')
   assert.deepEqual(Object.keys(bundle.files).sort(),[...files].sort())
   for(const name of files) assert(typeof bundle.files[name]==='string' && bundle.files[name].length)
   const old=current(root)

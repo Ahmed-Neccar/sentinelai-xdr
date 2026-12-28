@@ -527,24 +527,25 @@ def _spool_files(spool: Path) -> list[Path]:
 
 def _enforce_spool_limits(files: list[Path], incoming_bytes: int) -> int:
     """Delete the oldest batches until one more of this size fits. Returns how many were dropped."""
-    sizes = {}
-    for path in files:
-        try:
-            sizes[path] = path.stat().st_size
-        except OSError:
-            sizes[path] = 0
+    # An unreadable size is not zero bytes. Fail rather than report a false
+    # capacity success or evict batches using an incomplete measurement.
+    sizes = {path: path.stat().st_size for path in files}
     total = sum(sizes.values()) + incoming_bytes
     dropped = 0
-    while files and (len(files) + 1 > SPOOL_MAX_FILES or total > SPOOL_MAX_BYTES):
-        oldest = files.pop(0)
-        oldest.unlink(missing_ok=True)
-        total -= sizes.get(oldest, 0)
-        dropped += 1
-    if dropped:
-        print(
-            f"The unsent-event queue reached its limit; dropped the {dropped} oldest batch(es).",
-            file=sys.stderr,
-        )
+    try:
+        while files and (len(files) + 1 > SPOOL_MAX_FILES or total > SPOOL_MAX_BYTES):
+            oldest = files[0]
+            oldest.unlink()
+            files.pop(0)
+            total -= sizes[oldest]
+            dropped += 1
+    finally:
+        # Report already-confirmed loss even if a later deletion fails.
+        if dropped:
+            print(
+                f"The unsent-event queue reached its limit; dropped the {dropped} oldest batch(es).",
+                file=sys.stderr,
+            )
     return dropped
 
 
@@ -595,7 +596,15 @@ def spool_events(spool: Path, events: list[dict]) -> Path:
                 pass  # the stale-temporary cleanup will retry
         # Do not evict recoverable records until their replacement is on disk.
         # This can briefly use space for one additional batch.
-        _enforce_spool_limits(files, len(data))
+        try:
+            _enforce_spool_limits(files, len(data))
+        except OSError:
+            print(
+                "Offline batch saved, but spool capacity could not be verified or enforced; "
+                "the queue may exceed its limit.",
+                file=sys.stderr,
+            )
+            raise
         return path
 
 
