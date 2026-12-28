@@ -25,6 +25,7 @@ import { EvidenceSummary } from './features/cases/EvidenceSummary'
 import { RulePreview, type Rule } from './features/detections/RulePreview'
 import { prioritize } from './features/detections/priority'
 import EventViews from './features/events/EventViews'
+import {isEventPage} from './features/events/eventPage'
 import { eventPath, type EventWindow } from './features/events/eventPath'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Activity, AlertTriangle, ArrowDownToLine, Bell, BookOpen, BriefcaseBusiness, Check, Cloud, FileUp, Fingerprint, LayoutDashboard, LogOut, Network, Play, RefreshCw, Search, Server, Settings, Shield, ShieldAlert, Square, Upload, Users as UsersIcon, X } from 'lucide-react'
@@ -216,8 +217,9 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
   const d=await api<any>(path)
   if(request!==generation.current)return
   if(section==='Events'){
-    const rows=uniqueEvents<Row>(d.items||[])
-    setSnapshot({total:d.total??rows.length,now})
+    if(!isEventPage(d))throw new Error('Invalid event page')
+    const rows=uniqueEvents<Row>(d.items)
+    setSnapshot({total:d.total,now})
     const ids=rows.map(row=>row.id??row.event_id).filter(id=>id!=null)
     setArrivals(new Set(silent?ids.filter(id=>!previousEvents.current.has(id)):[]))
     previousEvents.current=new Set(ids)
