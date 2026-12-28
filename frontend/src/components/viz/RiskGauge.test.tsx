@@ -79,3 +79,15 @@ it('continues from the visible arc during a rapid update', () => {
   expect(kill).toHaveBeenCalledOnce()
   expect(fromTo).toHaveBeenLastCalledWith(arc, { strokeDashoffset: '144' }, expect.anything())
 })
+
+
+it.each([
+  [20, '#10B981'], [40, '#F59E0B'], [60, '#F97316'], [80, '#F43F5E'],
+])('uses theme text for readable number while preserving severity arc (%s)', (value, hue) => {
+  render(<RiskGauge value={value} label="Risk index" />)
+  const meter = screen.getByRole('meter', {name: 'Risk index', value: {now: value}})
+  const number = meter.querySelector('figcaption b')
+  expect(number?.textContent).toBe(String(value))
+  expect(number?.getAttribute('style')).toContain('var(--prism-text)')
+  expect(meter.querySelector('circle:last-child')?.getAttribute('stroke')).toBe(hue)
+})
