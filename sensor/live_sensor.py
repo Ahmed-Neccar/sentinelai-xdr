@@ -359,6 +359,19 @@ class ApiClient:
             )
         if response.is_error:
             raise RuntimeError(f"API request failed ({response.status_code}): {safe_message(response)}")
+        if path.startswith("/api/v1/ingest/live/") and path.endswith("/events"):
+            # A response is not a delivery ACK unless every input event is accounted for.
+            # Keep the original batch for retry, including across sessions, if ambiguous.
+            try:
+                acknowledgement = response.json()
+            except ValueError:
+                raise RuntimeError("Invalid live event acknowledgement") from None
+            if not response.is_success or not isinstance(acknowledgement, dict):
+                raise RuntimeError("Invalid live event acknowledgement")
+            counts = [acknowledgement.get(key) for key in ("accepted", "duplicates", "quarantined")]
+            if any(type(value) is not int or value < 0 for value in counts) or sum(counts) != count:
+                raise RuntimeError("Incomplete live event acknowledgement")
+            return acknowledgement
         return response.json()
 
     def _sensor_proof(self, path: str, body: bytes) -> dict[str, str]:
@@ -562,15 +575,23 @@ def spool_events(spool: Path, events: list[dict]) -> Path:
     with _spool_write_lock:
         files = _spool_files(spool)
         stamp = _next_spool_stamp(files)
-        _enforce_spool_limits(files, len(data))
         name = f"unsent-{stamp}-{time.perf_counter_ns():020d}-{uuid4().hex[:6]}.json"
         path = spool / name
         temporary = spool / f".tmp-{uuid4().hex}"
-        with temporary.open("xb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)  # atomic: a crash leaves only a .tmp file, never half a batch
+        try:
+            with temporary.open("xb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)  # atomic: no half-written active batch
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass  # the stale-temporary cleanup will retry
+        # Do not evict recoverable records until their replacement is on disk.
+        # This can briefly use space for one additional batch.
+        _enforce_spool_limits(files, len(data))
         return path
 
 

@@ -102,7 +102,7 @@ def test_closed_job_retains_events_for_new_session(tmp_path, monkeypatch):
     def handler(request):
         if "/old/" in request.url.path:
             return httpx.Response(409, json={"error": {"code": "capture_not_running"}})
-        return httpx.Response(202, json={"accepted": 1})
+        return httpx.Response(202, json={"accepted": 1, "duplicates": 0, "quarantined": 0})
 
     api, calls = client_with(handler)
     monkeypatch.setattr(api, "_sensor_proof", lambda path, body: {})
@@ -131,6 +131,8 @@ def test_budget_charges_refresh_retry_but_not_heartbeat(monkeypatch):
             return token("new")
         if request.headers["Authorization"] == "Bearer old-token":
             return httpx.Response(401)
+        if request.url.path.endswith("/events"):
+            return httpx.Response(202, json={"accepted": 1, "duplicates": 0, "quarantined": 0})
         return httpx.Response(202, json={})
 
     api, _ = client_with(handler)
