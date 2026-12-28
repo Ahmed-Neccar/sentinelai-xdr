@@ -30,13 +30,17 @@ def _valid_benchmark(report: object) -> bool:
     methods = report.get("methods")
     if not isinstance(methods, dict) or not methods:
         return False
-    positives = None
+    positives: int | None = None
     for name, row in methods.items():
         if not name.strip() or not isinstance(row, dict):
             return False
-        tp, fp, fn, tn = (row.get(key) for key in ("tp", "fp", "fn", "tn"))
-        if any(type(value) is not int or value < 0 for value in (tp, fp, fn, tn)):
-            return False
+        counts: list[int] = []
+        for key in ("tp", "fp", "fn", "tn"):
+            count = row.get(key)
+            if type(count) is not int or count < 0:
+                return False
+            counts.append(count)
+        tp, fp, fn, tn = counts
         if tp + fp + fn + tn != entities:
             return False
         actual_positive, actual_negative = tp + fn, fp + tn
