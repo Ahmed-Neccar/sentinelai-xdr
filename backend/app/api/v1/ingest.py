@@ -44,6 +44,7 @@ from app.response.lifecycle import sweep_stale_actions
 from app.response.notify import notify_block_event
 from app.schemas.common import Page, TokenUser
 from app.workers.dispatch import enqueue_ingestion
+from app.workers.upload_dispatch import kick_upload_dispatch
 
 router = APIRouter(tags=["ingestion"])
 LiveSensorUser = Annotated[TokenUser, Depends(require_roles(ADMIN, ANALYST, INGESTION))]
@@ -239,7 +240,17 @@ async def upload(
             select(IngestionJob).where(IngestionJob.idempotency_key == idempotency_key)
         )
         if existing:
-            return _job(existing)
+            receipt = _job(existing)
+            if (
+                existing.status == "queued"
+                and existing.dispatch_due_at is not None
+                and existing.dispatch_due_at <= datetime.now(UTC)
+            ):
+                existing_id = existing.id
+                # Release the tenant advisory lock before claiming/publishing.
+                db.commit()
+                kick_upload_dispatch(existing_id, actor.organization_id, send=enqueue_ingestion)
+            return receipt
     if data_source_id is not None and db.get(DataSource, data_source_id) is None:
         # RLS hides sources belonging to another organization, so the response
         # deliberately does not reveal whether an inaccessible ID exists.
@@ -265,6 +276,7 @@ async def upload(
         idempotency_key=idempotency_key,
         status="queued",
         stats={},
+        dispatch_due_at=datetime.now(UTC),
     )
     db.add(job)
     db.flush()  # Assign the job ID within the same transaction as its audit record.
@@ -277,10 +289,11 @@ async def upload(
         ip_address=client_ip(request),
         details={"filename": filename, "adapter": adapter},
     )
+    # Capture the accepted receipt before commit expires ORM attributes.
+    receipt, job_id = _job(job), job.id
     db.commit()
-    db.refresh(job)
-    enqueue_ingestion(job.id, actor.organization_id)
-    return _job(job)
+    kick_upload_dispatch(job_id, actor.organization_id, send=enqueue_ingestion)
+    return receipt
 
 
 @router.post("/ingest/live/start", status_code=201)

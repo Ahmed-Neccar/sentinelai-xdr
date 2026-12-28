@@ -52,6 +52,13 @@ def process_ingestion_job_task(self, job_id: str, organization_id: str | None = 
         raise self.retry(exc=exc, countdown=retry_delay(self.request.retries)) from exc
 
 
+@celery_app.task(name="app.workers.tasks.reconcile_upload_dispatch_task", ignore_result=True)
+def reconcile_upload_dispatch_task() -> dict[str, int]:
+    from app.workers.upload_dispatch import reconcile_upload_dispatch
+
+    return reconcile_upload_dispatch()
+
+
 @celery_app.task(bind=True, name="app.workers.tasks.poll_cloud_connector_task", max_retries=2)
 def poll_cloud_connector_task(
     self, connector_id: str, organization_id: str

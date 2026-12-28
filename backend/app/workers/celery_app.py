@@ -21,6 +21,11 @@ celery_app.conf.update(
     task_default_retry_delay=10,
     task_annotations={"app.workers.tasks.process_ingestion_job_task": {"max_retries": 3}},
     beat_schedule={
+        "reconcile-accepted-uploads": {
+            "task": "app.workers.tasks.reconcile_upload_dispatch_task",
+            "schedule": 15.0,
+            "options": {"queue": "celery", "expires": 14},
+        },
         "daily-expired-event-cleanup": {
             "task": "app.workers.tasks.cleanup_expired_events_task",
             "schedule": crontab(hour=2, minute=15),
