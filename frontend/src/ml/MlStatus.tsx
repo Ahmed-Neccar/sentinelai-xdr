@@ -109,7 +109,7 @@ export default function MlStatus({ language, apiRequest }: Props) {
   const staleReport = report && (view.phase !== 'ready' || view.benchmarkState !== 'available')
   const retry = t('Yeniden denemek için yenileyin.','Refresh to try again.')
   return <section aria-label="ML" style={{overflowWrap:'anywhere'}}>
-    <h3>{t('Model durumu','Model status')}</h3>
+    <h1 className="workspace-module-title">{t('Model durumu','Model status')}</h1>
     <p role="status" aria-label={t('ML durumu','ML status')} aria-live="polite" aria-atomic="true">
       <span>{view.phase === 'ready' ? runtimeText : view.phase === 'failed'
         ? t('Durum alınamadı','Status unavailable') : view.runtime
@@ -128,7 +128,7 @@ export default function MlStatus({ language, apiRequest }: Props) {
       <p>{t('Ölçüm yok','Benchmark unavailable')}</p>}
     {report && <>
       {staleReport && <p><strong>{t('Son geçerli ölçüm (güncel değil)','Last valid benchmark (not current)')}</strong></p>}
-      <h4>{t('Sonraki dönem · sentetik varlık sayısı','Later period · synthetic entities')} {report.periods.test.entities}</h4>
+      <h2 className="workspace-module-subtitle">{t('Sonraki dönem · sentetik varlık sayısı','Later period · synthetic entities')} {report.periods.test.entities}</h2>
       {Object.entries(report.methods).map(([key, row]) => <p key={key}>
         <strong>{label(key)}</strong> · Precision {percent(row.precision)} · Recall {percent(row.recall)}
         {' · '}F1 {percent(row.f1)} · FPR {percent(row.fpr)} · {t('Yanlış alarm','False positives')} {row.fp}
