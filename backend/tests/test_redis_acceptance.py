@@ -230,3 +230,54 @@ def test_accepted_upload_lost_publish_and_worker_restart(broker, tenant, tmp_pat
         assert Path(first_path).read_text(encoding="utf8") == payload
     finally:
         broker.delete(queue)
+
+
+def test_ai05_cr03_redis_accepted_message_before_ack_loss(broker, tenant, tmp_path, monkeypatch):
+    """Producer actually writes a task before simulated loss of its response."""
+    from test_cr03_independent_dispatch import assert_finished, payload, receipt, state, submit
+
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "job_runner", "celery")
+    monkeypatch.setattr(service, "run_detection_for_job", lambda *args, **kwargs: 0)
+    queue = "ai05-independent-cr03-" + uuid4().hex
+    dispatched = []
+
+    def publish(key, organization):
+        dispatched.append(tasks.process_ingestion_job_task.apply_async(
+            args=[str(key), str(organization)], queue=queue, retry=False
+        ))
+
+    def publish_then_lose_ack(key, organization):
+        publish(key, organization)
+        raise ConnectionError("synthetic acknowledgement lost after enqueue")
+
+    monkeypatch.setattr(ingest, "enqueue_ingestion", publish_then_lose_ack)
+    data = payload("alpha")
+    try:
+        key, returned = submit(tenant, data)
+        assert returned == "queued"
+        before = state(tenant)
+        original = receipt(before, data)
+        assert before["attempts"] == 1 and before["due"] is not None
+        assert before["events"] == [] and broker.llen(queue) == 1
+        assert len(dispatched) == 1
+        assert submit(tenant, payload("beta"), "ignored.json") == (key, "queued")
+        assert state(tenant) == before and broker.llen(queue) == 1
+        assert reconcile_upload_dispatch(
+            tenant.organization_id, send=publish, now=before["due"]
+        )["published"] == 1
+        assert broker.llen(queue) == 2 and len(dispatched) == 2
+        waiting = state(tenant)
+        assert waiting["status"] == "queued" and waiting["attempts"] == 2
+        assert receipt(waiting, data) == original and waiting["events"] == []
+        with start_worker(celery_app, pool="solo", queues=[queue], perform_ping_check=False,
+                          shutdown_timeout=15):
+            for result in dispatched:
+                result.get(timeout=30, disable_sync_subtasks=False)
+                result.forget()
+        assert broker.llen(queue) == 0
+        finished = assert_finished(tenant, data, original, (3, 1, 1))
+        assert finished["attempts"] == 2
+        assert len(list(tmp_path.iterdir())) == 1
+    finally:
+        broker.delete(queue)
