@@ -19,6 +19,7 @@ class FakeDb:
         self.registration = registration
         self.source = source
         self.scalar_calls = 0
+        self.scalars_calls = 0
         self.added = []
 
     def scalar(self, _statement):
@@ -34,7 +35,8 @@ class FakeDb:
         }[self.scalar_calls]
 
     def scalars(self, _statement):
-        return Result([self.source])
+        self.scalars_calls += 1
+        return Result([self.source] if self.scalars_calls == 1 else [])
 
     def get(self, _model, _key):
         return self.source

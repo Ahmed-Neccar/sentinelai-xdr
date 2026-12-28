@@ -157,3 +157,24 @@ class ReportTests(unittest.TestCase):
         for patch in (dict(host_id="lab\u202eabc"), dict(event_type="login\n[2]"), dict(host_id=5)):
             with self.assertRaises(LookupError):
                 validate_events([{**row, **patch}])
+
+    def test_turkish_uppercase(self):
+        from app.core.advisor import plan
+
+        now = datetime.now(UTC)
+        self.assertEqual(
+            plan("SON 1 SAATTEKİ YÜKSEK OLAYLARI GÖSTER", "a", now),
+            plan("son 1 saatteki yüksek olayları göster", "a", now),
+        )
+        with self.assertRaises(ValueError):
+            plan("SON 1 SAATTEKİ OLAYLARI GÖSTER execute", "a", now)
+        key = str(uuid4())
+        for tr, en in PROMPTS:
+            for prompt in (tr.replace("i", "İ").upper(), en.upper()):
+                with self.subTest(prompt=prompt), self.assertRaises(LookupError):
+                    report(prompt + " " + key, "a", lambda *_: [])
+
+    def test_invalid_alert_contract(self):
+        for key in ("bad", uuid4().hex):
+            with self.assertRaisesRegex(ValueError, "^Invalid alert$"):
+                report("explain alert " + key, "a", lambda *_: self.fail("unexpected fetch"))

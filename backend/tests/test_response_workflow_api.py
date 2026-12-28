@@ -460,7 +460,8 @@ def test_commercial_trace_to_ingestion(tenant, tmp_path):
     with tenant.session() as db:
         seed_rules(db)
         db.commit()
-    now = datetime.now(UTC)
+    # Keep all ten events in one five-minute rule bucket, even at a clock boundary.
+    now = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(seconds=1)
     records = [
         dict(event_time=(now - timedelta(seconds=i)).isoformat(), event_type="auth.failure",
              src_ip="192.0.2.7", host_id="lab-host.example.test", dedup_key=str(uuid4()))
