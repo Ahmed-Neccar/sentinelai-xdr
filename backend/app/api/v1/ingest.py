@@ -390,6 +390,20 @@ async def start_live_capture(
             )
 
     require_ingestion(db, actor.organization_id, enroll=sensor_only and registration is None)
+    if registration is not None and source is not None:
+        # The registration lock serializes signed requests with this replacement.
+        # A stale running job must not attest to policy for the new process.
+        superseded = db.scalars(
+            select(IngestionJob).where(
+                IngestionJob.data_source_id == source.id,
+                IngestionJob.status == "running",
+                IngestionJob.original_filename.like("live-capture:%"),
+            )
+        ).all()
+        now = datetime.now(UTC)
+        for previous in superseded:
+            previous.status = "completed"
+            previous.completed_at = now
     if source is None:
         source = DataSource(
             name=payload.source_name,
@@ -488,6 +502,8 @@ async def live_capture_heartbeat(
     registration = _assert_registered_sensor_session(db, job, actor)
     if registration is not None:
         await _verify_registered_sensor_request(request, registration)
+        # The job may have been loaded before waiting for the registration lock.
+        db.refresh(job)
     if job.status != "running":
         raise AppError(409, "capture_not_running", "Live capture session is not running")
     job.last_heartbeat_at = datetime.now(UTC)
@@ -995,6 +1011,10 @@ async def ingest_live_batch(
     registration = _assert_registered_sensor_session(db, job, actor)
     if registration is not None:
         await _verify_registered_sensor_request(request, registration)
+        # A concurrent replacement may have completed the previously loaded job.
+        db.refresh(job)
+        if job.status != "running":
+            raise AppError(409, "capture_not_running", "Live capture session is not running")
 
     accepted = duplicates = 0
     quarantined: list[dict] = []
