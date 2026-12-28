@@ -2,7 +2,10 @@ import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../services/http'
 import AutomationCenter from './AutomationCenter'
-import { center, version as fixtureVersion, step, timelineStep, simulated, skipped, failed, preview } from './automationTestFixtures'
+import { audit, center, version as fixtureVersion, step, timelineStep, simulated, skipped, failed, preview } from './automationTestFixtures'
+
+const skipAudit = (sample:string) => audit('skipped',{sample,attempts:[]})
+const skippedAudit = [skipAudit('demo-2'),skipAudit('demo-3')]
 
 vi.mock('../services/http', () => ({api: vi.fn()}))
 afterEach(()=>{cleanup();vi.mocked(api).mockReset()})
@@ -32,6 +35,9 @@ it('keeps audit access read only', async () => {
 it('shows synthetic evidence and disables further runs after revocation', async () => {
   const version = fixtureVersion({
     approved_by:'admin',steps:[step('simulate_host_isolation',4)],
+    audit:[audit(),audit('approved',{actor:'admin'}),audit('simulated',{sample:'demo-1',attempts:[
+      {product:'Lab EDR',action:'simulate_host_isolation',status:'simulated'}
+    ]}),skipAudit('demo-2')],
     runs:{'demo-1':simulated([timelineStep('simulate_host_isolation',4)]),'demo-2':skipped()}
   })
   const state = center({approve:true,versions:[version]})
@@ -89,11 +95,13 @@ it('requires a different approver and shows conflict feedback', async () => {
 it('requests only the approved sample and renders its history', async () => {
   const otherRuns={'demo-2':skipped(['trigger','scope','minimum']),'demo-3':skipped()}
   const version = fixtureVersion({version:3,approved_by:'b',author:'a',
-    steps:[step('simulate_host_isolation',5)],runs:otherRuns})
+    steps:[step('simulate_host_isolation',5)],runs:otherRuns,audit:[audit(),audit('approved',{actor:'b'}),...skippedAudit]})
   const state = center({versions:[version]})
   const runs = {...otherRuns,'demo-1':simulated([timelineStep('simulate_host_isolation',5)])}
   const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(runs['demo-1'])
-    .mockResolvedValueOnce({...state,versions:[{...version,runs}]})
+    .mockResolvedValueOnce({...state,versions:[{...version,runs,audit:[...version.audit,audit('simulated',{sample:'demo-1',attempts:[
+      {product:'Lab EDR',action:'simulate_host_isolation',status:'simulated'}
+    ]})]}]})
   render(<AutomationCenter language="en" apiRequest={request}/>)
   fireEvent.click(await screen.findByText('Simulate'))
   await screen.findByText('Simulated · 5 s')
@@ -105,17 +113,21 @@ it('requests only the approved sample and renders its history', async () => {
 it('shows local drafts and allows compensation after cancellation', async () => {
   const otherRuns={'demo-2':skipped(['trigger','scope','minimum']),'demo-3':skipped()}
   const row = fixtureVersion({author:'a',requires_approval:false,source:'ml',
-    steps:[step('notification_draft',2)],runs:otherRuns})
+    steps:[step('notification_draft',2)],runs:otherRuns,audit:[audit(),...skippedAudit]})
   const state = center({actor:'a',versions:[row]})
   const run = {...simulated([timelineStep('notification_draft',2)]),
     artifacts:[{id:'d',kind:'draft',state:'unsent',body:'Synthetic review'}]}
-  const saved = {...row,runs:{...otherRuns,'demo-1':run}}
+  const saved = {...row,audit:[...row.audit,audit('simulated',{sample:'demo-1',attempts:[
+    {product:'Local',action:'notification_draft',status:'simulated'}
+  ]})],runs:{...otherRuns,'demo-1':run}}
   const rolledBack={...run,status:'rolled_back',artifacts:[{...run.artifacts[0],state:'void'}],undo:['notification_draft']}
   const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(run)
     .mockResolvedValueOnce({...state,versions:[saved]}).mockResolvedValueOnce({status:'cancelled'})
     .mockResolvedValueOnce({...state,versions:[{...saved,cancelled_by:'a'}]})
     .mockResolvedValueOnce(rolledBack).mockResolvedValue({...state,versions:[{...saved,cancelled_by:'a',
-      runs:{...otherRuns,'demo-1':rolledBack}}]})
+      audit:[...saved.audit,audit('cancelled'),audit('rolled_back',{sample:'demo-1',attempts:[
+        {product:'Local',action:'void',status:'rolled_back'}
+      ]})],runs:{...otherRuns,'demo-1':rolledBack}}]})
   render(<AutomationCenter language="en" apiRequest={request}/>)
   fireEvent.click(await screen.findByText('Simulate'))
   await screen.findByText(/unsent/)
