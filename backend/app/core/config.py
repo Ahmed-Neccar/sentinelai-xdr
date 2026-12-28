@@ -1,14 +1,63 @@
 import base64
 import binascii
 from functools import lru_cache
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_DEVELOPMENT_DATABASE_PASSWORDS = {
+    "sentinel_dev_only",
+    "sentinel_runtime_dev_only",
+    "sentinel_migrator_dev_only",
+    "replace-with-a-long-random-string",
+    "postgres",
+    "password",
+    "changeme",
+}
+
+
+def _service_url(value: str | None, label: str, schemes: set[str]) -> SplitResult:
+    # Parse strings only. Never resolve names, connect to a service or include URL inputs in errors.
+    try:
+        parsed = urlsplit(value or "")
+        port = parsed.port
+        valid = (
+            parsed.scheme in schemes
+            and bool(parsed.hostname)
+            and "*" not in (parsed.hostname or "")
+            and (port is None or port > 0)
+            and not any(char.isspace() for char in (value or ""))
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError(f"{label} must be a valid service URL")
+    return parsed
+
+
+def _private_database_url(value: str | None, label: str, *, migration: bool = False) -> None:
+    parsed = _service_url(value, label, {"postgresql", "postgresql+psycopg"})
+    username = unquote(parsed.username or "").strip()
+    password = unquote(parsed.password or "")
+    if not username or not parsed.path.strip("/"):
+        raise ValueError(f"{label} requires a database role and database name")
+    if username.casefold() in {"sentinel", "postgres"}:
+        raise ValueError(
+            "Migration database must not use a bootstrap role"
+            if migration else "Service database must not use a bootstrap role"
+        )
+    if not password.strip() or password.casefold() in _DEVELOPMENT_DATABASE_PASSWORDS:
+        if migration:
+            raise ValueError("MIGRATION_DATABASE_URL must use a private migration password")
+        raise ValueError("DATABASE_URL must use a private database password in production")
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
+    # Startup validation errors are often printed to container logs. Never include input values.
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"), extra="ignore", hide_input_in_errors=True
+    )
 
     app_name: str = "SentinelAI XDR"
     sentinel_env: str = Field(default="development", alias="SENTINEL_ENV")
@@ -187,43 +236,28 @@ class Settings(BaseSettings):
                     raise ValueError("OIDC_REDIRECT_URI must be an HTTPS URL without a fragment")
                 if len(self.oidc_client_secret or "") < 32:
                     raise ValueError("OIDC_CLIENT_SECRET must be at least 32 characters")
-            database = urlsplit(self.database_url)
-            if database.password in {
-                "sentinel_dev_only",
-                "sentinel_runtime_dev_only",
-                "sentinel_migrator_dev_only",
-                "postgres",
-                "password",
-                "changeme",
-            }:
-                raise ValueError("DATABASE_URL must not use a development password in production")
-            if database.username in {"sentinel", "postgres"}:
-                raise ValueError("Service database must not use a bootstrap role")
+            _private_database_url(self.database_url, "DATABASE_URL")
             if self.service_component == "migration":
-                migrator = urlsplit(self.migration_database_url or "")
                 if not self.migration_database_url:
                     raise ValueError("MIGRATION_DATABASE_URL is required in production")
-                if migrator.username in {"sentinel", "postgres"}:
-                    raise ValueError("Migration database must not use a bootstrap role")
-                if migrator.password in {
-                    None,
-                    "sentinel_dev_only",
-                    "sentinel_migrator_dev_only",
-                    "replace-with-a-long-random-string",
-                    "postgres",
-                    "password",
-                    "changeme",
-                }:
-                    raise ValueError("MIGRATION_DATABASE_URL must use a private migration password")
-            if self.redis_url is None:
-                raise ValueError("REDIS_URL is required in production")
+                _private_database_url(
+                    self.migration_database_url, "MIGRATION_DATABASE_URL", migration=True
+                )
+            _service_url(self.redis_url, "REDIS_URL", {"redis", "rediss"})
             if self.job_runner != "celery":
                 raise ValueError("SENTINEL_JOB_RUNNER must be celery in production")
-            if not self.cors_origin_list or any(
-                urlsplit(origin).scheme != "https" or not urlsplit(origin).netloc
-                for origin in self.cors_origin_list
-            ):
+            if not self.cors_origin_list:
                 raise ValueError("CORS_ORIGINS must contain only HTTPS origins in production")
+            for origin in self.cors_origin_list:
+                parsed = _service_url(origin, "CORS_ORIGINS", {"https"})
+                if (
+                    parsed.username is not None
+                    or parsed.password is not None
+                    or parsed.path
+                    or "?" in origin
+                    or "#" in origin
+                ):
+                    raise ValueError("CORS_ORIGINS must contain exact HTTPS origins in production")
         return self
 
     @property

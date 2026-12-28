@@ -126,6 +126,10 @@ html[data-theme="light"] .raw pre{background:#F3F4FB}
 .finding-body p{margin:0;line-height:1.6}.finding-body .primary{justify-self:start}
 .sensor-health,.action-list{list-style:none;margin:0;padding:0;display:grid;gap:11px}
 .sensor-health li,.action-list li{display:flex;align-items:center;gap:12px}
+/* Long telemetry labels must wrap in the panel, not widen or clip the workspace. */
+.bento-sensors,.bento-actions,.sensor-health li,.action-list li{min-width:0}
+.sensor-health li>div,.action-list li>div{min-width:0;overflow-wrap:anywhere}
+.sensor-health li b,.action-list li code{white-space:normal;overflow-wrap:anywhere}
 .sensor-health small,.action-list small{display:block;color:var(--prism-faint);font-size:12px;margin-top:2px}
 .action-state{min-width:84px;text-align:center;padding:3px 9px;border-radius:999px;font:600 11px var(--prism-mono);text-transform:uppercase;color:#C4B5FD;background:rgba(139,92,246,.16)}
 .action-state.good{color:#6EE7B7;background:rgba(16,185,129,.15)}.action-state.bad{color:#FDA4AF;background:rgba(244,63,94,.15)}
