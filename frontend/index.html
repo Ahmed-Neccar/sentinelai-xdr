@@ -7,5 +7,19 @@
     <meta name="description" content="SentinelAI XDR local security operations console" />
     <title>SentinelAI XDR</title>
   </head>
-  <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+  <body>
+    <div id="root">
+      <main id="boot-fallback" style="box-sizing:border-box;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0a0e13;color:#e9f3f4;font-family:system-ui,sans-serif">
+        <section style="box-sizing:border-box;width:100%;max-width:540px;border:1px solid #365454;border-radius:16px;padding:24px;background:#142022;line-height:1.55;overflow-wrap:anywhere">
+          <h1 style="margin:0;font-size:1.5rem;color:#e9f3f4">SentinelAI XDR</h1>
+          <div role="status">
+            <p lang="en">Starting the console. If this screen remains, the application could not load. Check your connection and retry.</p>
+            <p lang="tr">Konsol başlatılıyor. Bu ekran kalırsa uygulama yüklenememiştir. Bağlantınızı kontrol edip tekrar deneyin.</p>
+          </div>
+          <a href="/" style="display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid #67ddd0;border-radius:8px;color:#c1fff6;font-weight:600;text-decoration:underline">Retry / Tekrar dene</a>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
