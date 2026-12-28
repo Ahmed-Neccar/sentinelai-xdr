@@ -40,7 +40,7 @@ def test_mix_snapshot_survives_concurrent_delete(tenant, other_tenant, path):
             fired.append(True)
             with tenant.session() as db:
                 for model in (Detection, Case, SecurityEvent):
-                    db.execute(delete(model))
+                    db.execute(delete(model).where(model.organization_id == tenant.organization_id))
                 db.commit()
 
     event.listen(engine, "after_cursor_execute", remove_after_first_snapshot)
