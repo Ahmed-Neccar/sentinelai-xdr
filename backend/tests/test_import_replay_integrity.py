@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from app.core.bootstrap import seed_rules
 from app.core.config import settings
+from app.detection import run as detection_run
 from app.ingestion import service
 from app.main import app
 from app.models import Detection, DetectionEvidence, IngestionJob, SecurityEvent
@@ -109,6 +110,18 @@ def test_detector_failure_replay_retains_job_events_and_counts(
     quarantine = tenant.client.get(f"{BASE}/jobs/{job_id}/quarantine", headers=admin).json()
     assert quarantine["job_id"] == job_id
     assert quarantine["items"][0]["row"] == invalid_row
+    assert quarantine["items"][0]["error"]
+
+    if adapter == "generic_json":
+        # Compatibility: a detector-failed job stored by the pre-fix worker
+        # has accepted rows and counters, but no normalization marker.
+        with tenant.session() as db:
+            job = db.get(IngestionJob, UUID(job_id))
+            job.stats = {
+                key: value for key, value in job.stats.items()
+                if key != "normalization_completed"
+            }
+            db.commit()
 
     foreign = other_tenant.client.post(
         f"{BASE}/dead-letter/{job_id}/replay",
@@ -184,6 +197,14 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
         for i in range(10)
     ]
     actual = service.run_detection_for_job
+    shadow_batches = []
+
+    def capture_shadow(batch, _tenant):
+        shadow_batches.append({row["id"] for row in batch})
+        return {"status": "synthetic"}, None
+
+    monkeypatch.setattr(settings, "ml_scoring_enabled", False)
+    monkeypatch.setattr(detection_run, "shadow", capture_shadow)
 
     def after_partial_finding(db, job_id, **kwargs):
         assert actual(db, job_id, **kwargs) >= 1
@@ -205,6 +226,7 @@ def test_failed_detection_does_not_commit_partial_findings(tenant, tmp_path, mon
     assert completed["status"] == "completed"
     _assert_counts(completed, 10, 0, 0)
     assert _event_ids(tenant, job_id) == original
+    assert shadow_batches == [set(original), set(original)]
     with tenant.session() as db:
         finding = db.scalars(select(Detection).where(Detection.rule_id == "auth_bruteforce")).one()
         linked = set(db.scalars(
@@ -275,4 +297,44 @@ def test_empty_array_and_malformed_file_have_distinct_status(
     assert job["status"] == status
     _assert_counts(job, 0, 0, 0)
     assert bool(job["error"]) == (status == "failed")
+    assert _event_ids(tenant, job_id) == {}
+
+
+def test_zero_accept_retry_retains_duplicate_and_full_quarantine_count(
+    tenant, tmp_path, monkeypatch,
+):
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    first = {"event_time": datetime.now(UTC).isoformat(), "event_type": "net.conn",
+             "dedup_key": "already-accepted"}
+    admin = tenant.headers["administrator"]
+    uploaded = _upload(tenant.client, admin, "generic_json", [first])
+    assert uploaded.status_code == 202
+    assert _job(tenant, uploaded.json()["id"])["status"] == "completed"
+    actual = service.run_detection_for_job
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("Synthetic transient detector failure")
+
+    monkeypatch.setattr(service, "run_detection_for_job", fail)
+    uploaded = _upload(
+        tenant.client, admin, "generic_json", [first] + [{"event_type": "net.conn"}] * 55,
+    )
+    assert uploaded.status_code == 202
+    job_id = uploaded.json()["id"]
+    failed = _job(tenant, job_id)
+    assert failed["status"] == "failed"
+    _assert_counts(failed, 0, 1, 55)
+    samples = failed["stats"]["quarantine_samples"]
+    assert len(samples) == 50
+
+    def must_not_reload(*_args, **_kwargs):
+        raise AssertionError("A committed normalization phase must not be repeated")
+
+    monkeypatch.setattr(service, "run_detection_for_job", actual)
+    monkeypatch.setattr(service, "load_records", must_not_reload)
+    assert _replay(tenant, job_id).status_code == 202
+    completed = _job(tenant, job_id)
+    assert completed["status"] == "completed"
+    _assert_counts(completed, 0, 1, 55)
+    assert completed["stats"]["quarantine_samples"] == samples
     assert _event_ids(tenant, job_id) == {}
