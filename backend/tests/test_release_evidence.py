@@ -119,3 +119,47 @@ def test_actions_requires_matching_run(complete, tmp_path, monkeypatch, capsys):
     export.write_text(json.dumps([run]), encoding="utf-8")
     assert main() == 0
     assert "No runtime or release approval" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "field, suffix",
+    [
+        ("pr", "pull/1٢"),
+        ("pr", "pull/1４"),
+        ("evidence", "pull/1٢#issuecomment-23"),
+        ("evidence", "issues/12#issuecomment-2٣"),
+        ("evidence", "pull/12#issuecomment-2４"),
+        ("evidence", f"blob/{SHA}/docs/../report.md"),
+        ("evidence", f"blob/{SHA}/docs/./report.md"),
+        ("evidence", f"blob/{SHA}/docs//report.md"),
+        ("evidence", f"blob/{SHA}/docs/report.md/"),
+        ("evidence", f"blob/{SHA}/%2e%2e/report.md"),
+        ("evidence", f"blob/{SHA}/docs%2Freport.md"),
+        ("evidence", f"blob/{SHA}/docs%5Creport.md"),
+        ("evidence", f"blob/{SHA}/docs\\report.md"),
+        ("evidence", f"blob/{SHA}/docs/%zz.md"),
+        ("evidence", f"blob/{SHA}/docs/%00.md"),
+        ("evidence", f"blob/{SHA}/docs/%FF.md"),
+    ],
+)
+def test_noncanonical_evidence_link(complete, field, suffix):
+    complete["C4-08"][field] = ROOT + suffix
+    message = "invalid PR" if field == "pr" else "invalid evidence link"
+    assert f"C4-08: {message}" in check(complete, SHA)
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        "pull/123#issuecomment-456",
+        "issues/123#issuecomment-789",
+        f"blob/{SHA}/.github/workflows/ci.yml",
+        f"blob/{SHA}/docs/rapor%20dosyasi.md",
+        f"blob/{SHA}/docs/%C3%BCr%C3%BCn.md",
+        f"blob/{SHA}/docs/a%23b.md",
+        f"blob/{SHA}/docs/a+b.md",
+    ],
+)
+def test_canonical_evidence_link(complete, suffix):
+    complete["C4-08"]["evidence"] = ROOT + suffix
+    assert check(complete, SHA) == []
