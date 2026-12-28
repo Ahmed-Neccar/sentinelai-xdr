@@ -60,7 +60,8 @@ def test_unicode_port_fields_keep_independent_nulls_and_retry_identity(
                 stored = db.scalars(select(SecurityEvent)).all()
                 assert len(stored) == len(rows)
                 assert all(event.organization_id == org.organization_id for event in stored)
-                assert {event.dedup_key: (event.src_port, event.dst_port) for event in stored} == expected
+                actual = {event.dedup_key: (event.src_port, event.dst_port) for event in stored}
+                assert actual == expected
                 current_ids = {event.id for event in stored}
                 if first_ids is None:
                     first_ids = current_ids
