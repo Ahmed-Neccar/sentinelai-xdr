@@ -192,7 +192,8 @@ function SensorRegistry({setError}:{setError:(s:string)=>void}){
 function DataView({section,user,setError}:{section:Section;user:User;setError:(s:string)=>void}){const [range,setRange]=useState<EventWindow>('all')
  const [priorityFirst,setPriorityFirst]=useState(false)
  const [hidden,setHidden]=useState<string[]>([])
- const [snapshot,setSnapshot]=useState({total:0,now:Date.now()})
+ const [snapshot,setSnapshot]=useState<{total:number,now:number}|null>(null)
+ const [chartRefreshing,setChartRefreshing]=useState(false)
  const [search,setSearch]=useState('')
  const previousEvents=React.useRef(new Set<unknown>())
  const [arrivals,setArrivals]=useState(new Set<unknown>())
@@ -207,15 +208,16 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
  const urls:Partial<Record<Section,string>>={Detections:'/detections?page_size=100',Cases:'/cases?page_size=100',Hosts:'/hosts',Sensors:'/ingest/live/sessions?page_size=50',Rules:'/rules',Audit:'/audit-logs?page_size=100',Overview:'',Ingestion:'', 'Network discovery':'',Settings:''};const load=useCallback(async(silent=false)=>{if(silent&&fetching.current)return
  fetching.current=true
  const request=++generation.current
- if(!silent)setLoading(true)
+ if(!silent){setLoading(true);if(section==='Events')setSnapshot(null)}
+ if(section==='Events')setChartRefreshing(silent)
  try{
   const now=Date.now()
   const path=section==='Events'?eventPath(hostFilter,range,now,{query:search,severity:severityFilter,type:typeFilter}):urls[section]||''
   const d=await api<any>(path)
   if(request!==generation.current)return
-  if(section==='Events')setSnapshot({total:d.total??d.items?.length??0,now})
   if(section==='Events'){
     const rows=uniqueEvents<Row>(d.items||[])
+    setSnapshot({total:d.total??rows.length,now})
     const ids=rows.map(row=>row.id??row.event_id).filter(id=>id!=null)
     setArrivals(new Set(silent?ids.filter(id=>!previousEvents.current.has(id)):[]))
     previousEvents.current=new Set(ids)
@@ -225,7 +227,7 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
   if(section==='Events'&&!silent)setItems([])
   if(section==='Events'||section==='Cases'||section==='Detections')setListFailed(true)
   else setError(e instanceof Error?e.message:'Unable to load data')
- }finally{if(request===generation.current){fetching.current=false;setLoading(false)}}},[section,setError,hostFilter,range,search,section==='Events'?severityFilter:'',typeFilter]);const feed=useFeed(section==='Events',load,listFailed,uiLanguage==='tr',()=>{generation.current++;fetching.current=false;setLoading(false)});useEffect(()=>{if(section==='Events')return;void load();if(section!=='Detections'&&section!=='Hosts'&&section!=='Sensors')return;const timer=window.setInterval(()=>void load(true),5000);return()=>window.clearInterval(timer)},[load,section]);useEffect(()=>{if(section!=='Cases'||!user.roles.some(role=>role==='administrator'||role==='analyst'))return;api<Row[]>('/cases/assignees').then(setAssignees).catch(e=>setError(e instanceof Error?e.message:'Unable to load case assignees'))},[section,user.roles,setError]);const info:Partial<Record<Section,[string,string,string]>>={Detections:['DETECTION QUEUE','Detections','Rule matches and model signals with supporting evidence.'],Cases:['INVESTIGATION','Cases','Track ownership, status, notes, and related findings.'],Events:['TELEMETRY','Events','Events from Windows, network, AWS, Azure, and Microsoft Entra. AWS CloudTrail does not include SQL queries. Database audit logs are not connected.'],Hosts:['ENDPOINT ACTIVITY','Hosts','Devices inferred from reported telemetry labels and their recent activity.'],Sensors:['SENSOR HEALTH','Sensors','Heartbeat shows when a sensor last checked in. It does not prove that packets are visible on the selected adapter.'],Rules:['DETECTION CONTENT','Rules','Versioned built-in rules; administrators can enable or disable them.'],Audit:['GOVERNANCE','Audit & system','Read-only activity trail and system status.'],Settings:['PREFERENCES','Settings','Choose how SentinelAI looks and which language it uses.'],Overview:['','',''],Ingestion:['','',''],'Network discovery':['','','']};const[ey,title,desc]=info[section]||['','',''];const needsIndex=section!=='Events' && !!query
+ }finally{if(request===generation.current){fetching.current=false;setLoading(false);setChartRefreshing(false)}}},[section,setError,hostFilter,range,search,section==='Events'?severityFilter:'',typeFilter]);const feed=useFeed(section==='Events',load,listFailed,uiLanguage==='tr',()=>{generation.current++;fetching.current=false;setLoading(false);setChartRefreshing(false)});useEffect(()=>{if(section==='Events')return;void load();if(section!=='Detections'&&section!=='Hosts'&&section!=='Sensors')return;const timer=window.setInterval(()=>void load(true),5000);return()=>window.clearInterval(timer)},[load,section]);useEffect(()=>{if(section!=='Cases'||!user.roles.some(role=>role==='administrator'||role==='analyst'))return;api<Row[]>('/cases/assignees').then(setAssignees).catch(e=>setError(e instanceof Error?e.message:'Unable to load case assignees'))},[section,user.roles,setError]);const info:Partial<Record<Section,[string,string,string]>>={Detections:['DETECTION QUEUE','Detections','Rule matches and model signals with supporting evidence.'],Cases:['INVESTIGATION','Cases','Track ownership, status, notes, and related findings.'],Events:['TELEMETRY','Events','Events from Windows, network, AWS, Azure, and Microsoft Entra. AWS CloudTrail does not include SQL queries. Database audit logs are not connected.'],Hosts:['ENDPOINT ACTIVITY','Hosts','Devices inferred from reported telemetry labels and their recent activity.'],Sensors:['SENSOR HEALTH','Sensors','Heartbeat shows when a sensor last checked in. It does not prove that packets are visible on the selected adapter.'],Rules:['DETECTION CONTENT','Rules','Versioned built-in rules; administrators can enable or disable them.'],Audit:['GOVERNANCE','Audit & system','Read-only activity trail and system status.'],Settings:['PREFERENCES','Settings','Choose how SentinelAI looks and which language it uses.'],Overview:['','',''],Ingestion:['','',''],'Network discovery':['','','']};const[ey,title,desc]=info[section]||['','',''];const needsIndex=section!=='Events' && !!query
  const searchIndex=React.useMemo(()=>!needsIndex ? null :
    items.map(item=>JSON.stringify(item).toLowerCase()),[items,needsIndex])
  const filtered=React.useMemo(()=>{
@@ -259,7 +261,8 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
      setHostFilter(v.host);setRange(v.range);setQuery(v.query);setSearch(v.query)
      setSeverityFilter(v.severity);setTypeFilter(v.type);setSourceFilter(v.source);setHidden(v.hidden)
    }}
-   now={snapshot.now} total={snapshot.total} times={filtered.map(item=>Date.parse(item.event_time))}
+   chartState={loading||query!==search?'loading':!snapshot?(listFailed?'error':'loading'):listFailed?'stale':chartRefreshing?'refreshing':'ready'}
+   now={snapshot?.now??0} total={snapshot?.total??0} times={filtered.map(item=>Date.parse(item.event_time))}
  />}{!loading&&listFailed&&(section==='Events'||section==='Cases'||section==='Detections')&&<p role="alert" className="field-error">
   {uiLanguage==='tr'?'Liste güncellenemedi. Yenile düğmesiyle tekrar deneyin.':'Could not update the list. Use Refresh to try again.'}
  </p>}{!loading&&!listFailed&&(section==="Events"||section==="Cases")&&<Board key={section} rows={filtered} events={section==="Events"} tr={uiLanguage==="tr"} roles={user.roles} actor={user.id} inspect={setSelected}/>}{loading?<div role="status" className="loading-lines">{uiLanguage==="tr"?"Yükleniyor…":`Loading ${section.toLowerCase()}…`}</div>:listFailed&&!filtered.length&&(section==='Events'||section==='Cases'||section==='Detections')?null:!filtered.length?<Empty text={`No ${section.toLowerCase()} found.`}/>:<PagedRows key={pageKey} items={filtered} language={uiLanguage}>{visible=><div className="table-wrap"><table><thead><tr>{columns(section).filter(c=>!hidden.includes(c)).map(x=><th key={x} title={section==='Events'&&x==='CONNECTION STARTED BY'?t('The device or address where the connection began.'):section==='Events'&&x==='CONTACTED ADDRESS'?t('The address the device tried to reach.'):undefined}>{t(x)}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr className="clickable" data-arrival={section==="Events"&&arrivals.has(r.id??r.event_id)||undefined} key={r.id??r.event_id??i} onClick={event=>{
