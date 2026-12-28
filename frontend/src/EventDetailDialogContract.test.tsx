@@ -56,6 +56,21 @@ for(const lang of ['en','tr']){
     expect(document.querySelector('.event-detail')).toBeNull()
     expect(document.activeElement).toBe(tableRow.querySelector('button[aria-haspopup="dialog"]'))
   })
+  it(lang+' wraps Tab between the close control and final disclosure',async()=>{
+    const tableRow=await mount(lang)
+    fireEvent.click(tableRow)
+    const detail=document.querySelector<HTMLElement>('.event-detail')!
+    const close=detail.querySelector<HTMLButtonElement>('button.icon-button')!
+    const disclosures=detail.querySelectorAll<HTMLElement>('summary')
+    const last=disclosures[disclosures.length-1]
+    expect(document.activeElement).toBe(close)
+    fireEvent.keyDown(close,{key:'Tab',shiftKey:true})
+    expect(document.activeElement).toBe(last)
+    fireEvent.keyDown(last,{key:'Tab'})
+    expect(document.activeElement).toBe(close)
+    tableRow.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!.focus()
+    expect(document.activeElement).toBe(close)
+  })
   it(lang+' keeps mouse close functional and does not remove the event row',async()=>{
     const tableRow=await mount(lang)
     fireEvent.click(tableRow)
