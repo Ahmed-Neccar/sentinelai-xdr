@@ -310,6 +310,7 @@ def request_poll(
 def _view(connector: CloudConnector) -> dict:
     return {
         "id": connector.id,
+        "data_source_id": connector.data_source_id,
         "name": connector.name,
         "provider": connector.provider,
         "config": connector.config,

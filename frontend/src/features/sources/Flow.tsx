@@ -11,7 +11,7 @@ export function recentJobs(sources: Source[], jobs: Job[]) {
     if (!source.config?.connector_managed) continue
     const job = jobs.find(j => j.data_source_id === source.id && j.adapter === source.source_type &&
       j.original_filename === 'cloud-connector-' + source.source_type + '.json')
-    if (job) result.set(source.name, job)
+    if (job) result.set(source.id, job)
   }
   return result
 }

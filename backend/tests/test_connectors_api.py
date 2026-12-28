@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from app.models import CloudConnector
+from app.models import CloudConnector, DataSource
 from sqlalchemy import select
 
 URL = "/api/v1/cloud-connectors"
@@ -140,3 +140,29 @@ def test_a_poll_that_cannot_be_queued_is_reported_as_an_error(tenant, monkeypatc
     assert (
         listing[0]["status"] == "error" and listing[0]["last_error"] == "Poll could not be queued"
     )
+
+
+def test_connector_source_identity_is_stable_and_tenant_scoped(tenant, other_tenant) -> None:
+    admin = tenant.headers["administrator"]
+    created = tenant.client.post(URL, headers=admin, json=_azure("original"))
+    assert created.status_code == 201
+    connector = created.json()
+    with tenant.session() as db:
+        stored = db.scalar(select(CloudConnector))
+        source = db.get(DataSource, stored.data_source_id)
+        assert connector["data_source_id"] == str(source.id)
+    foreign = other_tenant.client.post(
+        URL, headers=other_tenant.headers["administrator"], json=_azure("original"),
+    )
+    assert foreign.status_code == 201
+    assert foreign.json()["data_source_id"] != connector["data_source_id"]
+    replaced = tenant.client.put(f"{URL}/{connector['id']}", headers=admin, json=_azure("renamed"))
+    assert replaced.status_code == 200
+    assert replaced.json()["data_source_id"] == connector["data_source_id"]
+    listing = tenant.client.get(URL, headers=tenant.headers["analyst"])
+    assert listing.status_code == 200
+    assert len(listing.json()) == 1
+    assert listing.json()[0]["data_source_id"] == connector["data_source_id"]
+    assert foreign.json()["data_source_id"] not in listing.text
+    assert SECRET not in listing.text
+    assert tenant.client.get(URL, headers=tenant.headers["auditor"]).status_code == 403
