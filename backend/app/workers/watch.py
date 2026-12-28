@@ -1,10 +1,13 @@
 """Run periodically outside Celery with python -m app.workers.watch DIRECTORY ON_CALL."""
 import json
+import math
 import os
 import sys
 import time
 from pathlib import Path
 from uuid import uuid4
+
+MAX_PULSE_BYTES = 64
 
 
 def save(path, data):
@@ -18,14 +21,28 @@ def pulse(role, **kwargs):
         save(Path(directory) / role, time.time())
 
 
+def _fresh_pulse(path, now, timeout):
+    # pulse() writes one JSON number. float(text) also accepts malformed
+    # records such as "+123" and "1_23", which could clear a down alert.
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_PULSE_BYTES + 1)
+        if len(raw) > MAX_PULSE_BYTES:
+            return False
+        stamp = json.loads(raw.decode("ascii"))
+    except (OSError, ValueError):
+        return False
+    return (
+        type(stamp) in (int, float)
+        and math.isfinite(stamp)
+        and 0 <= now - stamp <= timeout
+    )
+
+
 def check(root, recipient, now, deliver, timeout=90, repeat=900):
     """Single external checker. Retry failed deliveries after 10, 20, ... up to 300s."""
     for role in ("worker", "scheduler"):
-        try:
-            age = now - float((root / role).read_text())
-            healthy = 0 <= age <= timeout
-        except (OSError, ValueError):
-            healthy = False
+        healthy = _fresh_pulse(root / role, now, timeout)
         path = root / (role + ".json")
         state = json.loads(path.read_text()) if path.exists() else {}
         event = "up" if healthy else "down"
