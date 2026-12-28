@@ -9,8 +9,8 @@ it.each([
   [null, 'No contact recorded', 'Bağlantı kaydı yok'],
   ['invalid', 'Contact time unavailable', 'Bağlantı zamanı bilinmiyor'],
   ['2026-01-01T12:01:00Z', 'Contact time unavailable', 'Bağlantı zamanı bilinmiyor'],
-  ['2026-01-01T11:59:15Z', 'Current', 'Güncel'],
-  ['2026-01-01T11:59:14Z', 'Signal delayed', 'Sinyal gecikti'],
+  ['2026-01-01T11:59:30Z', 'Current', 'Güncel'],
+  ['2026-01-01T11:59:29Z', 'Signal delayed', 'Sinyal gecikti'],
 ] as const)('explains contact time %s in both languages', (last_seen_at, en, tr) => {
   const sensor = { status: 'active', last_seen_at }
   const view = render(<SensorContact sensor={sensor} now={now} language="en" />)
