@@ -30,7 +30,7 @@ it.each(['en','tr'] as const)('separates channel totals from a queued test in %s
  rerender(view('administrator'))
  const send=screen.getByRole('button',{name:/send test|deneme gönder/i})
  fireEvent.click(send)
- expect(api.mock.calls.every(([,init])=>!init)).toBe(true)
+ expect(api.mock.calls.every(([,init])=>!init?.method)).toBe(true)
  confirm.mockReturnValue(true)
  fireEvent.click(send)
  await waitFor(()=>expect(screen.getByRole('status').textContent).toMatch(/cannot confirm|doğrulanamaz/))
@@ -54,7 +54,7 @@ it('separates unavailable providers, stale channel data and empty configuration'
  expect((screen.getByRole('button',{name:'Send test'}) as HTMLButtonElement).disabled).toBe(true)
  refresh()
  await screen.findByText('No notification channels configured yet.')
- expect(api.mock.calls.every(args=>args.length===1)).toBe(true)
+ expect(api.mock.calls.every(([path,init])=>path==='/notification-channels' && !init?.method && init?.signal instanceof AbortSignal)).toBe(true)
 })
 
 it.each(['en','tr'] as const)('checks only the requested receipt in %s',async language=>{

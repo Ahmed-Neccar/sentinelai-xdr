@@ -64,7 +64,12 @@ class Ollama:
 
     @staticmethod
     def extract(data):
-        if data["done"] is True and data.get("done_reason") != "length":
+        # Legacy completions omit done_reason. An explicit reason must indicate success.
+        if (
+            "error" not in data
+            and data["done"] is True
+            and data.get("done_reason", "stop") == "stop"
+        ):
             return data["response"]
         return None
 
