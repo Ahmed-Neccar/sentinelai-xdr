@@ -5,8 +5,8 @@ from threading import Barrier
 
 import pytest
 from app.api.v1 import ingest
-from app.models import AuditLog, DataSource
 from app.main import app
+from app.models import AuditLog, DataSource
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
