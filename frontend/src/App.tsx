@@ -221,14 +221,18 @@ function SensorRegistry({setError}:{setError:(s:string)=>void}){
 function DataView({section,user,setError}:{section:Section;user:User;setError:(s:string)=>void}){const [range,setRange]=useState<EventWindow>('all')
  const [priorityFirst,setPriorityFirst]=useState(false)
  const [hidden,setHidden]=useState<string[]>([])
- const [snapshot,setSnapshot]=useState<{total:number,now:number}|null>(null)
+ const [snapshot,setSnapshot]=useState<{total:number,now:number,scope:string}|null>(null)
  const [chartRefreshing,setChartRefreshing]=useState(false)
  const [search,setSearch]=useState('')
  const previousEvents=React.useRef(new Set<unknown>())
  const [arrivals,setArrivals]=useState(new Set<unknown>())
  const generation=React.useRef(0)
  const fetching=React.useRef(false)
- const[listFailed,setListFailed]=useState(false),[items,setItems]=useState<Row[]>([]),[assignees,setAssignees]=useState<Row[]>([]),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[selected,setSelected]=useState<Row|null>(null),[typeFilter,setTypeFilter]=useState(''),[severityFilter,setSeverityFilter]=useState(''),[hostFilter,setHostFilter]=useState(''),[sourceFilter,setSourceFilter]=useState(''),[statusFilter,setStatusFilter]=useState(''),[priorityFilter,setPriorityFilter]=useState('');
+ const[listFailed,setListFailed]=useState(false),[items,setItems]=useState<Row[]>([]),[assignees,setAssignees]=useState<Row[]>([]),[fetchLoading,setLoading]=useState(true),[query,setQuery]=useState(''),[selected,setSelected]=useState<Row|null>(null),[typeFilter,setTypeFilter]=useState(''),[severityFilter,setSeverityFilter]=useState(''),[hostFilter,setHostFilter]=useState(''),[sourceFilter,setSourceFilter]=useState(''),[statusFilter,setStatusFilter]=useState(''),[priorityFilter,setPriorityFilter]=useState('');
+ // Pause stops polling, so the debounced input alone cannot identify the displayed page.
+ const scope=JSON.stringify([hostFilter,range,search.trim(),severityFilter,typeFilter])
+ const loading=fetchLoading||(section==='Events'&&query!==search)
+ const pendingFilter=section==='Events'&&!loading&&snapshot!==null&&snapshot.scope!==scope
  useEffect(()=>{
   if(section!=='Events')return
   const timer=window.setTimeout(()=>setSearch(query),300)
@@ -247,7 +251,7 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
   if(section==='Events'){
     if(!isEventPage(d))throw new Error('Invalid event page')
     const rows=uniqueEvents<Row>(d.items)
-    setSnapshot({total:d.total,now})
+    setSnapshot({total:d.total,now,scope})
     const ids=rows.map(row=>row.id??row.event_id).filter(id=>id!=null)
     setArrivals(new Set(silent?ids.filter(id=>!previousEvents.current.has(id)):[]))
     previousEvents.current=new Set(ids)
@@ -282,7 +286,7 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
      <option value="default">{uiLanguage==='tr'?'Varsayılan':'Default'}</option>
      <option value="priority">{uiLanguage==='tr'?'Önce önem, sonra en yeni':'Severity, then newest'}</option>
    </select>
- </label>}{(section==='Events'||section==='Detections')&&<button className="secondary export-csv" onClick={exportFiltered} disabled={!filtered.length||(section==='Events'&&(loading||!snapshot))}><ArrowDownToLine size={14}/>{t('Export CSV')}</button>}<button className="icon-button" aria-label={t('Refresh')} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div> {feed} {section==='Events'&&<Investigation key={JSON.stringify(["investigation",user.organization_id,user.id])} loading={loading} failed={listFailed} rows={loading||listFailed?[]:filtered} tr={uiLanguage==='tr'} inspect={setSelected}/>} {section==='Events'&&<EventViews
+ </label>}{(section==='Events'||section==='Detections')&&<button className="secondary export-csv" onClick={exportFiltered} disabled={!filtered.length||(section==='Events'&&(loading||pendingFilter||!snapshot))}><ArrowDownToLine size={14}/>{t('Export CSV')}</button>}<button className="icon-button" aria-label={t('Refresh')} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div> {feed} {section==='Events'&&!pendingFilter&&<Investigation key={JSON.stringify(["investigation",user.organization_id,user.id])} loading={loading} failed={listFailed} rows={loading||listFailed?[]:filtered} tr={uiLanguage==='tr'} inspect={setSelected}/>} {section==='Events'&&<EventViews
    key={JSON.stringify([user.organization_id,user.id])}
    storageKey={'sentinel.views.v1.'+JSON.stringify([user.organization_id,user.id])}
    language={uiLanguage} columns={columns('Events')}
@@ -291,11 +295,11 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
      setHostFilter(v.host);setRange(v.range);setQuery(v.query);setSearch(v.query)
      setSeverityFilter(v.severity);setTypeFilter(v.type);setSourceFilter(v.source);setHidden(v.hidden)
    }}
-   chartState={loading||query!==search?'loading':!snapshot?(listFailed?'error':'loading'):listFailed?'stale':chartRefreshing?'refreshing':'ready'}
+   chartState={pendingFilter?'pending':loading?'loading':!snapshot?(listFailed?'error':'loading'):listFailed?'stale':chartRefreshing?'refreshing':'ready'}
    now={snapshot?.now??0} total={snapshot?.total??0} times={filtered.map(item=>Date.parse(item.event_time))}
- />}{!loading&&listFailed&&(section==='Events'||section==='Cases'||section==='Detections')&&<p role="alert" className="field-error">
+ />}{!pendingFilter&&!loading&&listFailed&&(section==='Events'||section==='Cases'||section==='Detections')&&<p role="alert" className="field-error">
   {uiLanguage==='tr'?'Liste güncellenemedi. Yenile düğmesiyle tekrar deneyin.':'Could not update the list. Use Refresh to try again.'}
- </p>}{!loading&&!listFailed&&(section==="Events"||section==="Cases")&&<Board key={section} rows={filtered} events={section==="Events"} tr={uiLanguage==="tr"} roles={user.roles} actor={user.id} inspect={setSelected}/>}{loading?<div role="status" className="loading-lines">{uiLanguage==="tr"?"Yükleniyor…":`Loading ${section.toLowerCase()}…`}</div>:listFailed&&!filtered.length&&(section==='Events'||section==='Cases'||section==='Detections')?null:!filtered.length?<Empty text={`No ${section.toLowerCase()} found.`}/>:<PagedRows key={pageKey} items={filtered} language={uiLanguage}>{visible=><div className="table-wrap"><table><thead><tr>{columns(section).filter(c=>!hidden.includes(c)).map(x=><th key={x} title={section==='Events'&&x==='CONNECTION STARTED BY'?t('The device or address where the connection began.'):section==='Events'&&x==='CONTACTED ADDRESS'?t('The address the device tried to reach.'):undefined}>{t(x)}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr className="clickable" data-arrival={section==="Events"&&arrivals.has(r.id??r.event_id)||undefined} key={r.id??r.event_id??i} tabIndex={section==='Events'&&hidden.includes('WHAT HAPPENED')?0:undefined} onKeyDown={event=>{if(section==='Events'&&hidden.includes('WHAT HAPPENED')&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelected(r)}}} onClick={event=>{
+ </p>}{!pendingFilter&&!loading&&!listFailed&&(section==="Events"||section==="Cases")&&<Board key={section} rows={filtered} events={section==="Events"} tr={uiLanguage==="tr"} roles={user.roles} actor={user.id} inspect={setSelected}/>}{pendingFilter?null:loading?<div role="status" className="loading-lines">{uiLanguage==="tr"?"Yükleniyor…":`Loading ${section.toLowerCase()}…`}</div>:listFailed&&!filtered.length&&(section==='Events'||section==='Cases'||section==='Detections')?null:!filtered.length?<Empty text={`No ${section.toLowerCase()} found.`}/>:<PagedRows key={pageKey} items={filtered} language={uiLanguage}>{visible=><div className="table-wrap"><table><thead><tr>{columns(section).filter(c=>!hidden.includes(c)).map(x=><th key={x} title={section==='Events'&&x==='CONNECTION STARTED BY'?t('The device or address where the connection began.'):section==='Events'&&x==='CONTACTED ADDRESS'?t('The address the device tried to reach.'):undefined}>{t(x)}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr className="clickable" data-arrival={section==="Events"&&arrivals.has(r.id??r.event_id)||undefined} key={r.id??r.event_id??i} tabIndex={section==='Events'&&hidden.includes('WHAT HAPPENED')?0:undefined} onKeyDown={event=>{if(section==='Events'&&hidden.includes('WHAT HAPPENED')&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelected(r)}}} onClick={event=>{
   if(section==='Events'){const trigger=event.currentTarget.querySelector<HTMLButtonElement>('[data-event-trigger]');(trigger??event.currentTarget).focus()}
   if(section==='Rules')event.currentTarget.querySelector<HTMLButtonElement>('[data-preview]')?.focus()
   if(section==='Cases')event.currentTarget.querySelector<HTMLButtonElement>('[data-case-trigger]')?.focus()
