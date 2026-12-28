@@ -66,6 +66,13 @@ const bad: [string,unknown][] = [
   ['run still simulated after rollback audit',recorded({'demo-1':run},[simulatedAudit,rollbackAudit])],
   ['rollback contradicts last audit',recorded({'demo-1':rolled},[simulatedAudit])],
   ['orphan run audit after reset',recorded({},[simulatedAudit,rollbackAudit])],
+  ['sample audit only covers another run',recorded({'demo-1':run,'demo-3':skipped()},[
+    audit('skipped',{sample:'demo-3',attempts:[]})
+  ])],
+  ['only an earlier version covers the sample',center({versions:[
+    version({approved_by:'reviewer',runs:{'demo-1':run},audit:[audit(),simulatedAudit]}),
+    version({version:2,approved_by:'reviewer',runs:{'demo-1':run},audit:[audit()]})
+  ]})],
   ['duplicate version',center({versions:[version(),version()]})]
 ]
 const badPreview: [string,unknown][] = [
@@ -110,6 +117,28 @@ const methods=(request:ReturnType<typeof vi.fn>)=>request.mock.calls.map(call=>c
 
 for(const language of lang){
   const t=texts[language]
+  it(language+' rejects a stored simulation without sample audit and locks stale history',async()=>{
+    const missing=recorded({'demo-1':run},[])
+    const confirmed=recorded({'demo-1':run},[simulatedAudit])
+    const request=vi.fn().mockResolvedValueOnce(known).mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(confirmed)
+    await renderFixture(language,request)
+    await press(t.refresh)
+    const label=language==='tr'?'Simüle edildi · 30 sn':'Simulated · 30 s'
+    expect({
+      shown:screen.queryByText(label)?.textContent,
+      notice:status().textContent,
+      locked:disabled(t.propose)
+    }).toEqual({shown:undefined,notice:t.readStale,locked:true})
+    expect(screen.getByRole('alert').textContent).toContain(t.invalidHistory)
+    expect(screen.getByRole('heading',{name:/triage v1/})).toBeTruthy()
+    expect(disabled(t.cancel)).toBe(true)
+    await press(t.refresh)
+    expect(screen.getByText(label)).toBeTruthy()
+    expect(status().textContent).toContain(t.current)
+    expect(disabled(t.propose)).toBe(false)
+    expect(methods(request)).toEqual(['GET','GET','GET'])
+  })
   it.each(bad)(language+' rejects malformed GET %s without crash, empty history or write controls',async(_name,value)=>{
     const request=vi.fn().mockResolvedValue(value)
     await renderFixture(language,request)
@@ -223,7 +252,7 @@ for(const language of lang){
       audit:[audit(),audit('simulated',{sample:'demo-1',attempts:[
         {product:'Local',action:'local_case',status:'simulated'},
         {product:'Local',action:'notification_draft',status:'simulated'}
-      ]})]}]})
+      ]}),audit('skipped',{sample:'demo-2',attempts:[]}),audit('skipped',{sample:'demo-3',attempts:[]})]}]})
     const request=vi.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(result).mockResolvedValueOnce(history)
     await renderFixture(language,request)
     await act(async()=>{fireEvent.click(screen.getAllByRole('button',{name:language==='tr'?'Simüle et':'Simulate'})[0])})
