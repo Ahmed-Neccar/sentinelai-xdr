@@ -127,5 +127,53 @@ it('does not retry an aborted caller following a shared successful renewal',asyn
   renewal.resolve(renewed('session-A-renewed'))
   expect(await req).toBeInstanceOf(Error)
   expect(fetcher.mock.calls.filter(([url])=>url.endsWith('/cases'))).toHaveLength(1)
-  expect(getAccessToken()).toBe('session-A-renewed')
+  await vi.waitFor(()=>expect(getAccessToken()).toBe('session-A-renewed'))
+})
+
+it('rejects an aborted caller immediately without cancelling the other shared waiter',async()=>{
+  setAccessToken('session-A')
+  const renewal=deferred()
+  const ctrl=new AbortController()
+  const fetcher=vi.fn((url:string,init?:RequestInit)=>{
+    if(url.endsWith('/auth/refresh'))return renewal.promise
+    return Promise.resolve(new Headers(init?.headers).get('Authorization')==='Bearer session-A-renewed'?ok():unauthorized())
+  })
+  vi.stubGlobal('fetch',fetcher)
+  let aborted=false
+  const first=api('/cases',{signal:ctrl.signal}).catch(()=>{aborted=true})
+  const second=api('/events')
+  await vi.waitFor(()=>expect(fetcher.mock.calls.filter(([url])=>url.endsWith('/auth/refresh'))).toHaveLength(1))
+  ctrl.abort()
+  try { await vi.waitFor(()=>expect(aborted).toBe(true),{timeout:200}) }
+  finally { renewal.resolve(renewed('session-A-renewed')); await Promise.all([first,second]) }
+  expect(fetcher.mock.calls.filter(([url])=>url.endsWith('/cases'))).toHaveLength(1)
+  expect(fetcher.mock.calls.filter(([url])=>url.endsWith('/events'))).toHaveLength(2)
+})
+
+it('bounds a stalled shared renewal and permits a later valid retry',async()=>{
+  vi.useFakeTimers()
+  try {
+    setAccessToken('session-A')
+    const loss=vi.fn();setSessionLostHandler(loss)
+    let renewalCount=0
+    const fetcher=vi.fn((url:string,init?:RequestInit)=>{
+      if(url.endsWith('/auth/refresh')) {
+        renewalCount++
+        if(renewalCount>1)return Promise.resolve(renewed('session-A-renewed'))
+        return new Promise<Response>((_,reject)=>init?.signal?.addEventListener('abort',()=>reject(init.signal!.reason),{once:true}))
+      }
+      return Promise.resolve(new Headers(init?.headers).get('Authorization')==='Bearer session-A-renewed'?ok():unauthorized())
+    })
+    vi.stubGlobal('fetch',fetcher)
+    let failures=0
+    const a=api('/cases').catch(()=>{failures++})
+    const b=api('/events').catch(()=>{failures++})
+    await vi.advanceTimersByTimeAsync(12_001)
+    expect(failures).toBe(2)
+    await Promise.all([a,b])
+    expect(loss).not.toHaveBeenCalled()
+    expect(getAccessToken()).toBe('session-A')
+    await expect(api('/cases')).resolves.toEqual({ok:true})
+    expect(renewalCount).toBe(2)
+  }finally {vi.useRealTimers()}
 })

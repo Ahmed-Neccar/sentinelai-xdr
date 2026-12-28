@@ -78,23 +78,46 @@ function renewSession(generation: number, originalToken: string): Promise<string
   if (!accessToken || !originalToken) return Promise.resolve(null)
   if (accessToken !== originalToken) return Promise.resolve(accessToken)
   if (renewalFlight?.generation === generation) return renewalFlight.promise
+  const controller = new AbortController()
+  const deadline = setTimeout(() => controller.abort(new DOMException('Session renewal timed out', 'TimeoutError')), 12_000)
   const promise = (async () => {
-    const renewal = await fetch(API + '/auth/refresh', { method: 'POST', credentials: 'include' })
-    verifyGeneration(generation)
-    if (!renewal.ok) { endCurrentSession(generation); return null }
-    const body: unknown = await renewal.json().catch(() => null)
-    verifyGeneration(generation)
-    const token = body && typeof body === 'object' && 'access_token' in body ? body.access_token : null
-    if (typeof token !== 'string' || !token.trim()) { endCurrentSession(generation); return null }
-    // Renewal changes the token but not the authenticated identity generation.
-    accessToken = token
-    return token
+    try {
+      const renewal = await fetch(API + '/auth/refresh', { method: 'POST', credentials: 'include', signal: controller.signal })
+      verifyGeneration(generation)
+      controller.signal.throwIfAborted()
+      if (!renewal.ok) { endCurrentSession(generation); return null }
+      const body: unknown = await renewal.json().catch(error => {
+        if (controller.signal.aborted) throw error
+        return null
+      })
+      verifyGeneration(generation)
+      controller.signal.throwIfAborted()
+      const token = body && typeof body === 'object' && 'access_token' in body ? body.access_token : null
+      if (typeof token !== 'string' || !token.trim()) { endCurrentSession(generation); return null }
+      // Renewal changes the token but not the authenticated identity generation.
+      accessToken = token
+      return token
+    } finally {
+      clearTimeout(deadline)
+    }
   })()
   const flight = { generation, promise }
   renewalFlight = flight
   const clear = () => { if (renewalFlight === flight) renewalFlight = null }
   void promise.then(clear, clear)
   return promise
+}
+
+// A caller may leave its route without cancelling another request's shared renewal.
+function awaitRenewal(promise: Promise<string | null>, signal?: AbortSignal | null): Promise<string | null> {
+  if (!signal) return promise
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    if (signal.aborted) { abort(); return }
+    signal.addEventListener('abort', abort, { once: true })
+    const cleanup = () => signal.removeEventListener('abort', abort)
+    void promise.then(value => { cleanup(); resolve(value) }, error => { cleanup(); reject(error) })
+  })
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -107,7 +130,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   verifyGeneration(generation)
   if (res.status === 401 && originalToken && !['/auth/login', '/auth/refresh', '/auth/logout'].includes(path)) {
     init.signal?.throwIfAborted()
-    const token = await renewSession(generation, originalToken)
+    const token = await awaitRenewal(renewSession(generation, originalToken), init.signal)
     verifyGeneration(generation)
     init.signal?.throwIfAborted()
     if (token) {
