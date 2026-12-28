@@ -14,6 +14,10 @@
   --prism-text:#E8EAF6;
   --prism-muted:#A3ABCB;
   --prism-faint:#7B84AA;
+  --prism-step-failure-text:#FDA4AF;
+  --prism-step-accent:#C4B5FD;
+  --prism-step-done-fill:#5B21B6;
+  --prism-step-failed-fill:#9F1239;
   --prism-radius:14px;
   --prism-radius-sm:9px;
   --prism-font:'Outfit Variable',Outfit,'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;
@@ -25,8 +29,10 @@ html[data-theme="light"]{
   --prism-bg:#F4F5FB;--prism-surface:rgba(255,255,255,.72);--prism-surface-strong:rgba(99,102,241,.08);
   --prism-border:rgba(99,102,241,.25);--prism-border-strong:rgba(99,102,241,.55);
   --prism-text:#1B1F3B;--prism-muted:#4B5280;--prism-faint:#5B628C;
+  --prism-step-failure-text:#9F1239;--prism-step-accent:#5B21B6;
 }
 html[data-theme="contrast"]{
   --prism-bg:#000;--prism-surface:#050505;--prism-surface-strong:#111;
   --prism-border:#fff;--prism-border-strong:#fff;--prism-text:#fff;--prism-muted:#fff;--prism-faint:#e5e5e5;
+  --prism-step-accent:#FFFFFF;
 }
