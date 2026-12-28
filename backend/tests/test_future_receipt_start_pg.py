@@ -1,5 +1,5 @@
 """Two-tenant signed acceptance for the connection/start-fence distinction."""
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from app.api.v1 import cases, ingest
