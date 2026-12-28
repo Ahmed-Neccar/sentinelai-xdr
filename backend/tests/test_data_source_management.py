@@ -228,8 +228,9 @@ def test_registered_source_rejects_server_metadata_mutation(tenant, change):
     assert registered["policy_applied_at"] is None
 
 
+@pytest.mark.parametrize("clock_phase", [4, 120], ids=["split-5-5", "within-window"])
 def test_source_rename_keeps_upload_job_event_detection_evidence(
-    tenant, other_tenant, monkeypatch, tmp_path,
+    tenant, other_tenant, monkeypatch, tmp_path, clock_phase,
 ):
     monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
     with tenant.session() as db:
@@ -239,7 +240,9 @@ def test_source_rename_keeps_upload_job_event_detection_evidence(
     foreign = _create(other_tenant, "file-original")
     admin = tenant.headers["administrator"]
     client = tenant.client
-    now = datetime.now(UTC)
+    # Reproduce either clock phase in a recent, already closed UTC bucket.
+    window_start = int(datetime.now(UTC).timestamp() // 300) * 300 - 300
+    now = datetime.fromtimestamp(window_start + clock_phase, tz=UTC)
     records = [
         {
             "event_time": (now - timedelta(seconds=i)).isoformat(),
