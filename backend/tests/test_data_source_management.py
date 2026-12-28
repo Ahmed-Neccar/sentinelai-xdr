@@ -1,6 +1,7 @@
 """Source-management regressions using only synthetic, tenant-scoped PostgreSQL fixtures."""
 
 import json
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -228,6 +229,25 @@ def test_registered_source_rejects_server_metadata_mutation(tenant, change):
     assert registered["policy_applied_at"] is None
 
 
+def _source_fixture_clock(phase: int) -> datetime:
+    # Simulate a second within a recent, already closed 300-second UTC window.
+    start = int(datetime.now(UTC).timestamp() // 300) * 300 - 300
+    return datetime.fromtimestamp(start + phase, tz=UTC)
+
+
+def _source_auth_failure_records(anchor: datetime) -> list[dict]:
+    return [
+        {
+            "event_time": (anchor - timedelta(seconds=i)).isoformat(),
+            "event_type": "auth.failure",
+            "src_ip": "192.0.2.7",
+            "host_id": "lab-host.example.test",
+            "dedup_key": str(uuid4()),
+        }
+        for i in range(10)
+    ]
+
+
 @pytest.mark.parametrize("clock_phase", [4, 120], ids=["split-5-5", "within-window"])
 def test_source_rename_keeps_upload_job_event_detection_evidence(
     tenant, other_tenant, monkeypatch, tmp_path, clock_phase,
@@ -240,19 +260,11 @@ def test_source_rename_keeps_upload_job_event_detection_evidence(
     foreign = _create(other_tenant, "file-original")
     admin = tenant.headers["administrator"]
     client = tenant.client
-    # Reproduce either clock phase in a recent, already closed UTC bucket.
-    window_start = int(datetime.now(UTC).timestamp() // 300) * 300 - 300
-    now = datetime.fromtimestamp(window_start + clock_phase, tz=UTC)
-    records = [
-        {
-            "event_time": (now - timedelta(seconds=i)).isoformat(),
-            "event_type": "auth.failure",
-            "src_ip": "192.0.2.7",
-            "host_id": "lab-host.example.test",
-            "dedup_key": str(uuid4()),
-        }
-        for i in range(10)
-    ]
+    # This is a source-identity/evidence test, not a rule-window boundary test.
+    # Keep all ten events in a previous closed UTC bucket at either clock phase.
+    clock = _source_fixture_clock(clock_phase)
+    window_start = int(clock.timestamp() // 300) * 300 - 300
+    records = _source_auth_failure_records(datetime.fromtimestamp(window_start + 30, tz=UTC))
 
     def upload(source_id):
         return client.post(
@@ -271,6 +283,10 @@ def test_source_rename_keeps_upload_job_event_detection_evidence(
     assert job["status"] == "completed", job
     assert job["data_source_id"] == source["id"]
     assert job["stats"]["accepted"] == len(records)
+    rule = next(
+        row for row in job["stats"]["rule_evaluation"] if row["rule_id"] == "auth_bruteforce"
+    )
+    assert (rule["events"], rule["matches"]) == (10, 1)
     events = client.get("/api/v1/events", headers=admin).json()["items"]
     event_ids = {event["id"] for event in events}
     assert len(event_ids) == len(records)
@@ -309,3 +325,38 @@ def test_source_rename_keeps_upload_job_event_detection_evidence(
     assert other_tenant.client.get(job_path, headers=other_admin).status_code == 404
     assert other_tenant.client.get(detection_path, headers=other_admin).status_code == 404
     assert other_tenant.client.get("/api/v1/events", headers=other_admin).json()["total"] == 0
+
+
+def test_source_auth_failure_split_control(tenant, monkeypatch, tmp_path):
+    """The old clock phase accepts all ten rows, but neither fixed bucket meets eight."""
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    with tenant.session() as db:
+        seed_rules(db)
+        db.commit()
+    source = _create(tenant, "boundary-control")
+    admin = tenant.headers["administrator"]
+    client = tenant.client
+    records = _source_auth_failure_records(_source_fixture_clock(4))
+    response = client.post(
+        "/api/v1/ingest/upload",
+        headers=admin,
+        data={"adapter": "generic_json", "data_source_id": source["id"]},
+        files={"file": ("boundary.json", json.dumps(records), "application/json")},
+    )
+    assert response.status_code == 202, response.text
+    job = client.get(f"/api/v1/ingest/jobs/{response.json()['id']}", headers=admin).json()
+    assert job["status"] == "completed", job
+    assert job["data_source_id"] == source["id"]
+    stats = job["stats"]
+    assert (stats["accepted"], stats["duplicates"], stats["quarantined"]) == (10, 0, 0)
+    rule = next(row for row in stats["rule_evaluation"] if row["rule_id"] == "auth_bruteforce")
+    assert (rule["events"], rule["matches"]) == (10, 0)
+    events = client.get("/api/v1/events", headers=admin).json()["items"]
+    assert len({event["id"] for event in events}) == 10
+    buckets = Counter(
+        int(datetime.fromisoformat(event["event_time"]).timestamp()) // 300 for event in events
+    )
+    assert sorted(buckets.values()) == [5, 5]
+    with tenant.session() as db:
+        findings = db.scalars(select(Detection).where(Detection.rule_id == "auth_bruteforce")).all()
+        assert findings == []
