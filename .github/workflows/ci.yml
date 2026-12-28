@@ -29,5 +29,7 @@ jobs:
         run: |
           python -m ruff check backend/release_evidence.py backend/tests/test_release_evidence.py
           python -m pytest -ra backend/tests/test_release_evidence.py
+      - name: Install locked compatibility dependencies
+        run: npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
       - name: Offline packaging, compatibility and evidence checks
         run: node --test scripts/*.test.mjs scripts/test_c4*.cjs
