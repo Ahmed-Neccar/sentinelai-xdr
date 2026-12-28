@@ -108,6 +108,11 @@ class Scale(unittest.TestCase):
         db = MagicMock()
         job = db.get.return_value
         job.status = "queued"
+        # The delivery fixture represents a newly queued, empty import.
+        job.adapter = "generic_json"
+        job.stats = {}
+        job.id = uuid4()
+        db.scalar.return_value = 0
         job.stored_path = "synthetic-absent-input.json"
         job.data_source_id = None
         parsers = modules["app.ingestion.parsers"]
@@ -120,6 +125,7 @@ class Scale(unittest.TestCase):
             args = uuid4(), uuid4(), lambda: db
             process(*args)
             self.assertEqual(job.status, "completed")
+            db.begin_nested.assert_called_once()
             process(*args)
             self.assertTrue(db.get.call_args.kwargs["with_for_update"])
             parsers.load_records.assert_called_once()
