@@ -111,6 +111,9 @@ function isVersion(v:unknown):v is Version {
   // A rollback supersedes the simulation for that sample, not for other samples.
   const last=new Map<string,string>()
   for(const entry of v.audit)if(entry.sample)last.set(entry.sample,entry.action)
+  // GET /automation returns all stored runs and audit entries for this version.
+  // Preview and individual operation receipts are validated separately.
+  if(!hasExactKeys(runs,[...last.keys()]))return false
   for(const [sample,action] of last){
     const run=runs[sample]
     if(!object(run)||run.status!==action)return false
