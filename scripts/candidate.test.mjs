@@ -8,8 +8,9 @@ test("single revision and mandatory evidence",()=>{
   const build = Object.fromEntries(["backend","frontend","postgres","redis","nginx","prometheus"]
     .map((k,i)=>[k,{sha,digest:"sha256:"+String(i+1).repeat(64)}]));
   const m = candidate(build);
-  assert.equal(m.compatibility.schema,"026");
+  assert.equal(m.compatibility.schema,"027");
   verify(m,build);
+  assert.throws(()=>verify({...m,compatibility:{...m.compatibility,schema:"026"}},build));
   for (const section of [m,m.images,m.compatibility,m.locks]) {
     for (const k of Object.keys(section)) {
       const old = section[k];
