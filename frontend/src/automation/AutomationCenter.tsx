@@ -17,6 +17,12 @@ type Version = {
     failure?: Attempt,
     reasons: (keyof typeof reasons)[], timeline: (Step & {offset_seconds:number, product?:string})[] }>
 }
+type Notice = {
+  kind: 'loading' | 'saving' | 'previewing' | 'previewReady' | 'previewFailed' |
+    'savedRefreshing' | 'savedStale' | 'saved' | 'current' | 'postFailed' |
+    'unconfirmedStale' | 'loadFailed' | 'readStale' | 'position',
+  detail?: string
+}
 type Center = {
   products?: Record<string,string>,
   actor: string, write: boolean, approve: boolean, versions: Version[],
@@ -34,7 +40,7 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
   const [ids,setIds] = useState([0])
   const next = useRef(1)
   function move(from:number,to:number) {
-    if (busy || from===to || to<0 || to>=steps.length) return
+    if (writeDisabled || inFlight.current || from===to || to<0 || to>=steps.length) return
     function reorder<T,>(list:T[]) {
       const copy = [...list]
       copy.splice(to,0,...copy.splice(from,1))
@@ -43,7 +49,7 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
     setPreview(undefined)
     setSteps(reorder(steps))
     setIds(reorder(ids))
-    setMessage(t('Yeni konum','New position')+' '+(to+1))
+    setNotice({kind:'position',detail:String(to+1)})
   }
   function evidence(run:Version['runs'][string], open=false) {
     const statuses: Record<string,string> = {
@@ -65,31 +71,89 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
   const [data, setData] = useState<Center>()
   const [steps, setSteps] = useState<Step[]>([{action: actions[0], seconds: 30}])
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
+  const [notice, setNotice] = useState<Notice>({kind:'loading'})
+  // The ref closes the gap before React commits disabled controls (including form submits).
+  const inFlight = useRef(false)
+  // A successful write and an unconfirmed write both require a fresh read before any new POST.
+  // Only an acknowledged write may show "Saved", even if the subsequent read fails.
+  const syncReason = useRef<'saved'|'unconfirmed'|'read'|null>(null)
+  const writeDisabled = busy || ['savedStale','postFailed','unconfirmedStale','loadFailed','readStale'].includes(notice.kind)
+  const messages: Record<Notice['kind'],string> = {
+    loading:t('Yükleniyor…','Loading…'),
+    saving:t('Kaydediliyor…','Saving…'),
+    previewing:t('Önizleme hazırlanıyor…','Preparing preview…'),
+    previewReady:t('Önizleme hazır','Preview ready'),
+    previewFailed:t('Önizleme başarısız','Preview failed'),
+    savedRefreshing:t('Kaydedildi. Sürüm geçmişi yenileniyor…','Saved. Refreshing version history…'),
+    savedStale:t('Kaydedildi. Sürüm geçmişi güncel değil. Geçmişi yenileyin; işlemi tekrarlamayın.',
+      'Saved. Version history is out of date. Refresh the history; do not repeat the operation.'),
+    saved:t('Kaydedildi','Saved'),
+    current:t('Güncel','Up to date'),
+    postFailed:t('Kayıt doğrulanamadı. Tekrar denemeden önce geçmişi yenileyin.',
+      'Save not confirmed. Refresh the history before trying again.'),
+    unconfirmedStale:t('Kayıt doğrulanamadı. Geçmiş yenilenemedi; işlemi tekrarlamadan geçmişi yeniden yenileyin.',
+      'Save not confirmed. History refresh failed; refresh again before repeating the operation.'),
+    loadFailed:t('Sürüm geçmişi yüklenemedi. Yenileyerek tekrar deneyin.',
+      'Version history could not be loaded. Refresh to try again.'),
+    readStale:t('Sürüm geçmişi güncel değil. İşlem yapmadan önce geçmişi yenileyin.',
+      'Version history is out of date. Refresh the history before taking action.'),
+    position:t('Yeni konum','New position')
+  }
   async function refresh(path = '', payload?: object) {
+    if (inFlight.current || (payload && syncReason.current)) return
+    inFlight.current = true
     setBusy(true)
-    setMessage(t('Yükleniyor…','Loading…'))
     try {
       if (payload) {
-        const result = await apiRequest('/automation' + path, {method:'POST', body: JSON.stringify(payload)})
-        if (path==='/preview') {
-          setPreview(result as Version['runs'])
-          setMessage(t('Önizleme hazır','Preview ready'))
+        setNotice({kind:path==='/preview'?'previewing':'saving'})
+        try {
+          const result = await apiRequest('/automation' + path, {method:'POST', body: JSON.stringify(payload)})
+          if (path==='/preview') {
+            setPreview(result as Version['runs'])
+            setNotice({kind:'previewReady'})
+            return
+          }
+          syncReason.current = 'saved'
+          setPreview(undefined)
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : undefined
+          if (path==='/preview') {
+            setNotice({kind:'previewFailed',detail})
+          } else {
+            // A rejected response may be a conflict or a lost acknowledgement. Do not suggest
+            // repeating a possibly committed operation until the history has been reconciled.
+            syncReason.current = 'unconfirmed'
+            setNotice({kind:'postFailed',detail})
+          }
           return
         }
       }
-      setData(await apiRequest('/automation') as Center)
-      setMessage(payload ? t('Kaydedildi','Saved') : t('Güncel','Up to date'))
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : t('İstek başarısız','Request failed'))
-    } finally { setBusy(false) }
+      setNotice({kind:syncReason.current==='saved'?'savedRefreshing':'loading'})
+      try {
+        setData(await apiRequest('/automation') as Center)
+        setNotice({kind:syncReason.current==='saved'?'saved':'current'})
+        syncReason.current = null
+      } catch {
+        if (syncReason.current==='saved') {
+          setNotice({kind:'savedStale'})
+        } else if (syncReason.current==='unconfirmed') {
+          setNotice({kind:'unconfirmedStale'})
+        } else {
+          syncReason.current = 'read'
+          setNotice({kind:data?'readStale':'loadFailed'})
+        }
+      }
+    } finally {
+      inFlight.current = false
+      setBusy(false)
+    }
   }
   useEffect(() => { void refresh() }, [])
   const latest = (book: string) => data?.versions.filter(v => v.book === book).slice(-1)[0]
   return <section className="soar" style={{overflowWrap:'anywhere',maxWidth:'48rem'}}>
     <h2>{t('Otomasyon merkezi','Automation center')}</h2>
     <p>{t('Yalnızca sentetik simülasyon. Cihazlara komut gönderilmez. Geçmiş sunucu yeniden başladığında silinir.','Synthetic simulation only. No device commands. History clears on server restart.')}</p>
-    <button disabled={busy} onClick={() => refresh()}>{t('Yenile','Refresh')}</button> <output>{message}</output>
+    <button disabled={busy} onClick={() => refresh()}>{t('Yenile','Refresh')}</button> <output role="status" aria-live="polite" aria-atomic="true"><span>{messages[notice.kind]}</span>{notice.detail && <> {notice.kind==='position'?'':'· '}<span>{notice.detail}</span></>}</output>
     {data?.write && <form onChange={()=>setPreview(undefined)} onSubmit={e => {
       e.preventDefault()
       const fields = new FormData(e.currentTarget)
@@ -99,7 +163,7 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
         trigger:fields.get('trigger'), scope:fields.get('scope'),
         minimum:Number(fields.get('minimum')), ttl_minutes:Number(fields.get('ttl'))})
     }}>
-      <fieldset disabled={busy} style={{minWidth:0,display:'grid',gap:10}}>
+      <fieldset disabled={writeDisabled} style={{minWidth:0,display:'grid',gap:10}}>
         <legend>{t('Yerel vaka ve taslak dışındaki adımlar bağımsız yönetici onayı gerektirir','Steps beyond local cases and drafts require independent administrator approval')}</legend>
         <label>{t('Öneri kaynağı','Suggestion source')} <select name="source">
           <option value="">Manual</option><option value="ai">AI</option><option value="ml">ML</option>
@@ -122,7 +186,7 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
             if (drag.current!==null) move(drag.current,i)
             drag.current=null
           }}>
-          <span draggable={!busy} onDragStart={e=>{
+          <span draggable={!writeDisabled} onDragStart={e=>{
             drag.current=i
             e.dataTransfer.setData('text/plain',String(i))
           }} onDragEnd={()=>{drag.current=null}}>⠿ {t('Sürükle','Drag')}</span>
@@ -149,6 +213,7 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
       </fieldset>
     </form>}
     {data && <h2>{t('Sürüm geçmişi','Version history')}</h2>}
+    {data && !writeDisabled && data.versions.length===0 && <p>{t('Henüz sürüm yok.','No versions yet.')}</p>}
     {data && [...data.versions].reverse().map(v => {
       const path = '/' + v.book + '/' + v.version
       const local = v.requires_approval === false
@@ -159,19 +224,19 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
         <ol>{v.steps.map((s,i)=><li key={i}>{data.products?.[s.action]} {s.action} · {s.seconds} {t('sn','s')}
           {s.unavailable && t(' · Erişim hatası',' · Unavailable')}</li>)}</ol>
         {active && data.write && (data.approve || data.actor===v.author) &&
-          <button disabled={busy} onClick={()=>refresh(path+'/cancel',{})}>{t('İptal et','Cancel')}</button>}
+          <button disabled={writeDisabled} onClick={()=>refresh(path+'/cancel',{})}>{t('İptal et','Cancel')}</button>}
         {active && !local && !v.approved_by && data.approve && data.actor!==v.author &&
-          <button disabled={busy} onClick={()=>refresh(path+'/approve',{})}>{t('Onayla','Approve')}</button>}
+          <button disabled={writeDisabled} onClick={()=>refresh(path+'/approve',{})}>{t('Onayla','Approve')}</button>}
         {active && data.approve && v.approved_by &&
-          <button disabled={busy} onClick={()=>refresh(path+'/revoke',{})}>{t('Onayı geri al','Revoke approval')}</button>}
+          <button disabled={writeDisabled} onClick={()=>refresh(path+'/revoke',{})}>{t('Onayı geri al','Revoke approval')}</button>}
         {Object.entries(data.samples).map(([sample,info])=>{
           const run = v.runs[sample]
           return <div key={sample}>
             {sample} · {info.join(' / ')} {' '}
             {run ? evidence(run) : active && data.write && (local || v.approved_by) &&
-              <button disabled={busy} onClick={()=>refresh(path+'/simulate',{sample})}>{t('Simüle et','Simulate')}</button>}
+              <button disabled={writeDisabled} onClick={()=>refresh(path+'/simulate',{sample})}>{t('Simüle et','Simulate')}</button>}
             {run?.status==='simulated' && data.write && (data.approve || (local && data.actor===v.author)) &&
-              <button disabled={busy} onClick={()=>refresh(path+'/rollback',{sample})}>{t('Simülasyonu geri al','Roll back simulation')}</button>}
+              <button disabled={writeDisabled} onClick={()=>refresh(path+'/rollback',{sample})}>{t('Simülasyonu geri al','Roll back simulation')}</button>}
           </div>
         })}
         <details><summary>{t('Denetim','Audit')}</summary>{v.audit.map((a,i)=>
