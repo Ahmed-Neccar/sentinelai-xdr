@@ -300,3 +300,80 @@ def test_027_dispatch_migration_retains_pending_receipt_on_downgrade(lab):
         assert db.execute(text(
             "SELECT id,status,stored_path,dispatch_attempts,dispatch_due_at FROM ingestion_jobs"
         )).one() == (key, "completed", "fixture.json", 0, None)
+
+
+def test_ai05_cr03_027_second_tenant_guard_and_legacy_rows(lab):
+    """Legacy receipts plus pending marker in a different tenant, preserving identities."""
+    cfg, engine = lab
+    command.upgrade(cfg, "026")
+    owners = [uuid4(), uuid4()]
+    ids = [uuid4(), uuid4()]
+    receipt_sql = text(
+        "SELECT id,organization_id,status,original_filename,stored_path,idempotency_key,stats "
+        "FROM ingestion_jobs ORDER BY id"
+    )
+    original = {}
+    for index, (org, key) in enumerate(zip(owners, ids, strict=True)):
+        with scoped(engine, org) as db:
+            db.execute(Organization.__table__.insert().values(
+                id=org, slug=f"cr03-independent-{index}", name="Synthetic"
+            ))
+            db.execute(text(
+                "INSERT INTO ingestion_jobs "
+                "(id,organization_id,status,original_filename,stored_path,idempotency_key,"
+                "adapter,stats) VALUES (:id,:org,'queued','old.json','dummy-old.json',"
+                "'same-key','generic_json','{}')"
+            ), {"id": key, "org": org})
+            original[org] = db.execute(receipt_sql).all()
+    command.upgrade(cfg, "027")
+    for org in owners:
+        with scoped(engine, org) as db:
+            assert db.execute(receipt_sql).all() == original[org]
+            assert db.execute(text(
+                "SELECT dispatch_attempts,dispatch_due_at FROM ingestion_jobs"
+            )).one() == (0, None)
+    pending_id = uuid4()
+    with scoped(engine, owners[1]) as db:
+        db.execute(text(
+            "INSERT INTO ingestion_jobs "
+            "(id,organization_id,status,original_filename,stored_path,idempotency_key,"
+            "adapter,stats,dispatch_attempts,dispatch_due_at) "
+            "VALUES (:id,:org,'queued','new.json','dummy-new.json','new-key',"
+            "'generic_json','{}',2,TIMESTAMPTZ '2026-02-03 09:00:00+00')"
+        ), {"id": pending_id, "org": owners[1]})
+        pending = db.execute(text(
+            "SELECT id,status,dispatch_attempts,dispatch_due_at FROM ingestion_jobs "
+            "WHERE id=:id"
+        ), {"id": pending_id}).one()
+        second_before = db.execute(receipt_sql).all()
+    with pytest.raises(DBAPIError, match="Drain pending upload dispatch before downgrade") as err:
+        command.downgrade(cfg, "026")
+    assert err.value.orig.sqlstate == "P0001"
+    with scoped(engine, owners[0]) as db:
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "027"
+        assert db.execute(receipt_sql).all() == original[owners[0]]
+        assert db.scalar(text("SELECT to_regclass('upload_dispatch_due') IS NOT NULL"))
+    with scoped(engine, owners[1]) as db:
+        assert db.execute(receipt_sql).all() == second_before
+        assert db.execute(text(
+            "SELECT id,status,dispatch_attempts,dispatch_due_at FROM ingestion_jobs "
+            "WHERE id=:id"
+        ), {"id": pending_id}).one() == pending
+        db.execute(text(
+            "UPDATE ingestion_jobs SET status='failed',dispatch_due_at=NULL WHERE id=:id"
+        ), {"id": pending_id})
+        second_terminal = db.execute(receipt_sql).all()
+    command.downgrade(cfg, "026")
+    for org, expected in ((owners[0], original[owners[0]]), (owners[1], second_terminal)):
+        with scoped(engine, org) as db:
+            assert db.scalar(text("SELECT version_num FROM alembic_version")) == "026"
+            assert db.execute(receipt_sql).all() == expected
+            assert not db.scalar(text("SELECT to_regclass('upload_dispatch_due') IS NOT NULL"))
+    command.upgrade(cfg, "027")
+    for org, expected in ((owners[0], original[owners[0]]), (owners[1], second_terminal)):
+        with scoped(engine, org) as db:
+            assert db.execute(receipt_sql).all() == expected
+            markers = db.execute(text(
+                "SELECT dispatch_attempts,dispatch_due_at FROM ingestion_jobs"
+            )).all()
+            assert markers == [(0, None)] * len(expected)
