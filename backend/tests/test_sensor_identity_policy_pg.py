@@ -3,8 +3,10 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from app.models import AuditLog, DataSource, IngestionJob, SensorRegistration
-from sqlalchemy import func, select, text
+import pytest
+from app.db.session import engine
+from app.models import AuditLog, DataSource, IngestionJob, SecurityEvent, SensorRegistration
+from sqlalchemy import event, func, select, text, update
 from tests.test_response_workflow_api import Sensor, _role
 
 LIVE = "/api/v1/ingest/live"
@@ -193,3 +195,61 @@ def test_stale_job_cannot_confirm_policy_for_replacement_session(tenant):
     assert device.post(current_path, {"applied_policy": ack}).status_code == 200
     assert inventory(tenant, device)["policy_applied_at"] is not None
     assert snapshot(tenant, device)[3] == 2
+
+
+@pytest.mark.parametrize("endpoint", ["heartbeat", "events"])
+def test_mix_recheck_after_a_concurrent_job_closure(tenant, other_tenant, endpoint):
+    """Inject a committed closure after the initial job read; no real device."""
+    device = enroll(tenant)
+    foreign = enroll(other_tenant)
+    ack = assign(tenant, device)
+    before = snapshot(tenant, device)
+    foreign_before = snapshot(other_tenant, foreign)
+    job_id = UUID(device.job_id)
+    with tenant.session() as db:
+        old_stats = dict(db.get(IngestionJob, job_id).stats)
+    fired = []
+
+    def close_after_read(conn, cursor, statement, *args):
+        query = statement.lower()
+        if not fired and "from ingestion_jobs" in query and "where ingestion_jobs.id" in query:
+            fired.append(True)
+            with tenant.session() as db:
+                updated = db.execute(
+                    update(IngestionJob).where(
+                        IngestionJob.id == job_id,
+                        IngestionJob.organization_id == tenant.organization_id,
+                    ).values(status="completed", completed_at=datetime.now(UTC))
+                )
+                assert updated.rowcount == 1
+                db.commit()
+
+    body = {"applied_policy": ack} if endpoint == "heartbeat" else {"events": [{
+        "event_time": datetime.now(UTC).isoformat(),
+        "event_type": "lab.synthetic",
+        "host_id": "mix-fixture.invalid",
+        "severity": "low",
+    }]}
+    event.listen(engine, "after_cursor_execute", close_after_read)
+    try:
+        result = device.post(f"{LIVE}/{job_id}/{endpoint}", body)
+    finally:
+        event.remove(engine, "after_cursor_execute", close_after_read)
+    assert fired == [True]
+    assert result.status_code == 409, result.text
+    assert result.json()["error"]["code"] == "capture_not_running"
+    assert snapshot(tenant, device) == before
+    assert snapshot(other_tenant, foreign) == foreign_before
+    with tenant.session() as db:
+        job = db.get(IngestionJob, job_id)
+        assert job.status == "completed" and job.stats == old_stats
+        assert db.scalar(select(func.count()).select_from(SecurityEvent).where(
+            SecurityEvent.ingestion_job_id == job_id,
+        )) == 0
+
+    device.start([])
+    assert UUID(device.job_id) != job_id
+    current = device.post(f"{LIVE}/{device.job_id}/heartbeat", {"applied_policy": ack})
+    assert current.status_code == 200
+    assert inventory(tenant, device)["policy_applied_at"] is not None
+    assert snapshot(other_tenant, foreign) == foreign_before
