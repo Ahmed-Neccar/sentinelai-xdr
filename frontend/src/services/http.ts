@@ -127,6 +127,22 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body
 }
 
+/** Invalidate the client immediately, then attempt server revocation once without renewal. */
+export async function endSession(): Promise<boolean> {
+  const token = accessToken
+  setAccessToken('')
+  const headers = new Headers()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  try {
+    const response = await fetch(API + '/auth/logout', {
+      method: 'POST', headers, credentials: 'include', signal: AbortSignal.timeout(5000)
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 /** Download a file the server builds (for example a CSV report) with the current session. */
 export async function download(path: string): Promise<Blob> {
   const generation = sessionGeneration

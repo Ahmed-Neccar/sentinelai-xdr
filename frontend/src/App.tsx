@@ -49,7 +49,7 @@ import Drawer from './components/ui/Drawer'
 import { SensorContact, hasCurrentContact } from './features/sensors/SensorContact'
 import type { SensorRow } from './services/sensors'
 import { sectionFromHash, hashForSection, detectionIdFromHash, hashForDetection } from './app/router'
-import { API, api, download, getAccessToken, sensorControl, setAccessToken, setHttpLanguage, setSessionLostHandler } from './services/http'
+import { API, api, download, endSession, getAccessToken, sensorControl, setAccessToken, setHttpLanguage, setSessionLostHandler } from './services/http'
 import PendingApprovals from './PendingApprovals'
 
 // Response actions a sensor really applies; everything else is a simulation.
@@ -72,19 +72,46 @@ const eventSourceLabel=(event:Row)=>{const type=String(event.event_type||'');if(
 
 function UploadRetentionSettings({user,setError}:{user:User;setError:(message:string)=>void}){const[days,setDays]=useState(30),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);useEffect(()=>{api<{upload_retention_days:number}>('/settings').then(value=>setDays(value.upload_retention_days)).catch(error=>setError(error instanceof Error?error.message:'Unable to load upload retention setting'))},[setError]);if(!user.roles.includes('administrator'))return null;async function save(){setBusy(true);setSaved(false);try{const value=await api<{upload_retention_days:number}>('/settings',{method:'PATCH',body:JSON.stringify({upload_retention_days:days})});setDays(value.upload_retention_days);setSaved(true)}catch(error){setError(error instanceof Error?error.message:'Unable to save upload retention setting')}finally{setBusy(false)}}return <div className="content"><section className="panel preferences"><div className="panel-head"><div><h2>{t('Imported source-file retention')}</h2><p>{t('Completed and failed import files are automatically removed after this many days. Ingestion jobs, normalized events, detections, cases, and audit history follow their own retention rules.')}</p></div></div><div className="preference-grid"><label>{t('Keep original import files (days)')}<input type="number" min={1} max={3650} value={days} onChange={event=>{setDays(Number(event.target.value));setSaved(false)}}/></label><button className="primary" disabled={busy||days<1||days>3650} onClick={()=>void save()}>{busy?'Saving…':'Save retention period'}</button>{saved&&<p className="preferences-note"><Check size={15}/>{t('Retention period saved. Expired files are removed by the daily cleanup task.')}</p>}</div><small>{t('Default: 30 days. Allowed range: 1–3650 days.')}</small></section></div>}
 
+const localLogoutKey = 'sentinel-local-logout'
+function rememberLocalLogout(value: boolean) {
+  try { if(value) sessionStorage.setItem(localLogoutKey,'1');else sessionStorage.removeItem(localLogoutKey) } catch { /* Session storage may be unavailable. */ }
+}
+function localLogoutPending() {
+  try { return sessionStorage.getItem(localLogoutKey)==='1' } catch { return false }
+}
+function logoutWarning(tr: boolean) {
+  return tr ? 'Bu sekmede oturum kapatıldı. Sunucu çıkışı doğrulanamadı; devam etmek için yeniden giriş yapın.' : 'Signed out in this tab. Server sign-out was not confirmed; sign in again to continue.'
+}
+
 export default function App(){
  const[user,setUser]=useState<User|null>(null),[restoring,setRestoring]=useState(true),[requested,setSectionState]=useState<Section>(()=>(sectionFromHash(window.location.hash) as Section|null)||'Overview'),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const {language,theme,basic,change}=useDisplay(user)
  uiLanguage=language;setHttpLanguage(language);useEffect(()=>startAutoTranslate(language),[language,user]);useEffect(()=>{document.documentElement.lang=language==='tr'?'tr':'en';document.documentElement.dataset.theme=theme},[language,theme])
- useEffect(()=>{api<{access_token:string;user:User}>('/auth/refresh',{method:'POST'}).then(r=>{setAccessToken(r.access_token);setUser(r.user)}).catch(()=>{}).finally(()=>setRestoring(false))},[])
+ useEffect(()=>{
+  if(localLogoutPending()){setAccessToken('');setNotice(logoutWarning(uiLanguage==='tr'));setRestoring(false);return}
+  api<{access_token:string;user:User}>('/auth/refresh',{method:'POST'}).then(r=>{setAccessToken(r.access_token);setUser(r.user)}).catch(()=>{}).finally(()=>setRestoring(false))
+ },[])
  const[notice,setNotice]=useState('')
  const[deepFinding,setDeepFinding]=useState<string|null>(()=>detectionIdFromHash(window.location.hash))
  useEffect(()=>{const on=()=>setDeepFinding(detectionIdFromHash(window.location.hash));window.addEventListener('hashchange',on);return()=>window.removeEventListener('hashchange',on)},[])
  const setSection=useCallback((next:Section)=>{setSectionState(next);const hash=hashForSection(next);if(window.location.hash!==hash)window.location.hash=hash},[])
  useEffect(()=>{const onHash=()=>{const next=sectionFromHash(window.location.hash) as Section|null;if(next)setSectionState(next)};window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash)},[])
- async function logout(){try{await api('/auth/logout',{method:'POST'})}catch{}setAccessToken('');setNotice('');setUser(null)}
+ const [signingOut,setSigningOut]=useState(false), logoutPending=useRef(false)
+ async function logout(idle=false){
+  if(logoutPending.current)return
+  logoutPending.current=true
+  rememberLocalLogout(true)
+  const revocation=endSession()
+  setSigningOut(true);setNotice('');setUser(null)
+  const confirmed=await revocation
+  if(confirmed)rememberLocalLogout(false)
+  const tr=uiLanguage==='tr'
+  setNotice(!confirmed?logoutWarning(tr):idle?(tr?`${IDLE_MINUTES} dakika işlem yapılmadığı için oturum kapatıldı.`:`You were signed out after ${IDLE_MINUTES} minutes of inactivity.`):'')
+  logoutPending.current=false
+  setSigningOut(false)
+ }
  setSessionLostHandler(()=>{if(!getAccessToken())return;setAccessToken('');setNotice(uiLanguage==='tr'?'Oturumunuz sona erdi. Devam etmek için yeniden giriş yapın.':'Your session has ended. Sign in again to continue.');setUser(null)})
- useIdleLogout(!!user,()=>{void api('/auth/logout',{method:'POST'}).catch(()=>{});setAccessToken('');setNotice(uiLanguage==='tr'?`${IDLE_MINUTES} dakika işlem yapılmadığı için oturum kapatıldı.`:`You were signed out after ${IDLE_MINUTES} minutes of inactivity.`);setUser(null)})
+ useIdleLogout(!!user,()=>void logout(true))
   // Response proposals waiting for a decision; polled so a second administrator notices without opening each case.
   const[approvals,setApprovals]=useState<{items:Record<string,any>[];waiting_for_me:number}>({items:[],waiting_for_me:0})
   const loadApprovals=useCallback(()=>{if(!user||!user.roles.some(role=>role==='administrator'||role==='analyst'||role==='auditor')){setApprovals({items:[],waiting_for_me:0});return}api<{items:Record<string,any>[];waiting_for_me:number}>('/cases/pending-approvals').then(setApprovals).catch(()=>{})},[user])
@@ -92,7 +119,8 @@ export default function App(){
  const [compact,setCompact]=useState(false)
  const feed=useAlarmFeed(user ? JSON.stringify([user.organization_id,user.id]) : '')
  if(restoring)return <div className="splash"><Shield/> {t('Loading secure workspace…')}</div>
- if(!user)return <>{notice&&<div className="session-notice" role="status">{notice}</div>}<Login onLogin={u=>{setNotice('');setUser(u)}}/></>
+ if(signingOut)return <div className="splash" role="status"><Shield/> {language==='tr'?'Oturum kapatılıyor…':'Signing out…'}</div>
+ if(!user)return <>{notice&&<div className="session-notice" role="status">{notice}</div>}<Login onLogin={u=>{rememberLocalLogout(false);setNotice('');setUser(u)}}/></>
  const available=nav.filter(item=>item.label!=='Users'||user.roles.includes('administrator')).filter(item=>!['Network discovery','AI assistant','ML status','Automation'].includes(item.label)||user.roles.some(role=>role==='administrator'||role==='analyst'))
  const section=requested==='Settings'||available.some(n=>n.label===requested)?requested:'Overview'
  const visible=available.filter(n=>!basic||n.label===section||['Overview','Detections','Events','Cases','Hosts','AI assistant','ML status','Automation'].includes(n.label))
@@ -116,7 +144,7 @@ export default function App(){
        </button>
      ))}
    </React.Fragment>)}
- </WorkspaceNav><div className="side-bottom"><div className="lab-note"><b><Shield size={14}/> {translate('Lab mode',language)}</b><p>{translate('Automated response is disabled. Findings require analyst review.',language)}</p></div><button title={translate("Settings",language)} aria-current={section==="Settings" ?"page":undefined} className={`nav-item ${section==='Settings'?'active':''}`} onClick={()=>setSection('Settings')}><Settings size={17}/> {translate('Settings',language)}</button><div className="profile"><div className="avatar">{(user.full_name||user.email)[0].toUpperCase()}</div><div className="profile-text"><b>{user.full_name||user.email}</b><small>{user.roles.join(' · ')}</small></div><button aria-label={translate('Sign out',language)} title={translate('Sign out',language)} onClick={logout}><LogOut size={16}/></button></div></div></aside><WorkspaceMain section={section} label={translate(section,language)}><header><div>{translate('Security operations',language)} <span>/</span> <b>{translate(section,language)}</b></div><div className="top-right"><CommandPalette language={language} items={[...available.map(({label})=>({id:label,name:translate(label,language)})),{id:'investigate' as const,name:language==='tr'?'Olayları incele · Ağ haritası ve zaman çizelgesi':'Investigate events · Network map and timeline'},{id:'Settings' as const,name:translate('Settings',language)}]} select={id=>{
+ </WorkspaceNav><div className="side-bottom"><div className="lab-note"><b><Shield size={14}/> {translate('Lab mode',language)}</b><p>{translate('Automated response is disabled. Findings require analyst review.',language)}</p></div><button title={translate("Settings",language)} aria-current={section==="Settings" ?"page":undefined} className={`nav-item ${section==='Settings'?'active':''}`} onClick={()=>setSection('Settings')}><Settings size={17}/> {translate('Settings',language)}</button><div className="profile"><div className="avatar">{(user.full_name||user.email)[0].toUpperCase()}</div><div className="profile-text"><b>{user.full_name||user.email}</b><small>{user.roles.join(' · ')}</small></div><button aria-label={translate('Sign out',language)} title={translate('Sign out',language)} onClick={()=>void logout()}><LogOut size={16}/></button></div></div></aside><WorkspaceMain section={section} label={translate(section,language)}><header><div>{translate('Security operations',language)} <span>/</span> <b>{translate(section,language)}</b></div><div className="top-right"><CommandPalette language={language} items={[...available.map(({label})=>({id:label,name:translate(label,language)})),{id:'investigate' as const,name:language==='tr'?'Olayları incele · Ağ haritası ve zaman çizelgesi':'Investigate events · Network map and timeline'},{id:'Settings' as const,name:translate('Settings',language)}]} select={id=>{
   setSection(id==='investigate'?'Events':id)
   setError('')
   if(id==='investigate')requestAnimationFrame(()=>{
@@ -135,7 +163,7 @@ export default function App(){
      <option value="tr">Türkçe</option><option value="en">English</option>
    </select>
    <button onClick={()=>setSection('Settings')}>{translate('Settings',language)}</button>
-   <button onClick={logout}>{translate('Sign out',language)}</button>
+   <button onClick={()=>void logout()}>{translate('Sign out',language)}</button>
  </div>
  <Explore tr={language==='tr'} key={JSON.stringify([user.organization_id,user.id])} user={user} load={api}/>{error&&<ErrorToast message={error} closeLabel={t("Close")} dismiss={()=>setError('')}/>}{section==='Settings'?<>{user.roles.includes('administrator')&&<RecoveryJobs key={JSON.stringify(["recovery-jobs",user.organization_id,user.id])} actor={user.id} tr={language==='tr'}/>}<LicensePanel key={JSON.stringify([user.organization_id,user.id])} roles={user.roles} tr={language==='tr'} request={api}/><AccountLab key={JSON.stringify([user.organization_id,user.id,language])} tr={language==="tr"} roles={user.roles}/><Preferences language={language} theme={theme} user={user} onLanguage={language=>change({language})} onTheme={theme=>change({theme})} onUser={setUser} onLogout={()=>{setAccessToken('');setUser(null)}} setError={setError}/>{user.roles.includes("administrator")&&<UploadRetentionSettings user={user} setError={setError}/>}</>:<>{(section==='Overview'||section==='Cases')&&approvals.items.length>0&&<div className="content approvals-banner"><PendingApprovals items={approvals.items} language={language} setError={setError} apiRequest={api} reload={loadApprovals}/></div>}<ManagementLab section={section} tr={language==='tr'}/><Workspace section={section} user={user} setError={setError} busy={busy} setBusy={setBusy} setSection={setSection} apiRequest={api} language={language}/></>}<footer>{t('SentinelAI XDR')} <span>·</span> {translate('Local defensive monitoring',language)} <span>·</span> {translate('Findings are signals for investigation, not proof of compromise.',language)}</footer></WorkspaceMain>{deepFinding&&<ForensicDrawer canWrite={user.roles.some(role=>role==='administrator'||role==='analyst')} key={deepFinding} finding={{id:deepFinding}} language={language} close={()=>{window.location.hash=hashForSection('Detections')}}/>}</div></AlarmContext.Provider></InvestigationSession>
 }
