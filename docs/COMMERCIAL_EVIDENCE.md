@@ -12,6 +12,10 @@ python backend/release_evidence.py $sha --check "matrix-$sha.json"
 
 The blank matrix must fail. Each C4 record needs the full candidate SHA, status, an implementation PR URL, an evidence URL, a test result including counts and skipped checks, residual risk and a named reviewer. Use repository links to a specific Actions run, issue or pull request comment, or a file pinned to the candidate. Keep evidence outside the tested tree so adding a report does not change its SHA.
 
+For PASS, write `result` as `12 passed, 0 failed, 0 skipped` with the actual positive count for that gate. Older free text and partial counts no longer qualify. Count omitted, deselected, blocked and unexecuted required checks as skipped. Keep the gate PENDING if any are missing. Use the evidence link and risk field for context. Never infer real model execution from a benchmark or mock, live coverage from a health snapshot or real intervention from a simulation. Automation history in the development lab is process-local and can disappear on restart.
+
+For Actions links, supply `--runs ../runs.json` with an independently collected JSON array of GitHub workflow run records. Each needs a unique numeric `id`, `repository.full_name`, `head_sha`, `status` and `conclusion`. A matching URL requires the same repository, the exact candidate SHA, completed status and success. A QA-only workflow commit cannot attest the clean SHA, even when its application files match. Missing or mismatched evidence blocks PASS. Store the export outside the checkout. The validator trusts these records and declared counts. Review job logs and revision provenance independently.
+
 Use PASS only after review. Use FAIL for a failed check and PENDING for missing evidence, a different build, skipped coverage or external sign-off still due. Exit 1 blocks incomplete matrices. Exit 2 indicates invalid input. Exit 0 indicates structural completeness only. The offline tool cannot authenticate the reviewer, inspect linked runs, verify signatures or grant approval. Compare each referenced run head with the approved SHA, confirm the results and preserve the signed decision separately.
 
 ## Collection plan

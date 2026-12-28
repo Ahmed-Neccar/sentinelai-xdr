@@ -19,7 +19,7 @@ node scripts/distribution.mjs pack ../release.gz ../build.json ../manifest.json
 ~~~
 
 The pack command now requires both JSON files. It verifies compatibility,
-schema 025, the image set and four dependency file hashes before creating the
+schema 026, the image set and four dependency file hashes before creating the
 archive. The packaged modules come from the verified Git commit. Save the
 printed archive digest through an independent trusted channel. Verification
 checks consistency only. It cannot establish registry provenance or sign off
