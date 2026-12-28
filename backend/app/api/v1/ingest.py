@@ -642,7 +642,7 @@ def list_live_capture_sessions(db: DbDep, actor: LiveSensorUser, page_size: int 
         elif (
             job.status == "running"
             and heartbeat is not None
-            and -60 <= (now - heartbeat).total_seconds() <= 30
+            and 0 <= (now - heartbeat).total_seconds() <= 30
         ):
             state = "online"
         else:
@@ -751,7 +751,11 @@ def connection_state(registration, now):
     seen = registration.last_seen_at
     if seen is None:
         return "never_seen"
-    return "online" if -60 <= (now - seen).total_seconds() <= 30 else "offline"
+    # Receipt timestamps are server-assigned; neither future contact nor an
+    # unpinned identity (e.g. after credential rotation) establishes connectivity.
+    if not registration.public_key:
+        return "offline"
+    return "online" if 0 <= (now - seen).total_seconds() <= 30 else "offline"
 
 
 @router.put("/ingest/live/sensors/{sensor_id}/policy")

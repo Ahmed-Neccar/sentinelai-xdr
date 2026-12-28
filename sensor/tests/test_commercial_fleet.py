@@ -45,8 +45,14 @@ class Commercial(unittest.TestCase):
         value = env["assign_policy"](dev.sensor_id, policy(batch_size=7, flush_seconds=2), db, Obj(id=uuid4()))
         db.execute.return_value.all.return_value = [(dev, "lab", src)]
         row = env["list_registered_sensors"](db, None)[0]
-        self.assertEqual((row["connection"], row["sensor_version"]), ("online", "1.2"))
+        self.assertEqual((row["connection"], row["sensor_version"]), ("offline", "1.2"))
+        self.assertFalse(row["identity_verified"])
+        # A recent receipt only identifies a connected sensor when its key is pinned.
+        dev.public_key = "synthetic-pinned-key"
+        self.assertEqual(env["connection_state"](dev, now), "online")
+        self.assertEqual(env["connection_state"](dev, now + timedelta(seconds=30)), "online")
         self.assertEqual(env["connection_state"](dev, now + timedelta(seconds=31)), "offline")
+        self.assertEqual(env["connection_state"](dev, now - timedelta(seconds=1)), "offline")
         job = Obj(original_filename="live-capture:lab", status="running", data_source_id=1, id=uuid4())
         env["_assert_registered_sensor_session"] = MagicMock(return_value=dev)
         for expected in (value, None):

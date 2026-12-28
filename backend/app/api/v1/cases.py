@@ -858,7 +858,9 @@ def _enforcing_sensors(db: Session) -> list[dict]:
                     "sensor_id": registration.sensor_id,
                     "name": (source.config or {}).get("host_name") or source.name,
                     "last_seen_at": registration.last_seen_at,
-                    "online": ip_block.is_online(registration.last_seen_at, now),
+                    "online": bool(registration.public_key) and ip_block.is_online(
+                        registration.last_seen_at, now
+                    ),
                     "capabilities": capabilities,
                 }
             )
