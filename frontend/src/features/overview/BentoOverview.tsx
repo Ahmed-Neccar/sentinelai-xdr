@@ -166,7 +166,7 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
               { icon: Activity, label: 'Events ingested', value: events, summaryCount: true, tone: 'info', note: 'All stored events' },
               { icon: ShieldAlert, label: 'Findings to review', value: detections, summaryCount: true, tone: 'warn', note: 'Review the latest findings', go: 'Detections' },
               { icon: BriefcaseBusiness, label: 'Open cases', value: cases, summaryCount: true, tone: 'accent', note: 'New or being investigated', go: 'Cases' },
-              { icon: Server, label: 'Sensors reporting', value: sensorFeed.items === null ? undefined : online.length, tone: 'ok', note: `${sensorFeed.items === null ? '—' : sessions.length} ${t('registered sensor sessions')}`, go: 'Sensors' },
+              { icon: Server, label: 'Sensors reporting', value: sensorFeed.items === null ? undefined : online.length, tone: 'ok', note: `${sensorFeed.items === null ? '—' : sessions.length} ${!tr && sensorFeed.items !== null && sessions.length === 1 ? 'registered sensor session' : t('registered sensor sessions')}`, go: 'Sensors' },
             ].map(metric => {
               const value = metric.value?.toLocaleString(locale)
               const feedback = metric.summaryCount
