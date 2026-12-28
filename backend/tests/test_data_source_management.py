@@ -8,11 +8,16 @@ import pytest
 from app.core.bootstrap import seed_rules
 from app.core.config import settings
 from app.main import app
-from app.models import DataSource, Detection, DetectionEvidence, IngestionJob, SecurityEvent
-from app.models.entities import SensorRegistration
+from app.models import (
+    DataSource,
+    Detection,
+    DetectionEvidence,
+    IngestionJob,
+    SecurityEvent,
+    SensorRegistration,
+)
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from test_response_workflow_api import Sensor, _role
 
 SOURCES = "/api/v1/data-sources"
 
@@ -94,11 +99,24 @@ def test_source_schema_roles_and_tenant_isolation(tenant, other_tenant):
     assert client.get(foreign_path, headers=admin).status_code == 404
     assert client.patch(foreign_path, headers=admin, json=payload).status_code == 404
     assert client.get(path, headers=admin).json() == source
+    renamed = client.patch(
+        path, headers=admin, json={"name": "renamed", "source_type": "file"}
+    )
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["config"] == source["config"]
+    changed = client.patch(path, headers=admin, json=payload)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["config"] == payload["config"]
+    cleared = client.patch(path, headers=admin, json={**payload, "config": {}})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["config"] == {}
     other_admin = other_tenant.headers["administrator"]
     assert other_tenant.client.get(SOURCES, headers=other_admin).json()["items"] == [foreign]
 
 
 def _sensor(tenant):
+    from test_response_workflow_api import Sensor, _role
+
     with tenant.session() as db:
         _role(db, "ingestion_service")
         db.commit()
@@ -151,6 +169,22 @@ def test_registered_source_rename_preserves_identity_and_policy(tenant, other_te
     )
     assert ack.status_code == 200, ack.text
     assert client.get("/api/v1/ingest/live/sensors", headers=admin).json()[0]["policy_applied_at"]
+    live = sensor.post(
+        f"/api/v1/ingest/live/{sensor.job_id}/events",
+        {"events": [{
+            "event_time": datetime.now(UTC).isoformat(),
+            "event_type": "auth.success",
+            "host_id": "synthetic-host",
+            "dedup_key": str(uuid4()),
+        }]},
+    )
+    assert live.status_code == 202, live.text
+    assert live.json()["accepted"] == 1
+    assert live.json()["duplicates"] == live.json()["quarantined"] == 0
+    event = client.get("/api/v1/events", headers=admin).json()["items"][0]
+    assert event["data_source_id"] == source["id"]
+    assert event["source_name"] == "sensor-display"
+    assert event["ingestion_job_id"] == sensor.job_id
     with tenant.session() as db:
         registration = db.get(SensorRegistration, UUID(sensor.sensor_id))
         assert registration.data_source_id == UUID(source["id"])
@@ -161,7 +195,7 @@ def test_registered_source_rename_preserves_identity_and_policy(tenant, other_te
     assert other_tenant.client.get("/api/v1/ingest/live/sensors", headers=other_admin).json() == []
 
 
-@pytest.mark.parametrize("change", ["config", "type"])
+@pytest.mark.parametrize("change", ["config", "clear", "type"])
 def test_registered_source_rejects_server_metadata_mutation(tenant, change):
     sensor, path, source = _sensor(tenant)
     admin = tenant.headers["administrator"]
@@ -172,11 +206,23 @@ def test_registered_source_rejects_server_metadata_mutation(tenant, change):
             "policy_applied_at": datetime.now(UTC).isoformat(),
             "sensor_id": str(uuid4()),
         }
+    elif change == "clear":
+        payload["config"] = {}
     else:
         payload["source_type"] = "file"
     result = tenant.client.patch(path, headers=admin, json=payload)
     assert result.status_code == 409, result.text
     assert tenant.client.get(path, headers=admin).json() == source
+    same = tenant.client.patch(
+        path,
+        headers=admin,
+        json={
+            "name": "rename-with-snapshot", "source_type": source["source_type"],
+            "config": source["config"],
+        },
+    )
+    assert same.status_code == 200, same.text
+    assert same.json()["config"] == source["config"]
     registered = tenant.client.get("/api/v1/ingest/live/sensors", headers=admin).json()[0]
     assert registered["sensor_id"] == sensor.sensor_id
     assert registered["policy_applied_at"] is None
