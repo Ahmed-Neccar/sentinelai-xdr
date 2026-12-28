@@ -69,7 +69,7 @@ it.each(['analyst','administrator','auditor'])('authorizes all report formats fo
 it.each(['tr','en'] as const)('calculates heartbeat and connector delays against server time in %s',async language=>{
  const apiRequest=vi.fn().mockResolvedValue({generated_at:'2026-01-01T12:00Z',
   sensors:{online:0,silent:[{name:'lab',last_heartbeat_at:'2026-01-01T11:43Z'}]},
-  connectors:[{name:'sample',enabled:true,healthy:false,last_success_at:'2026-01-01T11:37Z'}],
+  connectors:[{name:'sample',provider:'azure_activity',status:'error',enabled:true,healthy:false,last_success_at:'2026-01-01T11:37Z',last_error:null}],
   notifications:{enabled_channels:1,pending:2,failed_24h:1}})
  render(<SystemHealth language={language} apiRequest={apiRequest}/>)
  await screen.findByText(/17 (min|dk)/)
