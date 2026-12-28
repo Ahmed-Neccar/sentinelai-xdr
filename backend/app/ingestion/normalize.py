@@ -39,11 +39,19 @@ def parse_ip(value: Any) -> str | None:
 
 
 def parse_port(value: Any) -> int | None:
-    if value in (None, ""):
+    if isinstance(value, bool) or not isinstance(value, int | str):
         return None
+    if isinstance(value, str):
+        # Keep compatible sign, leading zero and outer whitespace handling.
+        # Reject Python literal separators and non-ASCII decimal digits.
+        digits = value.strip()
+        if digits.startswith(("+", "-")):
+            digits = digits[1:]
+        if not digits.isascii() or not digits.isdecimal():
+            return None
     try:
         port = int(value)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     if 0 <= port <= 65535:
         return port

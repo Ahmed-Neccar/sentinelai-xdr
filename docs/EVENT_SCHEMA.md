@@ -40,6 +40,18 @@ When omitted, `severity` defaults to `"informational"`, `schema_version` default
 }
 ```
 
+## How optional transport ports are normalized
+
+Generic JSON/CSV, Zeek and Suricata port fields may carry integers or decimal
+text. Decimal text uses ASCII digits, optionally preceded by an ASCII sign;
+leading zeros and surrounding whitespace keep their existing numeric meaning
+(e.g. `"00012"`, `"+12"`, `" 12 "` and `"-0"`). The result must be an integer
+in 0–65535. Boolean and floating-point values, Unicode decimal digits,
+separators within digits, exponent/fraction notation and out-of-range values
+are not transport-port values and map to null. A missing or invalid optional
+port does not by itself quarantine an otherwise valid event. The canonical v1
+field type and range are unchanged.
+
 ## How `event_time` is normalized
 
 - Without a time zone, the validator assumes UTC and keeps the clock time. For example, `2026-01-15T12:00:00` becomes `2026-01-15T12:00:00Z`.
