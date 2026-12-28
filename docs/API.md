@@ -234,7 +234,7 @@ Kinds: `webhook`, `slack`, `telegram`. The destination is HTTPS only, stored enc
 | DELETE | `/cloud-connectors/{id}` | administrator (revoke: erases the stored credentials) |
 | POST | `/cloud-connectors/{id}/poll` | administrator (queue a poll now) |
 
-Providers: `aws_cloudtrail`, `azure_activity`, `entra_signin`. Credentials are encrypted and never returned; responses only say whether they are configured. Polling is read-only.
+Providers: `aws_cloudtrail`, `azure_activity`, `entra_signin`. Credentials are encrypted and never returned; responses only say whether they are configured. Polling is read-only. Connector responses include the tenant-scoped, stable `data_source_id` of their managed data source. Join import-job history on that UUID and provider, not the mutable source display name. Missing or inconsistent identity must not be matched by name.
 
 ### Models (evaluation artifacts)
 

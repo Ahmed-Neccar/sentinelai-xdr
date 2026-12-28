@@ -44,7 +44,7 @@ it('matches only managed cloud imports for the same source and provider',()=>{
   const sources=[{id:'a',name:'Cloud: A',source_type:'entra_signin',config:{connector_managed:true}}]
   const job={data_source_id:'a',adapter:'entra_signin',original_filename:'cloud-connector-entra_signin.json',created_at:'2026-01-01',stats:{duplicates:2}}
   const result=recentJobs(sources,[{...job,data_source_id:'b'},{...job,adapter:'other'},job])
-  expect(result.get('Cloud: A')).toBe(job)
+  expect(result.get('a')).toBe(job)
 })
 
 it('keeps the read-only list visible when job counts are unavailable',async()=>{
