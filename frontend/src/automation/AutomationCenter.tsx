@@ -1,32 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/http'
 
-const actions = ['simulate_host_isolation', 'simulate_account_disable', 'simulate_source_ip_block',
-  'local_case', 'notification_draft', 'simulate_failure']
-type Step = { action: string, seconds: number, unavailable?: boolean }
-type Attempt = { product:string, action:string, status:string }
+import { actions, isAcknowledged, isCenter, isPreview, type Step, type Center, type Version } from './automationContract'
 import './automation.css'
 const reasons = {trigger:'Tetikleyici farklı', scope:'Kapsam dışı', minimum:'Puan eşik altında'}
-type Version = {
-  book: string, version: number, author: string, approved_by: string | null,
-  source?: string, requires_approval?: boolean, cancelled_by?: string,
-  revoked_by?: string | null, expires: string, trigger: string, scope: string, minimum: number, steps: Step[],
-  audit: { actor: string, at: string, action: string, sample?: string, attempts?: Attempt[] }[],
-  runs: Record<string, { status: string, duration_seconds: number,
-    undo?: string[], artifacts?: {id:string,state:string,body?:string,kind:string}[],
-    failure?: Attempt,
-    reasons: (keyof typeof reasons)[], timeline: (Step & {offset_seconds:number, product?:string})[] }>
-}
 type Notice = {
-  kind: 'loading' | 'saving' | 'previewing' | 'previewReady' | 'previewFailed' |
+  kind: 'loading' | 'saving' | 'previewing' | 'previewReady' | 'previewFailed' | 'previewInvalid' |
     'savedRefreshing' | 'savedStale' | 'saved' | 'current' | 'postFailed' |
     'unconfirmedStale' | 'loadFailed' | 'readStale' | 'position',
   detail?: string
-}
-type Center = {
-  products?: Record<string,string>,
-  actor: string, write: boolean, approve: boolean, versions: Version[],
-  samples: Record<string, [string,string,number]>
+  invalid?: 'history'|'preview'|'ack'
 }
 
 export default function AutomationCenter({language='tr', apiRequest=api}: {
@@ -77,13 +60,14 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
   // A successful write and an unconfirmed write both require a fresh read before any new POST.
   // Only an acknowledged write may show "Saved", even if the subsequent read fails.
   const syncReason = useRef<'saved'|'unconfirmed'|'read'|null>(null)
-  const writeDisabled = busy || ['savedStale','postFailed','unconfirmedStale','loadFailed','readStale'].includes(notice.kind)
+  const writeDisabled = busy || ['savedStale','postFailed','unconfirmedStale','loadFailed','readStale','previewInvalid'].includes(notice.kind)
   const messages: Record<Notice['kind'],string> = {
     loading:t('Yükleniyor…','Loading…'),
     saving:t('Kaydediliyor…','Saving…'),
     previewing:t('Önizleme hazırlanıyor…','Preparing preview…'),
     previewReady:t('Önizleme hazır','Preview ready'),
     previewFailed:t('Önizleme başarısız','Preview failed'),
+    previewInvalid:t('Önizleme başarısız. İşlem yapmadan önce geçmişi yenileyin.','Preview failed. Refresh the history before taking action.'),
     savedRefreshing:t('Kaydedildi. Sürüm geçmişi yenileniyor…','Saved. Refreshing version history…'),
     savedStale:t('Kaydedildi. Sürüm geçmişi güncel değil. Geçmişi yenileyin; işlemi tekrarlamayın.',
       'Saved. Version history is out of date. Refresh the history; do not repeat the operation.'),
@@ -106,11 +90,23 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
     try {
       if (payload) {
         setNotice({kind:path==='/preview'?'previewing':'saving'})
+        if(path==='/preview')setPreview(undefined)
         try {
           const result = await apiRequest('/automation' + path, {method:'POST', body: JSON.stringify(payload)})
           if (path==='/preview') {
-            setPreview(result as Version['runs'])
+            if (!isPreview(result)) {
+              syncReason.current = 'read'
+              setNotice({kind:'previewInvalid',invalid:'preview'})
+              return
+            }
+            setPreview(result)
             setNotice({kind:'previewReady'})
+            return
+          }
+          if(!isAcknowledged(path,payload,result)) {
+            syncReason.current = 'unconfirmed'
+            setPreview(undefined)
+            setNotice({kind:'postFailed',invalid:'ack'})
             return
           }
           syncReason.current = 'saved'
@@ -129,18 +125,27 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
         }
       }
       setNotice({kind:syncReason.current==='saved'?'savedRefreshing':'loading'})
+      let invalidHistory = false
       try {
-        setData(await apiRequest('/automation') as Center)
+        const result = await apiRequest('/automation')
+        if (!isCenter(result)) {
+          invalidHistory = true
+          throw new Error('Invalid history shape')
+        }
+        setData(result)
+        setPreview(undefined)
         setNotice({kind:syncReason.current==='saved'?'saved':'current'})
         syncReason.current = null
       } catch {
+        setPreview(undefined)
+        const invalid = invalidHistory?'history':undefined
         if (syncReason.current==='saved') {
-          setNotice({kind:'savedStale'})
+          setNotice({kind:'savedStale',invalid})
         } else if (syncReason.current==='unconfirmed') {
-          setNotice({kind:'unconfirmedStale'})
+          setNotice({kind:'unconfirmedStale',invalid})
         } else {
           syncReason.current = 'read'
-          setNotice({kind:data?'readStale':'loadFailed'})
+          setNotice({kind:data?'readStale':'loadFailed',invalid})
         }
       }
     } finally {
@@ -154,6 +159,10 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
     <h2>{t('Otomasyon merkezi','Automation center')}</h2>
     <p>{t('Yalnızca sentetik simülasyon. Cihazlara komut gönderilmez. Geçmiş sunucu yeniden başladığında silinir.','Synthetic simulation only. No device commands. History clears on server restart.')}</p>
     <button disabled={busy} onClick={() => refresh()}>{t('Yenile','Refresh')}</button> <output role="status" aria-live="polite" aria-atomic="true"><span>{messages[notice.kind]}</span>{notice.detail && <> {notice.kind==='position'?'':'· '}<span>{notice.detail}</span></>}</output>
+    {notice.invalid && <p role="alert">{notice.invalid==='history'
+      ?t('Geçersiz sürüm geçmişi yanıtı.','Invalid version history response.')
+      :notice.invalid==='preview'?t('Geçersiz önizleme yanıtı.','Invalid preview response.')
+        :t('Geçersiz işlem onayı.','Invalid operation acknowledgement.')}</p>}
     {data?.write && <form onChange={()=>setPreview(undefined)} onSubmit={e => {
       e.preventDefault()
       const fields = new FormData(e.currentTarget)

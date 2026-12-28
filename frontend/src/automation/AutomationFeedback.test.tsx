@@ -1,13 +1,12 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {afterEach, expect, it, vi} from 'vitest'
 import AutomationCenter from './AutomationCenter'
+import { center, version as fixtureVersion, step, failed, skipped } from './automationTestFixtures'
 
 afterEach(cleanup)
 
-const empty = {actor:'analyst', write:true, approve:false, versions:[], samples:{}}
-const version = {book:'triage', version:1, author:'analyst', approved_by:null,
-  expires:'2099-01-01T00:00:00Z', source:'manual', trigger:'alert', scope:'lab-a', minimum:70,
-  steps:[], audit:[], runs:{}}
+const empty = center()
+const version = fixtureVersion()
 const saved = {...empty, versions:[version]}
 const deferred = () => {
   let resolve!: (value: unknown) => void
@@ -128,9 +127,10 @@ it('locks two synchronous submissions and announces acknowledgement while the GE
 })
 
 it('locks stale history actions until a read succeeds, even after another failed retry', async()=>{
-  const previous={...saved, samples:{'demo-1':['alert','lab-a',90]}, versions:[{...version,requires_approval:false}]}
-  const run={status:'failed',duration_seconds:0,reasons:[],timeline:[]}
-  const next={...previous,versions:[{...previous.versions[0],runs:{'demo-1':run}}]}
+  const otherRuns={'demo-2':skipped(['trigger','scope','minimum']),'demo-3':skipped()}
+  const previous={...saved, versions:[fixtureVersion({requires_approval:false,steps:[step('local_case')],runs:otherRuns})]}
+  const run=failed('local_case')
+  const next={...previous,versions:[{...previous.versions[0],runs:{...otherRuns,'demo-1':run}}]}
   const request=vi.fn().mockResolvedValueOnce(previous).mockResolvedValueOnce(run)
     .mockRejectedValueOnce(new Error('GET 503')).mockRejectedValueOnce(new Error('GET 503'))
     .mockResolvedValueOnce(next)

@@ -2,6 +2,7 @@ import {afterEach, expect, it, vi} from 'vitest'
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import App from './App'
 import {api} from './services/http'
+import {center} from './automation/automationTestFixtures'
 
 const observed = vi.hoisted(() => vi.fn())
 vi.mock('./automation/AutomationCenter', async importOriginal => {
@@ -28,7 +29,7 @@ it('passes the workspace language and HTTP adapter to real AutomationCenter on l
   const request = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/v1/auth/refresh') return Response.json({access_token:'synthetic-token', user:actor})
     if (url === '/api/v1/automation' && !init?.method)
-      return Response.json({actor:actor.id, write:false, approve:false, versions:[], samples:{}})
+      return Response.json(center({actor:actor.id,write:false}))
     return Response.json({}, {status:503})
   })
   vi.stubGlobal('fetch', request)
