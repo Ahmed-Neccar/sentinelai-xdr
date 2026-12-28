@@ -197,3 +197,44 @@ def test_review_only(tenant, monkeypatch, language, step):
     assert r.status_code == 200 and r.json()["execution"] == "disabled"
     assert r.json()["basis"]["case_id"] == str(key)
     assert r.json()["model"] == {"state": "ok", "provider": "ollama", "text": step}
+
+
+@pytest.mark.parametrize("language, answer, allowed", [
+    ("en", "Verify the linked evidence.", True),
+    ("tr", "Bağlantılı kanıtları doğrulayın.", True),
+    ("en", "Vaka zaman çizelgesini inceleyin.", False),
+    ("tr", "Review the case timeline.", False),
+    ("en", "Verify the linked evidence. [3]", False),
+    ("tr", "Bağlantılı kanıtları doğrulayın.\u200b", False),
+    ("en", "review the case timeline.", False),
+    ("en", "", False),
+])
+def test_mix_independent_allowed_review_language(tenant, monkeypatch, language, answer, allowed):
+    key = make_case(tenant, severity="medium")
+    reply(monkeypatch, answer)
+    response = ask(tenant, f"cases/{key}/advice", {"language": language})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["execution"] == "disabled"
+    assert data["basis"]["case_id"] == str(key)
+    if allowed:
+        assert data["model"] == {"state": "ok", "provider": "ollama", "text": answer}
+    else:
+        assert data["model"]["state"] != "ok" and "text" not in data["model"]
+
+
+def test_mix_deleted_case_has_no_response_claim(tenant, monkeypatch):
+    key = make_case(tenant)
+
+    def remove_fixture_case():
+        with tenant.session() as db:
+            row = db.get(Case, key)
+            assert row.organization_id == tenant.organization_id
+            db.delete(row)
+            db.commit()
+
+    reply(monkeypatch, "Review the case timeline.", remove_fixture_case)
+    result = ask(tenant, f"cases/{key}/advice", {"language": "en"})
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "stale_advice"
+    assert "model" not in result.json()
