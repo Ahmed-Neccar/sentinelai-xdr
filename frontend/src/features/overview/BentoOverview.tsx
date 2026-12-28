@@ -49,6 +49,7 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
   const [open, setOpen] = useState<string | null>(null)
 
   const load = useCallback((cycle: AbortSignal) => {
+    setLoading(true)
     const signal = AbortSignal.any([cycle, AbortSignal.timeout(12000)])
     const health = AbortSignal.any([cycle, AbortSignal.timeout(5000)])
     void api<Row>('/dashboard/summary', { signal }).then(value => {
@@ -87,6 +88,13 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
   const online = sessions.filter(row => row.state === 'online')
   const risk = riskIndex(findings)
   const when = (value?: string) => (value ? localDate(value, locale) : '—')
+  const count = (value: unknown): number | undefined =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+  const missingCount = tr ? 'Sayı alınamadı' : 'Count unavailable'
+  const pastCount = tr ? 'Son doğrulanan sayı (güncel değil)' : 'Last confirmed count (not current)'
+  const events = count(summary?.event_count)
+  const detections = count(summary?.detection_count)
+  const cases = count(summary?.open_cases)
 
   return (
     <div className="content bento-content">
@@ -99,13 +107,15 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
         </div>
       </div>
       <AlarmStrip feed={feed} language={language} inspect={setDetail}/>
-      {loading && !summary ? <p role="status" className="muted-note loading-lines">{t('Loading workspace data…')}</p> : (
+      {loading && !summary && !stale ? <p role="status" className="muted-note loading-lines">{t('Loading workspace data…')}</p> : (
         <>
         <section className="decision-summary">
           <h2>{tr?'Yönetici özeti':'Executive summary'}</h2>
-          <p aria-live="polite">{!summary || stale
+          <p aria-live="polite" aria-atomic="true">{loading
+            ? (tr?'Özet yenileniyor…':'Refreshing summary…')
+            : !summary || stale
             ? (tr?'Güncel özet alınamadı.':'Current summary unavailable.')
-            : (tr?'Açık vakalar':'Open cases')+' · '+(summary.open_cases ?? '—')+'   /   '+(tr?'Bulgular':'Findings')+' · '+(summary.detection_count ?? '—')}</p>
+            : (tr?'Açık vakalar':'Open cases')+' · '+(cases?.toLocaleString(locale) ?? '—')+'   /   '+(tr?'Bulgular':'Findings')+' · '+(detections?.toLocaleString(locale) ?? '—')}</p>
           {canWrite && <div>
             <strong>{tr?'Analist iş akışı':'Analyst workflow'}</strong>
             <button onClick={()=>setSection('Detections')}>{tr?'1. Bulguları sırala':'1. Prioritize findings'}</button>
@@ -117,7 +127,7 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
           <SummaryReports roles={roles} tr={language==='tr'}/>
         </details>}
         </section>
-        <Welcome openCases={()=>setSection('Cases')} key={storage+".tour"} storage={storage} tr={language==="tr"} count={summary?.event_count}/>
+        <Welcome openCases={()=>setSection('Cases')} key={storage+".tour"} storage={storage} tr={language==="tr"} count={loading || stale ? undefined : events}/>
         <DashboardLayout key={storage} storageKey={storage} language={language}>
           <section className="bento-card bento-risk" aria-label={t('Threat pulse and risk')}>
             <div className="bento-title"><Radar size={16} /> {t('Threat pulse')}</div>
@@ -127,20 +137,26 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
 
           <div className="bento-metrics">
             {[
-              { icon: Activity, label: 'Events ingested', value: summary?.event_count ?? 0, tone: 'info', note: 'All stored events' },
-              { icon: ShieldAlert, label: 'Findings to review', value: summary?.detection_count ?? 0, tone: 'warn', note: 'Review the latest findings', go: 'Detections' },
-              { icon: BriefcaseBusiness, label: 'Open cases', value: summary?.open_cases ?? 0, tone: 'accent', note: 'New or being investigated', go: 'Cases' },
+              { icon: Activity, label: 'Events ingested', value: events, summaryCount: true, tone: 'info', note: 'All stored events' },
+              { icon: ShieldAlert, label: 'Findings to review', value: detections, summaryCount: true, tone: 'warn', note: 'Review the latest findings', go: 'Detections' },
+              { icon: BriefcaseBusiness, label: 'Open cases', value: cases, summaryCount: true, tone: 'accent', note: 'New or being investigated', go: 'Cases' },
               { icon: Server, label: 'Sensors reporting', value: online.length, tone: 'ok', note: `${sessions.length} ${t('registered sensor sessions')}`, go: 'Sensors' },
-            ].map(metric => (
-              <Spotlight key={metric.label} className={`bento-metric ${metric.tone}`}>
+            ].map(metric => {
+              const value = metric.value?.toLocaleString(locale)
+              const feedback = metric.summaryCount
+                ? value === undefined ? missingCount : loading || stale ? pastCount : ''
+                : ''
+              const description = [value, feedback].filter(Boolean).join(' · ')
+              return <Spotlight key={metric.label} className={`bento-metric ${metric.tone}`}>
                 <metric.icon size={18} aria-hidden="true" />
                 <small>{t(metric.label)}</small>
-                <strong><CountUp value={metric.value} locale={locale} /></strong>
-                {metric.go && <span hidden id={`${metricId}-${metric.go}`}>{Number(metric.value).toLocaleString(locale)}</span>}
+                <strong>{metric.summaryCount ? value ?? '—' : <CountUp value={metric.value!} locale={locale} />}</strong>
+                {feedback && <span className="metric-freshness">{feedback}</span>}
+                {metric.go && <span hidden id={`${metricId}-${metric.go}`}>{description}</span>}
                 <span>{t(metric.note)}</span>
                 {metric.go && <button type="button" className="bento-link" aria-describedby={`${metricId}-${metric.go}`} onClick={() => setSection(metric.go)} aria-label={`${t(metric.label)}: ${t('open')}`} />}
               </Spotlight>
-            ))}
+            })}
           </div>
 
           <section className="bento-card bento-findings" aria-label={t('Categorised findings')}>
