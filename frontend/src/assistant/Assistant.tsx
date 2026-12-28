@@ -38,8 +38,10 @@ function parseReply(question: string, isCase: boolean, data: any, tr: boolean): 
     return { question, basis, note, answer: [data.summary, data.recommendation].join(' '),
       sources: [{ id: question, detail: [basis.status, basis.severity, basis.policy].join(' · ') }] }
   }
-  const report = /^(alarmı açıkla|explain alert|zaman çizelgesini göster|show timeline|cihaz ilişkilerini göster|show device relationships|olası kök nedeni açıkla|explain possible root cause|riski değerlendir|assess risk|yönetici raporu hazırla|prepare executive report) ([a-f0-9-]+)\??$/
-    .exec(question.replace(/İ/g, 'i').toLowerCase())
+  const query = question.replace(/İ/g, 'i').toLowerCase()
+  const turkishQuery = question.replace(/I/g, 'ı').replace(/İ/g, 'i').toLowerCase()
+  const reportPattern = /^(alarmı açıkla|explain alert|zaman çizelgesini göster|show timeline|cihaz ilişkilerini göster|show device relationships|olası kök nedeni açıkla|explain possible root cause|riski değerlendir|assess risk|yönetici raporu hazırla|prepare executive report) ([a-f0-9-]+)\??$/
+  const report = reportPattern.exec(query) ?? reportPattern.exec(turkishQuery)
   if (report ? data.answer === undefined || data.report_type !== report[1] : data.report_type !== undefined) throw Error()
   if (!Array.isArray(data.items) || data.items.length > 50 || (data.alert_id !== undefined && data.answer === undefined)) throw Error()
   const devices = report && ['cihaz ilişkilerini göster','show device relationships'].includes(report[1])
@@ -59,9 +61,10 @@ function parseReply(question: string, isCase: boolean, data: any, tr: boolean): 
   const filters: string[] = []
   if (!report || data.criteria !== undefined) {
     const {start, end, severity, size} = data.criteria
-    const query = question.replace(/İ/g, 'i').toLowerCase()
     const en = /^(?:show|list) (?:(critical|high|medium|low) )?events (?:in|from) the last ([1-9]\d?) hours?(?: limit ([1-9]\d?))?\??$/.exec(query)
-    const tur = /^son ([1-9]\d?) saat(?:teki| içinde| içindeki)? (?:(kritik|yüksek|orta|düşük) )?olayları (?:göster|listele)(?: ilk ([1-9]\d?))?\??$/.exec(query)
+    const turPattern = /^son ([1-9]\d?) saat(?:teki| içinde| içindeki)? (?:(kritik|yüksek|orta|düşük) )?olayları (?:göster|listele)(?: ilk ([1-9]\d?))?\??$/
+    const tur = turPattern.exec(query) ?? turPattern.exec(turkishQuery)
+    if (!en && !tur) throw Error()
     const levels: Record<string,string> = {kritik:'critical',yüksek:'high',orta:'medium',düşük:'low'}
     const hours = Number(en?.[2] ?? tur?.[1])
     const level = tur ? levels[tur[2]] : en?.[1]

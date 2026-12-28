@@ -2,8 +2,8 @@ import {useState} from 'react'
 import {api} from './services/http'
 
 type Policy={sensor_id:string,batch_size:number,flush_seconds:number}
-export type ManagedSensor={sensor_id:string,status:string,policy_revision?:string|number,policy_applied_at?:string|null,delivery_policy?:Policy|null}
-export default function DeliveryPolicy({sensor,tr,reload}:{sensor:ManagedSensor,tr:boolean,reload:()=>void}){
+export type ManagedSensor={sensor_id:string,status:string,policy_revision?:string|number,policy_applied_at?:string|null,identity_verified?:boolean,delivery_policy?:Policy|null}
+export default function DeliveryPolicy({sensor,tr,reload,now=Date.now()}:{sensor:ManagedSensor,tr:boolean,reload:()=>void,now?:number}){
   const [state,setState]=useState<'idle'|'saving'|'saved'|'failed'>('idle')
   const policy=sensor.delivery_policy?.sensor_id===sensor.sensor_id?sensor.delivery_policy:null
   const t=(en:string,tu:string)=>tr?tu:en
@@ -27,7 +27,8 @@ export default function DeliveryPolicy({sensor,tr,reload}:{sensor:ManagedSensor,
   return <details>
     <summary>{t('Delivery policy','Teslim politikası')} · {policy?policy.batch_size+' / '+policy.flush_seconds+' s':'—'}</summary>
     {sensor.policy_revision && <p>{t('Revision','Revizyon')} {sensor.policy_revision} · {
-      sensor.policy_applied_at && Number.isFinite(Date.parse(sensor.policy_applied_at))
+      policy && sensor.identity_verified!==false && sensor.policy_applied_at &&
+      Number.isFinite(Date.parse(sensor.policy_applied_at)) && Date.parse(sensor.policy_applied_at)<=now
         ? t('Device confirmed','Cihaz teyit etti')+' · '+new Date(sensor.policy_applied_at).toLocaleString(tr?'tr-TR':'en-US',{timeZoneName:'short'})
         : t('Awaiting device','Cihaz teyidi bekleniyor')}</p>}
     <form key={JSON.stringify(policy)} onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}} onChange={()=>setState('idle')}>

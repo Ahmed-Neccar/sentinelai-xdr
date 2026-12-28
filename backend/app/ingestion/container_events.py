@@ -5,15 +5,19 @@ import json
 from datetime import UTC, datetime
 
 
+class ContainerRowError(ValueError):
+    """Expected malformed Docker/Kubernetes input, safe to quarantine as one row."""
+
+
 def required(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 512:
-        raise ValueError("invalid event field")
+        raise ContainerRowError("invalid event field")
     return value.strip()
 
 
 def obj(value):
     if not isinstance(value, dict):
-        raise ValueError("expected object")
+        raise ContainerRowError("expected object")
     return value
 
 
@@ -26,12 +30,17 @@ def docker(row, number):
     if nanos is None and type(row.get("time")) is int:
         nanos = row["time"] * 10**9
     if type(nanos) is not int or nanos <= 0:
-        raise ValueError("invalid docker timestamp")
+        raise ContainerRowError("invalid docker timestamp")
+    try:
+        event_time = datetime.fromtimestamp(nanos // 10**9, UTC).replace(
+            microsecond=nanos % 10**9 // 1000
+        )
+    except (OverflowError, OSError, ValueError):
+        # Platform datetime range errors describe this row, not a worker failure.
+        raise ContainerRowError("invalid docker timestamp") from None
     digest = hashlib.sha256(json.dumps([kind, target, action, nanos]).encode()).hexdigest()
     return dict(
-        event_time=datetime.fromtimestamp(nanos // 10**9, UTC).replace(
-            microsecond=nanos % 10**9 // 1000
-        ),
+        event_time=event_time,
         event_type=f"docker.{kind}.{action}",
         dedup_key=digest,
         attributes={"actor_id": target, "action": action, "timeNano": nanos},
@@ -45,7 +54,7 @@ def kubernetes(row, number):
     ref = obj(row.get("objectRef", {}))
     code = obj(row.get("responseStatus", {})).get("code")
     if code is not None and (type(code) is not int or not 100 <= code <= 599):
-        raise ValueError("invalid status")
+        raise ContainerRowError("invalid status")
     attrs = {
         "audit_id": audit,
         "stage": stage,

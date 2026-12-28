@@ -15,6 +15,13 @@ from app.core.config import settings
 _slots = BoundedSemaphore(2)
 DEADLINE = 12
 
+# The model sees only case status and severity. It can select a review step,
+# but has no event evidence from which to make factual claims.
+REVIEW_STEPS = {
+    "en": ("Review the case timeline.", "Verify the linked evidence."),
+    "tr": ("Vaka zaman çizelgesini inceleyin.", "Bağlantılı kanıtları doğrulayın."),
+}
+
 
 async def reserve_cloud_call() -> str:
     """One fixed 24-hour allowance shared across workers and tenants per deployment."""
@@ -115,7 +122,8 @@ async def generate(provider, status, severity, language, *, admin=False, transpo
     if severity not in ("critical", "high", "medium", "low", "info", "informational"):
         severity = "[masked]"
     lang = "Turkish" if language == "tr" else "English"
-    instruction = f"Suggest one defensive case review step in {lang}. No commands or assumptions."
+    options = json.dumps(REVIEW_STEPS[language], ensure_ascii=False)
+    instruction = f"Choose exactly one {lang} review step. Return its text verbatim: {options}"
     prompt = json.dumps({"status": status, "severity": severity})
     if not _slots.acquire(blocking=False):
         return {"state": "busy"}

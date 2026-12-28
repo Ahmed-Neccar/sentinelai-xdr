@@ -8,6 +8,7 @@ import io
 import json
 import math
 import os
+from numbers import Real
 from pathlib import Path
 from uuid import UUID
 
@@ -103,14 +104,18 @@ def _evaluate(events, tenant):
         return stats, []
     scores = model.decision_function([r["vector"] for r in rows])
     findings = []
+    minimum = math.inf
     for row, value in zip(rows, scores, strict=True):
+        if isinstance(value, bool) or not isinstance(value, Real):
+            return {"status": "invalid"}, []
         score = float(value)
         if not math.isfinite(score):
             return {"status": "invalid"}, []
+        minimum = min(minimum, score)
         if score < threshold:
             findings.append({"entity": row["entity"], "score": score})
     stats.update(
-        status="scored", anomalies=len(findings), min_score=float(min(scores)), threshold=threshold
+        status="scored", anomalies=len(findings), min_score=minimum, threshold=threshold
     )
     return stats, findings
 
