@@ -353,6 +353,10 @@ class ApiClient:
                 code = None
             if code == "capture_not_running":
                 raise CaptureEnded("Capture session ended. Restart with a new job.")
+            if code == "sensor_session_already_running" and path == "/api/v1/ingest/live/start":
+                raise SensorAuthorizationError(
+                    f"New sensor session start blocked (409): {safe_message(response)}"
+                )
         if response.status_code in (401, 403, 409):
             raise SensorAuthorizationError(
                 f"Sensor access is no longer authorized ({response.status_code}): {safe_message(response)}"
