@@ -12,7 +12,7 @@ The bounded Network discovery utility now attempts ARP host discovery on directl
 
 All existing import adapters and live Windows event batches now pass through a shared `NormalizedEventV1` validator before persistence. It enforces timestamp, IP/port, severity, identifier length, and schema-version constraints and quarantines an invalid row without echoing its values. See `docs/EVENT_SCHEMA.md`. This is a versioned SentinelAI envelope with documented ECS field relationships, not full ECS/OSSEM conformance.
 
-## Sensor and connector support/evidence matrix
+## Sensor and connector support evidence matrix
 
 Source baseline: `666b44275be1e67bece49c7fa586366e75fc12fc` (#383, CI 52389734800). This is a versioned **lab capability inventory**, not a production support promise. Historical observations are recorded in [STATUS.md](STATUS.md) and [sensor/README.md](../sensor/README.md); these are not fresh live acceptance at this revision. Offline, mock/lab and actual operating evidence are distinct.
 
