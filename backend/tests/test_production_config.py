@@ -107,3 +107,79 @@ def test_optional_settings_left_empty_by_compose_count_as_not_configured() -> No
         production_settings(MFA_ENCRYPTION_KEY="")
     with pytest.raises(ValidationError, match="CLOUD_CONNECTOR_ENCRYPTION_KEY"):
         production_settings(CLOUD_CONNECTOR_ENCRYPTION_KEY="")
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("REDIS_URL", ""),
+        ("REDIS_URL", "not-a-service-url"),
+        ("REDIS_URL", "redis:///0"),
+        ("REDIS_URL", "redis://redis:invalid/0"),
+        ("DATABASE_URL", "postgresql+psycopg://runtime@db:5432/sentinel"),
+        ("DATABASE_URL", "postgresql+psycopg://runtime:@db:5432/sentinel"),
+        (
+            "DATABASE_URL",
+            "postgresql+psycopg://runtime:replace-with-a-long-random-string@db:5432/sentinel",
+        ),
+        ("DATABASE_URL", "postgresql+psycopg://runtime:%70assword@db:5432/sentinel"),
+        ("DATABASE_URL", "sqlite:///fixture.db"),
+        ("DATABASE_URL", "postgresql+psycopg://:fixture-secret@db:5432/sentinel"),
+        ("DATABASE_URL", "postgresql+psycopg://runtime:fixture-secret@db:5432"),
+        ("CORS_ORIGINS", "https://xdr.example.invalid/path"),
+        ("CORS_ORIGINS", "https://synthetic:fixture@xdr.example.invalid"),
+        ("CORS_ORIGINS", "https://xdr.example.invalid?query=fixture"),
+        ("CORS_ORIGINS", "https://xdr.example.invalid#fixture"),
+        ("CORS_ORIGINS", "https://xdr.example.invalid:invalid"),
+    ],
+)
+def test_production_rejects_malformed_service_urls_and_non_origin_cors(key: str, value: str):
+    with pytest.raises(ValidationError, match=key):
+        production_settings(**{key: value})
+
+
+def test_startup_validation_text_does_not_display_configuration_inputs():
+    with pytest.raises(ValidationError) as error:
+        Settings(
+            _env_file=None,
+            SENTINEL_ENV="production",
+            SECRET_KEY="SYNTHETIC-MARKER-DO-NOT-LOG",  # noqa: S106
+        )
+    assert "SECRET_KEY must be at least 32 characters" in str(error.value)
+    assert "input_value=" not in str(error.value)
+    assert "DO-NOT-LOG" not in str(error.value)
+
+
+def test_production_valid_service_urls_allow_tls_and_encoded_private_password():
+    settings = production_settings(
+        DATABASE_URL="postgresql+psycopg://sentinel_runtime:fixture%40secret@db:5432/sentinel",
+        REDIS_URL="rediss://redis.example.invalid:6380/0",
+        CORS_ORIGINS="https://xdr.example.invalid,https://[2001:db8::1]:8443",
+    )
+    assert len(settings.cors_origin_list) == 2
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("SECRET_KEY", " " * 48),
+        ("SECRET_KEY", "\t" * 48),
+        ("SECRET_KEY", " " * 32 + "short"),
+        ("SECRET_KEY", "  replace-with-a-long-random-string  "),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", " " * 16),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", "\t" * 16),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", " " * 12 + "short"),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", "  replace-with-a-separate-long-random-password  "),
+    ],
+)
+def test_production_rejects_whitespace_only_or_padded_placeholder_secrets(key, value):
+    with pytest.raises(ValidationError, match="SECRET_KEY|Bootstrap admin password"):
+        production_settings(**{key: value})
+
+
+def test_production_keeps_private_values_unchanged():
+    secret = " " + "synthetic-private-configuration-value" + " "
+    password = " " + "synthetic-private-password" + " "
+    settings = production_settings(SECRET_KEY=secret, SENTINEL_BOOTSTRAP_ADMIN_PASSWORD=password)
+    assert settings.secret_key == secret
+    assert settings.bootstrap_admin_password == password
