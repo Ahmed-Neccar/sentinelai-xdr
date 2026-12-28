@@ -3,7 +3,7 @@
 import re
 from datetime import timedelta
 
-from app.core.ai_reports import validate_events
+from app.core.ai_reports import turkish_lower, validate_events
 
 
 def verify_search(items, criteria):
@@ -39,7 +39,8 @@ def plan(question, organization, now):
     if len(question) > 160 or not organization:
         raise ValueError("Unsupported question")
     query = question.strip().replace("İ", "i").lower()
-    if match := QUESTION.fullmatch(query):
+    turkish = turkish_lower(question.strip())
+    if match := QUESTION.fullmatch(query) or QUESTION.fullmatch(turkish):
         hours, level, size = match.groups()
         level = LEVEL.get(level)
     elif match := EN_QUESTION.fullmatch(query):

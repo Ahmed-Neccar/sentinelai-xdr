@@ -82,7 +82,7 @@ ONLINE_WINDOW = timedelta(seconds=45)
 
 
 def is_online(last_seen_at: datetime | None, now: datetime) -> bool:
-    return last_seen_at is not None and now - last_seen_at <= ONLINE_WINDOW
+    return last_seen_at is not None and timedelta(0) <= now - last_seen_at <= ONLINE_WINDOW
 
 # A local Windows account name: no path, option or shell characters, and it
 # cannot start with a character that a command could read as a switch.

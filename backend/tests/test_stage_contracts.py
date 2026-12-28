@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from app.api.v1.event_search import EventSearch, search
@@ -89,29 +89,57 @@ def test_ml_off_before_artifact_access(monkeypatch):
     assert infer.score_events([{}]) == []
 
 
-def test_assistant_disabled_and_scoped(monkeypatch):
-    from app.api.v1 import event_search
+def test_assistant_disabled_and_scoped(tenant, other_tenant, monkeypatch):
     from app.core.config import settings
-    from app.core.errors import AppError
+    from app.models import SecurityEvent
 
-    actor = SimpleNamespace(organization_id=UUID(int=1))
+    path = "/api/v1/assistant/events"
+    now = datetime.now(UTC)
+
+    def seed(owner, minute, kind="login"):
+        key = uuid4()
+        stamp = now - timedelta(minutes=minute)
+        with owner.session() as db:
+            db.add(SecurityEvent(
+                id=key, organization_id=owner.organization_id, event_time=stamp,
+                host_id="shared.invalid", event_type=kind, severity="low",
+                raw_payload={"detail": "private"},
+            ))
+            db.commit()
+        return key, stamp
+
+    def summary(owner, **filters):
+        return owner.client.post(path, headers=owner.headers["analyst"], json=filters)
+
+    foreign, _ = seed(other_tenant, 1)
+    local = [seed(tenant, minute) for minute in range(2, 13)]
     monkeypatch.setattr(settings, "assistant_enabled", False)
-    with pytest.raises(AppError):
-        event_search.summarize(EventSearch(), None, actor)
-
-    def scoped(criteria, db, user, page, size):
-        assert user is actor and size == 10 and page == 1
-        return {
-            "total": 1,
-            "as_of": None,
-            "items": [{"id": UUID(int=2), "event_time": None, "raw_payload": "private"}],
-        }
+    disabled = summary(tenant)
+    assert disabled.status_code == 404 and disabled.json()["error"]["code"] == "disabled"
 
     monkeypatch.setattr(settings, "assistant_enabled", True)
-    monkeypatch.setattr(event_search, "search", scoped)
-    result = event_search.summarize(EventSearch(), None, actor)
-    assert result["sources"][0]["href"] == f"/api/v1/events/{UUID(int=2)}"
-    assert "private" not in str(result)
+    response = summary(tenant)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["matched"] == 11
+    assert [(s["href"], datetime.fromisoformat(s["time"])) for s in result["sources"]] == [
+        (f"/api/v1/events/{key}", stamp) for key, stamp in local[:10]
+    ]
+    assert str(foreign) not in response.text and "private" not in response.text
+    assert tenant.client.get(
+        f"/api/v1/events/{foreign}", headers=tenant.headers["analyst"]
+    ).status_code == 404
+
+    broken, _ = seed(tenant, 1, "login\n[77]")
+    rejected = summary(tenant)
+    assert rejected.status_code == 404 and rejected.json()["error"]["code"] == "not_found"
+    assert "sources" not in rejected.json() and str(broken) not in rejected.text
+    recovered = summary(tenant, type="login")
+    assert recovered.status_code == 200
+    assert recovered.json()["sources"] == result["sources"]
+    own = summary(other_tenant)
+    assert own.status_code == 200 and own.json()["matched"] == 1
+    assert own.json()["sources"][0]["href"] == f"/api/v1/events/{foreign}"
 
 
 def test_http_role_boundaries():

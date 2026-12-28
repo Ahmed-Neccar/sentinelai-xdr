@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.advisor import advise, plan, valid_basis, verify_search
-from app.core.ai_providers import generate
+from app.core.ai_providers import REVIEW_STEPS, generate
 from app.core.ai_reports import report
 from app.core.config import settings
 from app.core.errors import AppError
@@ -110,6 +110,8 @@ def advice(case_id: UUID, payload: Decision, db: DbDep, actor: Writer, request: 
                 payload.provider, status, severity, payload.language, admin=ADMIN in actor.roles
             )
         )
+        if model["state"] == "ok" and model.get("text") not in REVIEW_STEPS[payload.language]:
+            model = {"state": "invalid"}
         latest = db.scalar(query.execution_options(populate_existing=True))
         stale = latest is None or (latest.status, latest.severity) != (status, severity)
         record(dict(decision="model", state="stale" if stale else model["state"]))
