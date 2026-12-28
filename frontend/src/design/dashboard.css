@@ -163,3 +163,47 @@ html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {col
 @media (max-width:540px) {
   .bento-content > .loading-lines { min-block-size: clamp(16rem, 38vh, 22rem); }
 }
+
+/* Keep mobile toolbar rows stable while the bundled fonts resolve. The label
+   owns the remaining columns, so font metrics cannot push another control
+   onto a new row. DOM/keyboard order is unchanged and text may still wrap. */
+@media (max-width:540px) {
+  .shell .main > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .shell .main > header .top-right {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-items: start;
+    width: 100%;
+  }
+  .shell .top-right .dev-label {
+    grid-column: 2 / -1;
+    justify-self: stretch;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .shell .top-right .dev-label i { flex: none; }
+}
+
+/* These four existing controls also keep their own cells across a font swap.
+   A stacked label avoids a font-width-dependent wrap at 320–360px. */
+@media (max-width:540px) {
+  .shell .display-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .shell .display-options label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .25rem;
+    min-width: 0;
+  }
+  .shell .display-options :is(button, select) {
+    width: 100%;
+    min-width: 0;
+  }
+}
