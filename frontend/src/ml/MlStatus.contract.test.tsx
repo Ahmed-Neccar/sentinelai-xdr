@@ -72,6 +72,12 @@ malformed.push(['unsafe FP integer',{...report,methods:{forest:{...row,fp:Number
 
 for(const language of languages) {
   const t=text[language]
+  it(language+' uses the shared themed control and a touch-sized refresh target',async ()=>{
+    await mount(language,current)
+    const button=screen.getByRole('button',{name:t.retry})
+    expect(button.classList.contains('secondary')).toBe(true)
+    expect(button.style.minHeight).toBe('44px')
+  })
   it.each(malformed)(language+' rejects malformed benchmark %s without partial metrics',async (_name,benchmark)=>{
     await mount(language,{...current,benchmark})
     expect(screen.getByText(t.runtime)).toBeTruthy()
