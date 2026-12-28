@@ -148,7 +148,7 @@ function Workspace({section,user,setError,busy,setBusy,setSection,apiRequest,lan
  if(section==='ML status')return <div className="content"><MlStatus language={language} apiRequest={apiRequest}/></div>
  if(section==='Automation')return <div className="content">
    <strong>{language==='tr'?'Yalnızca simülasyon · Cihazlara müdahale edilmez':'Simulation only · No device changes'}</strong>
-   <AutomationCenter/>
+   <AutomationCenter language={language} apiRequest={apiRequest}/>
  </div>
  if(section==='Overview')return <BentoOverview roles={user.roles} storage={'sentinel.layout.v1.'+JSON.stringify([user.organization_id,user.id])} canWrite={user.roles.some(role=>role==='administrator'||role==='analyst')} language={language} setError={setError} setSection={setSection}/>;if(section==='Ingestion')return <Ingestion setError={setError} busy={busy} setBusy={setBusy}/>;if(section==='Sensors')return <SensorControl user={user} setError={setError}/>;if(section==='Network discovery')return <NetworkDiscovery setError={setError}/>;if(section==='Cloud connectors')return <CloudConnectors user={user} language={language} setError={setError} apiRequest={apiRequest}/>;if(section==='Notifications')return <Notifications user={user} language={language} setError={setError} apiRequest={apiRequest}/>;if(section==='Users')return <Users user={user} language={language} setError={setError} apiRequest={apiRequest}/>;return <DataView key={section} section={section} user={user} setError={setError}/>}
 function Heading({eyebrow,title,desc,action}:{eyebrow:string;title:string;desc:string;action?:React.ReactNode}){return <div className="heading"><div><div className="eyebrow">{t(eyebrow)}</div><h1>{t(title)}</h1><p>{t(desc)}</p></div>{action}</div>}
