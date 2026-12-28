@@ -4,8 +4,9 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import cast, func, select
+from sqlalchemy import cast, func, select, true
 from sqlalchemy.dialects.postgresql import INET
+from sqlalchemy.orm import aliased
 
 from app.api.deps import DbDep, require_roles
 from app.core.errors import AppError
@@ -42,7 +43,7 @@ def list_events(
     page_size = min(max(page_size, 1), 100)
     page = max(page, 1)
     stmt = select(SecurityEvent)
-    count_stmt = select(func.count()).select_from(SecurityEvent)
+    count_stmt = select(func.count().label("total")).select_from(SecurityEvent)
     if event_type:
         stmt = stmt.where(SecurityEvent.event_type == event_type)
         count_stmt = count_stmt.where(SecurityEvent.event_type == event_type)
@@ -72,12 +73,24 @@ def list_events(
         count_stmt = count_stmt.where(
             SecurityEvent.event_type.ilike(like) | SecurityEvent.host_id.ilike(like)
         )
-    total = db.scalar(count_stmt) or 0
-    rows = db.scalars(
+    # In READ COMMITTED, separate count and page queries can disagree when retention
+    # or ingestion commits between them. One statement also preserves the count for
+    # an empty/out-of-range page (the aggregate always emits one row).
+    totals = count_stmt.subquery()
+    page_rows = (
         stmt.order_by(SecurityEvent.event_time.desc(), SecurityEvent.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
+        .subquery()
+    )
+    page_event = aliased(SecurityEvent, page_rows)
+    result = db.execute(
+        select(totals.c.total, page_event)
+        .select_from(totals.outerjoin(page_rows, true()))
+        .order_by(page_rows.c.event_time.desc(), page_rows.c.id.desc())
     ).all()
+    total = result[0][0]
+    rows = [event for _, event in result if event is not None]
     source_ids = {event.data_source_id for event in rows if event.data_source_id is not None}
     sources = (
         db.scalars(select(DataSource).where(DataSource.id.in_(source_ids))).all()
