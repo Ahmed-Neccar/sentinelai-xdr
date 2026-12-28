@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote_to_bytes
 
 GATES = tuple(f"C4-{n:02}" for n in range(1, 29))
 FIELDS = {"sha", "status", "pr", "evidence", "result", "risk", "reviewer"}
@@ -53,6 +54,25 @@ def successful_runs(runs: object, sha: str) -> set[str]:
     return accepted
 
 
+def canonical_blob_path(path: str) -> bool:
+    """Reject ambiguous path segments without fetching or claiming artifact validity."""
+    for segment in path.split("/"):
+        if not segment or re.search(r"%(?![0-9A-Fa-f]{2})", segment):
+            return False
+        try:
+            decoded = unquote_to_bytes(segment).decode("utf-8")
+        except UnicodeError:
+            return False
+        if (
+            decoded in (".", "..")
+            or "/" in decoded
+            or "\\" in decoded
+            or any(ord(char) < 32 or ord(char) == 127 for char in decoded)
+        ):
+            return False
+    return True
+
+
 def check(data: object, sha: str, *, runs: object = ()) -> list[str]:
     expected = matrix(sha)
     if not isinstance(data, dict) or data.keys() != expected.keys():
@@ -81,16 +101,20 @@ def check(data: object, sha: str, *, runs: object = ()) -> list[str]:
                 "unknown",
             ):
                 errors.append(f"{gate}: missing {key}")
-        if not re.fullmatch(re.escape(ROOT) + r"pull/[1-9]\d*", str(row["pr"])):
+        if not re.fullmatch(re.escape(ROOT) + r"pull/[1-9][0-9]*", str(row["pr"])):
             errors.append(f"{gate}: invalid PR")
         result = row["result"]
         if not isinstance(result, str) or not re.fullmatch(
             r"[1-9][0-9]* passed, 0 failed, 0 skipped", result
         ):
             errors.append(f"{gate}: incomplete result")
-        path = r"(?:actions/runs/[1-9][0-9]*|(?:issues|pull)/[1-9]\d*#issuecomment-[1-9]\d*"
+        path = r"(?:actions/runs/[1-9][0-9]*|(?:issues|pull)/[1-9][0-9]*#issuecomment-[1-9][0-9]*"
         path += rf"|blob/{sha}/[^\s?#]+)"
         if not re.fullmatch(re.escape(ROOT) + path, str(row["evidence"])):
+            errors.append(f"{gate}: invalid evidence link")
+        elif row["evidence"].startswith(f"{ROOT}blob/{sha}/") and not canonical_blob_path(
+            row["evidence"][len(f"{ROOT}blob/{sha}/") :]
+        ):
             errors.append(f"{gate}: invalid evidence link")
         elif row["evidence"].startswith(ROOT + "actions/runs/") and row["evidence"] not in accepted:
             errors.append(f"{gate}: missing or mismatched run")
