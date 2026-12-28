@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, true
 
 from app.api.deps import DbDep, require_roles
 from app.core.ai_reports import validate_events
@@ -83,17 +83,33 @@ def search(
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text(BUDGET))
     stmt = criteria.statement(actor.organization_id, now)
-    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    # One statement keeps the total and page in the same READ COMMITTED snapshot.
+    # A singleton aggregate LEFT JOIN also retains the total for an empty page.
+    totals = select(func.count().label("total")).select_from(stmt.subquery()).subquery()
     e = SecurityEvent
     order = (e.event_time.desc(), e.id.desc()) if criteria.order == "desc" else (e.event_time, e.id)
-    rows = db.execute(stmt.order_by(*order).offset((page - 1) * size).limit(size)).mappings()
+    page_rows = stmt.order_by(*order).offset((page - 1) * size).limit(size).subquery()
+    page_order = (
+        (page_rows.c.event_time.desc(), page_rows.c.id.desc())
+        if criteria.order == "desc"
+        else (page_rows.c.event_time, page_rows.c.id)
+    )
+    rows = db.execute(
+        select(totals.c.total, *page_rows.c)
+        .select_from(totals.outerjoin(page_rows, true()))
+        .order_by(*page_order)
+    ).mappings().all()
     return {
         "criteria": criteria,
         "as_of": now,
         "page": page,
         "size": size,
-        "total": total,
-        "items": [dict(row) for row in rows],
+        "total": rows[0]["total"],
+        "items": [
+            {key: value for key, value in row.items() if key != "total"}
+            for row in rows
+            if row["id"] is not None
+        ],
     }
 
 
