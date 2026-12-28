@@ -99,6 +99,15 @@ MFA uses TOTP authenticator apps. TOTP secrets are encrypted with `MFA_ENCRYPTIO
 | GET | `/data-sources/{id}` | analyst+ |
 | PATCH | `/data-sources/{id}` | administrator |
 
+Create and update require a non-blank `name` and `source_type`. Names remain unique
+within each organization; a conflict returns `409 source_name_conflict`. Invalid
+payloads return 422; an inaccessible source ID returns 404. On PATCH, omitted
+`config` is retained; an explicit JSON object replaces ordinary source config.
+Registered sensor sources may only be renamed; their server-managed type and
+configuration (identity, diagnostics and policy acknowledgement) cannot be changed
+through this endpoint (`409 sensor_source_managed`). Renaming never changes the
+source UUID or its existing job/event/evidence links.
+
 ### Ingestion
 
 | Method | Path | Auth |

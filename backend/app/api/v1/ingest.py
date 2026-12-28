@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import DbDep, client_ip, require_roles
@@ -69,6 +70,13 @@ class DataSourceIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     source_type: str = Field(min_length=1, max_length=64)
     config: dict = Field(default_factory=dict)
+
+    @field_validator("name", "source_type")
+    @classmethod
+    def non_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Must not be blank")
+        return value
 
 
 class LiveCaptureStart(BaseModel):
@@ -137,6 +145,19 @@ def list_sources(db: DbDep, _: AllowedList, page: int = 1, page_size: int = 20) 
     return Page(items=[_source(s) for s in rows], page=page, page_size=page_size, total=total)
 
 
+def _commit_source(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        # Keep the tenant-local database constraint authoritative, including concurrent writes.
+        if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == (
+            "uq_data_sources_org_name"
+        ):
+            raise AppError(409, "source_name_conflict", "Data source name already exists") from exc
+        raise
+
+
 @router.post("/data-sources", status_code=201)
 def create_source(payload: DataSourceIn, db: DbDep, actor: AdminUser, request: Request) -> dict:
     source = DataSource(name=payload.name, source_type=payload.source_type, config=payload.config)
@@ -148,7 +169,7 @@ def create_source(payload: DataSourceIn, db: DbDep, actor: AdminUser, request: R
         target_type="data_source",
         ip_address=client_ip(request),
     )
-    db.commit()
+    _commit_source(db)
     db.refresh(source)
     return _source(source)
 
@@ -163,13 +184,31 @@ def get_source(source_id: UUID, db: DbDep, _: AllowedList) -> dict:
 
 @router.patch("/data-sources/{source_id}")
 def patch_source(source_id: UUID, payload: DataSourceIn, db: DbDep, actor: AdminUser) -> dict:
-    source = db.get(DataSource, source_id)
+    # Serialize source edits with the signed heartbeat and policy endpoints.
+    source = db.get(DataSource, source_id, with_for_update=True)
     if source is None:
         raise AppError(404, "not_found", "Data source not found")
+    registered = db.scalar(
+        select(SensorRegistration.sensor_id).where(SensorRegistration.data_source_id == source_id)
+    )
+    config_supplied = "config" in payload.model_fields_set
+    if registered is not None:
+        # Renaming a registered source must not rewrite its server-owned identity,
+        # diagnostics or policy/ACK metadata via the generic configuration endpoint.
+        if payload.source_type != source.source_type or (
+            config_supplied and payload.config != source.config
+        ):
+            raise AppError(
+                409,
+                "sensor_source_managed",
+                "Only the name of a registered sensor source may change",
+            )
+    else:
+        source.source_type = payload.source_type
+        if config_supplied:
+            source.config = payload.config
     source.name = payload.name
-    source.source_type = payload.source_type
-    source.config = payload.config
-    db.commit()
+    _commit_source(db)
     db.refresh(source)
     return _source(source)
 
