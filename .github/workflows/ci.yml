@@ -1,8 +1,7 @@
-name: CI
+name: Offline full assistant contract CI
 
 on:
-  push:
-    branches: ['task/ai-01/issue-185-assistant-stage-contract-ci']
+  pull_request:
 
 permissions:
   contents: read
