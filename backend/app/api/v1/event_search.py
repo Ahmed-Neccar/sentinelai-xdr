@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from sqlalchemy import func, select, text
 
 from app.api.deps import DbDep, require_roles
+from app.core.ai_reports import validate_events
 from app.core.errors import AppError
 from app.core.permissions import READ_EVENTS
 from app.core.scale import BUDGET, event_window
@@ -100,18 +101,31 @@ def search(
 def summarize(criteria: EventSearch, db: DbDep, actor: Reader) -> dict:
     """Return deterministic evidence references without passing event content to a model."""
     from app.core.config import settings
-    from app.core.errors import AppError
 
     if not settings.assistant_enabled:
         raise AppError(404, "disabled", "Assistant disabled")
-    result = search(criteria, db, actor, page=1, size=10)
+    now = datetime.now(UTC)
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text(BUDGET))
+    # Count and cite the same snapshot even if ingestion commits during the request.
+    e = SecurityEvent
+    order = (e.event_time.desc(), e.id.desc()) if criteria.order == "desc" else (e.event_time, e.id)
+    stmt = criteria.statement(actor.organization_id, now).add_columns(
+        func.count().over().label("matched")
+    )
+    rows = db.execute(stmt.order_by(*order).limit(10)).mappings().all()
+    try:
+        validate_events(rows)
+    except LookupError:
+        raise AppError(404, "not_found", "Evidence unavailable") from None
+    matched = rows[0]["matched"] if rows else 0
     return {
-        "as_of": result["as_of"],
-        "matched": result["total"],
-        "summary": f"{result['total']} matching events. Showing {len(result['items'])} references.",
+        "as_of": now,
+        "matched": matched,
+        "summary": f"{matched} matching events. Showing {len(rows)} references.",
         "sources": [
             {"time": row["event_time"], "href": f"/api/v1/events/{row['id']}"}
-            for row in result["items"]
+            for row in rows
         ],
     }
 

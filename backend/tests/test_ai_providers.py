@@ -157,6 +157,7 @@ class Route(unittest.TestCase):
         from app.api.v1 import advisor
 
         db = Mock()
+        step = "Vaka zaman çizelgesini inceleyin."
         db.scalar.return_value.status = "new"
         db.scalar.return_value.severity = "high"
         actor = Mock(id=uuid4(), organization_id=uuid4(), roles=["analyst"])
@@ -164,11 +165,11 @@ class Route(unittest.TestCase):
             patch.object(advisor, "client_ip", return_value=None),
             patch.object(advisor, "write_audit") as audit,
             patch.object(
-                advisor, "generate", return_value={"state": "ok", "text": "synthetic"}
+                advisor, "generate", return_value={"state": "ok", "text": step}
             ) as generate,
         ):
             result = advisor.advice(uuid4(), advisor.Decision(), db, actor, Mock())
-            self.assertEqual(result["model"]["text"], "synthetic")
+            self.assertEqual(result["model"]["text"], step)
             self.assertFalse(generate.call_args.kwargs["admin"])
             self.assertEqual(audit.call_count, 2)
             self.assertEqual(
