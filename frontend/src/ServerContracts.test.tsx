@@ -106,3 +106,26 @@ it('shares only by consent and hides deletion for other owners',async()=>{
  expect(screen.queryByText('Delete · Shared item')).toBeNull()
  expect(request).toHaveBeenCalledWith('/saved-searches',expect.objectContaining({body:expect.stringContaining('"shared":true')}))
 })
+
+it.each(['en','tr'] as const)('exports only counts consistent with the same severity snapshot (%s)',async language=>{
+ const tr=language==='tr'
+ const snapshot={generated_at:'2026-12-28T12:00:00Z',event_count:3,detection_count:0,open_cases:0}
+ request.mockResolvedValueOnce({...snapshot,severity_distribution:{high:1}})
+   .mockResolvedValueOnce({...snapshot,severity_distribution:{}})
+   .mockResolvedValueOnce({...snapshot,detection_count:3,severity_distribution:{high:1,low:2}})
+ render(<SummaryReports tr={tr} roles={['analyst']}/>)
+ const csv=screen.getByRole('button',{name:'CSV'}) as HTMLButtonElement
+ fireEvent.click(csv)
+ await waitFor(()=>expect(csv.disabled).toBe(false))
+ expect(report).not.toHaveBeenCalled()
+ expect(screen.getByRole('alert').textContent).toBe(tr?'Özet alınamadı. Tekrar deneyin.':'Summary unavailable. Retry.')
+ for(const count of ['0','3']){
+  fireEvent.click(csv)
+  await waitFor(()=>expect(report).toHaveBeenLastCalledWith(expect.arrayContaining([
+   [tr?'Olaylar':'Events','3'],[tr?'Tespitler':'Detections',count],[tr?'Açık vakalar':'Open cases','0']
+  ]),'CSV'))
+  expect(screen.queryByRole('alert')).toBeNull()
+ }
+ expect(report).toHaveBeenCalledTimes(2)
+ expect(request).toHaveBeenCalledTimes(3)
+})
