@@ -26,7 +26,10 @@ def evaluate_distinct_rule(
             continue
         group = event.get(group_field)
         value = event.get(field) or (event.get("attributes") or {}).get(field)
-        if not group or not value:
+        if (
+            not isinstance(group, str | int) or isinstance(group, bool) or not group
+            or not isinstance(value, str | int) or isinstance(value, bool) or not value
+        ):
             continue
         when = event["event_time"]
         if isinstance(when, str):

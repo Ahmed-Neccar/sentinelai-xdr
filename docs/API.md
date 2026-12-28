@@ -145,6 +145,15 @@ Synthetic Suricata EVE records (array of objects, each with a `timestamp`)
 
 Live capture is supplied by the optional Windows sensor, not by the Docker containers. It records only passive IP/port/protocol/time metadata exposed by the selected host adapter; it does not capture payloads or provide whole-LAN visibility by itself. See `sensor/README.md`.
 
+The registered-sensor `connection` and running session `state` use a server receipt
+age of 0–30 seconds inclusive. Missing or future receipts are not current; a
+registration without a pinned identity is not online, including after credential
+rotation. Revoked registrations and stopped sessions retain their lifecycle state.
+Case response-action eligibility uses a separate 0–45 second inclusive contact
+window for active, verified sensors; it is not the registry connection indicator.
+The Overview count below retains its strict age of less than 30 seconds. A past
+verified policy ACK is historical evidence, not proof of current connectivity.
+
 ### Events
 
 | Method | Path | Auth |

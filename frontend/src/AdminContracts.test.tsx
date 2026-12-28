@@ -5,7 +5,7 @@ import {VersionDraft} from './features/detections/RulePreview'
 import {api} from './services/http'
 vi.mock('./services/http',()=>({api:vi.fn()}))
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.mocked(api).mockReset()})
-const sensor={sensor_id:'alpha',status:'active',policy_revision:'r1'}
+const sensor={sensor_id:'alpha',status:'active',identity_verified:true,policy_revision:'r1',delivery_policy:{sensor_id:'alpha',batch_size:8,flush_seconds:8}}
 it.each([true,false])('matches assigned fleet and awaits device, tr=%s',async tr=>{
  const reload=vi.fn()
  vi.spyOn(window,'confirm').mockReturnValue(true)
@@ -24,7 +24,7 @@ it.each([true,false])('matches assigned fleet and awaits device, tr=%s',async tr
  expect(api).toHaveBeenCalledWith('/ingest/live/policies/bulk',{method:'PUT',body:JSON.stringify({sensor_ids:['alpha'],batch_size:8,flush_seconds:8})})
  rerender(<DeliveryPolicy sensor={sensor} tr={tr} reload={reload}/>)
  screen.getByText(/Awaiting device|teyidi bekleniyor/)
- rerender(<DeliveryPolicy sensor={{...sensor,policy_applied_at:'2026-01-01T10:00Z'}} tr={tr} reload={reload}/>)
+ rerender(<DeliveryPolicy sensor={{...sensor,policy_applied_at:'2026-01-01T10:00Z'}} now={Date.parse('2026-01-01T10:01Z')} tr={tr} reload={reload}/>)
  screen.getByText(/Device confirmed|Cihaz teyit etti/)
 })
 it.each([true,false])('saves an inactive version, tr=%s',async tr=>{

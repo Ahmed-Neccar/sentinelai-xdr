@@ -151,6 +151,7 @@ def health_snapshot(db: Session, now: datetime | None = None) -> dict[str, Any]:
             live,
             IngestionJob.status == "running",
             IngestionJob.last_heartbeat_at > current - SENSOR_ONLINE_WITHIN,
+            IngestionJob.last_heartbeat_at <= current,
         )
     )
     silent = [
