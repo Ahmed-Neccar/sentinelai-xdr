@@ -27,7 +27,7 @@ from app.core.permissions import ADMIN, ANALYST, INGESTION
 from app.core.scale import FAILED, full
 from app.core.security import hash_password
 from app.ingestion.parsers import RowError, normalize_generic, validate_normalized_event
-from app.ingestion.service import safe_filename
+from app.ingestion.service import safe_filename, valid_quarantine_samples
 from app.models import (
     DataSource,
     IngestionJob,
@@ -1191,7 +1191,12 @@ def job_quarantine(job_id: UUID, db: DbDep, _: AllowedList) -> dict:
     job = db.get(IngestionJob, job_id)
     if job is None:
         raise AppError(404, "not_found", "Job not found")
-    return {"job_id": job.id, "items": (job.stats or {}).get("quarantine_samples") or []}
+    if not isinstance(job.stats, dict):
+        raise AppError(409, "stored_metadata_invalid", "Stored ingestion metadata is invalid")
+    samples = job.stats.get("quarantine_samples", [])
+    if not valid_quarantine_samples(samples):
+        raise AppError(409, "stored_metadata_invalid", "Stored quarantine metadata is invalid")
+    return {"job_id": job.id, "items": samples}
 
 
 def _can_manage_all_live_sessions(actor: TokenUser) -> bool:

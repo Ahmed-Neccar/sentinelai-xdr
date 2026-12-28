@@ -45,6 +45,18 @@ def safe_filename(name: str) -> str:
     return base.replace("\x00", "")[:200]
 
 
+def valid_quarantine_samples(samples: object) -> bool:
+    """Accept only the row/error shape produced by the import adapters."""
+    return isinstance(samples, list) and len(samples) <= 50 and all(
+        isinstance(sample, dict)
+        and type(sample.get("row")) is int
+        and sample["row"] > 0
+        and isinstance(sample.get("error"), str)
+        and bool(sample["error"].strip())
+        for sample in samples
+    )
+
+
 def process_ingestion_job(
     job_id: str | UUID, organization_id: str | UUID | None = None, session_factory=None,
     *, retrying=False
@@ -101,13 +113,26 @@ def process_ingestion_job(
         # A failed detector may have committed this job's normalized input.
         # Reconcile its retained counters with PostgreSQL before replaying;
         # a retry of the same job must never reinsert keyless rows.
-        previous = job.stats or {}
+        if not isinstance(job.stats, dict):
+            # Preserve corrupt evidence for investigation; never silently reimport.
+            job.status = "failed"
+            job.error = "Invalid stored import metadata"
+            job.completed_at = datetime.now(UTC)
+            db.commit()
+            return
+        previous = job.stats
         stored_count = db.scalar(
             select(func.count()).select_from(SecurityEvent)
             .where(SecurityEvent.ingestion_job_id == job.id)
         ) or 0
         previous_accepted = previous.get("accepted", 0)
         samples = previous.get("quarantine_samples", [])
+        if not valid_quarantine_samples(samples):
+            job.status = "failed"
+            job.error = "Invalid stored quarantine metadata"
+            job.completed_at = datetime.now(UTC)
+            db.commit()
+            return
         # The marker also covers an input that committed zero accepted events.
         # Older detector-failed jobs with retained rows can be reconciled by count.
         resume_detection = previous.get("normalization_completed") is True or stored_count > 0
