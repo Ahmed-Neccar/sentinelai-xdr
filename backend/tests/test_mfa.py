@@ -36,3 +36,21 @@ def test_recovery_codes_are_random_hashed_and_one_time_lookupable() -> None:
     assert all(code not in hashes for code in codes)
     assert find_recovery_code(codes[0].replace("-", " "), hashes) == 0
     assert find_recovery_code("NOT-A-VALID-CODE", hashes) is None
+
+
+@pytest.mark.parametrize("code", ["١٢٣٤٥٦", "１２３４５６", "12345²"])
+def test_totp_helper_rejects_non_ascii_digits_without_exception(code):
+    # The API schema already limits ASCII; helper validation should also fail closed.
+    assert totp_counter(code, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", timestamp=59) is None
+
+
+def test_valid_counter_rejects_expired_and_reused_codes(monkeypatch):
+    from app.core.mfa import valid_counter
+
+    monkeypatch.setattr("app.core.mfa.time.time", lambda: 59)
+    secret = encrypt_totp_secret("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+    assert valid_counter("287082", secret, None) == 1
+    assert valid_counter("287082", secret, 1) is None
+    assert valid_counter("287082", secret, 2) is None
+    monkeypatch.setattr("app.core.mfa.time.time", lambda: 119)
+    assert valid_counter("287082", secret, None) is None
