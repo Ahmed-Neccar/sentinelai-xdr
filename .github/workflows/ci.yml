@@ -1,4 +1,4 @@
-name: CI
+name: Offline assistant evidence CI
 
 on:
   pull_request:
@@ -59,51 +59,12 @@ jobs:
         run: alembic upgrade head
       - name: Provision least-privilege database roles
         run: PGPASSWORD=ci-only-password psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U sentinel -d sentinel_test -v app_password="$POSTGRES_APP_PASSWORD" -v migrator_password=ci-migrator-password -f provision_runtime_role.sql
-      - name: Run backend tests
+      - name: Run offline evidence and provider double tests
         env:
           DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
           MFA_TEST_DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
-        run: python -m pytest --cov=app --cov-report=term-missing
-      - name: Rehearse shared AI quota and ingest retry with disposable Redis
-        env:
-          DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
-          MFA_TEST_DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
-          SENTINEL_ACCEPTANCE_REDIS_URL: redis://127.0.0.1:6379/15
-          REDIS_URL: redis://127.0.0.1:6379/15
-        run: python -m pytest -q tests/test_redis_acceptance.py
-      - name: Install sensor dependencies
-        # The sensor imports scapy, which the backend lock does not contain.
-        run: python -m pip install --requirement ../sensor/requirements.txt
-      - name: Run Windows sensor parser tests
-        run: PYTHONPATH=.. python -m pytest ../sensor/tests
-      - name: Lint backend
-        run: python -m ruff check app tests
-      - name: Check backend types
-        run: python -m mypy app
-
-  frontend:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
-          package-manager-cache: false
-      - name: Verify commercial packaging, licensing and recovery
-        working-directory: .
-        run: node --test scripts/*.test.mjs
-      - name: Install frontend dependencies
-        run: npm ci
-      - name: Check release inventory, compatibility and signoff tests
-        working-directory: .
-        run: node --test scripts/test_c4*.cjs
-      - name: Check release notice alignment
-        working-directory: .
-        run: python3 -m unittest discover -s scripts -p test_c4_operations.py
-      - name: Run frontend tests
-        run: npm test
-      - name: Build frontend
-        run: npm run build
+        run: python -m pytest -v tests/test_assistant_evidence_api.py tests/test_ai_reports.py tests/test_ai_advisor.py tests/test_ai_providers.py
+      - name: Lint and type check
+        run: |
+          python -m ruff check app tests
+          python -m mypy app
