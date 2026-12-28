@@ -38,9 +38,11 @@ function read(key: string, columns: string[]): Saved[] {
   } catch { return [] }
 }
 
-export default function EventViews({ language, storageKey, columns, view, apply, times, total, now }: {
+type ChartState = 'loading' | 'error' | 'ready' | 'refreshing' | 'stale'
+
+export default function EventViews({ language, storageKey, columns, view, apply, times, total, now, chartState = 'ready' }: {
   language: Language; storageKey: string; columns: string[]; view: View
-  apply: (view: View) => void; times: number[]; total: number; now: number
+  apply: (view: View) => void; times: number[]; total: number; now: number; chartState?: ChartState
 }) {
   const label = (en: string, tr: string) => language === 'tr' ? tr : en
   const [saved, setSaved] = useState(() => read(storageKey, columns))
@@ -55,7 +57,8 @@ export default function EventViews({ language, storageKey, columns, view, apply,
       setName('')
     } catch { setMessage(label('Browser storage unavailable.', 'Tarayıcı depolama alanına erişilemiyor.')) }
   }
-  const { counts, start, end, step } = histogram(times, view.range, now)
+  const chartVisible = chartState === 'ready' || chartState === 'refreshing' || chartState === 'stale'
+  const { counts, start, end, step } = histogram(chartVisible ? times : [], view.range, now)
   const peak = Math.max(1, ...counts)
   const stamp = (ms: number) => new Date(ms).toLocaleString(language, { timeZoneName:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })
   return <section className="event-views" aria-label={label('Event analysis','Olay analizi')}>
@@ -98,9 +101,13 @@ export default function EventViews({ language, storageKey, columns, view, apply,
     </span>)}</div>
     <div role="status">{message}</div>
     <ServerSearches view={view} tr={language==='tr'}/>
-    <strong>{label('Events over time','Zamana göre olaylar')} · {times.length} / {total}</strong>
+    <strong>{label('Events over time','Zamana göre olaylar')}{chartVisible && <> · {times.length} / {total}</>}</strong>
+    {chartState === 'loading' && <p role="status">{label('Loading chart…','Grafik yükleniyor…')}</p>}
+    {chartState === 'error' && <p role="alert">{label('Chart data unavailable. Refresh to try again.','Grafik verisi alınamadı. Tekrar yenileyin.')}</p>}
+    {chartState === 'refreshing' && <p role="status">{label('Refreshing chart · last confirmed data','Grafik yenileniyor · son doğrulanan veri')}</p>}
+    {chartState === 'stale' && <p role="status">{label('Last confirmed chart · refresh failed','Son doğrulanan grafik · yenileme başarısız')}</p>}
     <p>{label('Chart and source filter cover the latest 100 matches. Search checks device and event type.', 'Grafik ve kaynak filtresi son 100 eşleşmeyi kapsar. Arama, cihaz ve olay türünü tarar.')}</p>
-    {times.length>0 && <figure>
+    {chartVisible && times.length>0 && <figure>
       <ol>{counts.map((n,i)=>{
         const description = stamp(start+i*step)+' – '+stamp(start+(i+1)*step)+' · '+n
         return <li key={i} title={description} aria-label={description}><span>{n}</span><i className="event-column" style={{height:44,transformOrigin:"bottom",transform:`scaleY(${Math.max(1/44,n/peak)})`,opacity:n?1:0.2}}/></li>
