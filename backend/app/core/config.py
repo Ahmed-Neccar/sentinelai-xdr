@@ -1,5 +1,6 @@
 import base64
 import binascii
+import re
 from functools import lru_cache
 from urllib.parse import SplitResult, unquote, urlsplit
 
@@ -36,8 +37,24 @@ def _service_url(value: str | None, label: str, schemes: set[str]) -> SplitResul
     return parsed
 
 
-def _private_database_url(value: str | None, label: str, *, migration: bool = False) -> None:
-    parsed = _service_url(value, label, {"postgresql", "postgresql+psycopg"})
+def _private_database_url(
+    value: str | None, label: str, *, migration: bool = False,
+    migration_component: bool = False,
+) -> None:
+    # Only deploy/ha_stack.py uses a hostless authority. Match its complete
+    # writer DSN so query options cannot override credentials or routing.
+    role = "sentinel_migrator" if migration or migration_component else "sentinel_runtime"
+    if re.fullmatch(
+        rf"postgresql\+psycopg://{role}:(?:[A-Za-z0-9._~-]|%[0-9a-fA-F]{{2}})+@/sentinel"
+        r"\?host=gateway&host=gateway2&target_session_attrs=read-write&connect_timeout=5",
+        value or "",
+    ):
+        parsed = urlsplit(value or "")
+        decoded = unquote(parsed.password or "")
+        if "${" in decoded or "\x00" in decoded:
+            raise ValueError(f"{label} must be a valid service URL")
+    else:
+        parsed = _service_url(value, label, {"postgresql", "postgresql+psycopg"})
     username = unquote(parsed.username or "").strip()
     password = unquote(parsed.password or "")
     if not username or not parsed.path.strip("/"):
@@ -237,7 +254,9 @@ class Settings(BaseSettings):
                     raise ValueError("OIDC_REDIRECT_URI must be an HTTPS URL without a fragment")
                 if len(self.oidc_client_secret or "") < 32:
                     raise ValueError("OIDC_CLIENT_SECRET must be at least 32 characters")
-            _private_database_url(self.database_url, "DATABASE_URL")
+            _private_database_url(
+                self.database_url, "DATABASE_URL", migration_component=self.service_component == "migration"
+            )
             if self.service_component == "migration":
                 if not self.migration_database_url:
                     raise ValueError("MIGRATION_DATABASE_URL is required in production")
