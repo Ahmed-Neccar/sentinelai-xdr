@@ -66,5 +66,5 @@ it('does not infer Windows from an unnamed network-only session', async () => {
   await open([{ ...row, host_name: null, capabilities: ['network.headers'] }])
   expect(screen.getByText(/Sensor session \(host name not reported\)/)).toBeTruthy()
   expect(screen.queryByText(/Windows host sensor session/)).toBeNull()
-  expect(screen.getByText('Network headers')).toBeTruthy()
+  expect(screen.getByText('network.headers')).toBeTruthy()
 })
