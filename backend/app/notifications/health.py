@@ -167,7 +167,13 @@ def health_snapshot(db: Session, now: datetime | None = None) -> dict[str, Any]:
             "name": connector.name,
             "provider": connector.provider,
             "status": connector.status,
-            "healthy": connector.enabled and connector.id not in problem_ids,
+            "healthy": (
+                connector.enabled
+                and connector.id not in problem_ids
+                and connector.status in {"healthy", "queued", "polling", "idle"}
+                and connector.last_success_at is not None
+                and current - CONNECTOR_STALE_AFTER <= connector.last_success_at <= current
+            ),
             "enabled": connector.enabled,
             "last_success_at": connector.last_success_at,
             "last_error": connector.last_error,
