@@ -146,3 +146,69 @@ it.each(['tr','en'])('binds chart, rows and CSV to the latest requested time ran
   expect(csv.disabled).toBe(true)
   expect(await Promise.all(pendingExports.map(read))).toEqual([])
 })
+
+for (const paused of [false, true]) {
+  it.each(['tr','en'])('keeps event text search and CSV aligned (paused=' + paused + ', %s)', async language => {
+    const tr = language === 'tr'
+    const l = labels(tr)
+    const queries: (string|null)[] = []
+    const next = deferred()
+    const files: Blob[] = []
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL(blob: Blob) { files.push(blob); return 'blob:fixture' }
+      static revokeObjectURL() {}
+    })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount(language, url => {
+      const q = new URLSearchParams(url.split('?')[1]).get('q')
+      queries.push(q)
+      return q ? next.promise : response([{...event, host_id:'before-search'}], 8)
+    })
+    const chart = await screen.findByRole('region', {name:l.region})
+    await waitFor(() => expect(chart.textContent).toContain('1 / 8'))
+    const input = screen.getByLabelText(tr ? 'Olaylarda ara…' : 'Search events…')
+    const csv = screen.getByRole('button', {name:tr ? 'CSV olarak dışa aktar' : 'Export CSV'}) as HTMLButtonElement
+    const rows = () => document.querySelector('.data-panel tbody')?.textContent ?? ''
+    expect(rows()).toContain('before-search')
+    if (paused) {
+      fireEvent.click(screen.getByText(tr ? 'Duraklat' : 'Pause'))
+      expect(csv.disabled).toBe(false)
+      expect(chart.textContent).toContain('1 / 8')
+    }
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(input, {target:{value:'needle'}})
+      await act(async () => {await vi.advanceTimersByTimeAsync(paused ? 5500 : 299)})
+      expect(queries).toEqual([null])
+      fireEvent.click(csv)
+      const observed = {disabled:csv.disabled, oldRow:rows().includes('before-search'),
+        oldChart:chart.textContent?.includes('1 / 8'), files:files.length}
+      expect.soft(observed).toEqual({disabled:true, oldRow:false, oldChart:false, files:0})
+      if (paused) {
+        expect.soft(chart.textContent).toContain(tr ? 'Filtre değişti' : 'Filter changed')
+        expect(screen.getByText(tr ? 'Duraklatıldı' : 'Paused')).toBeTruthy()
+        fireEvent.click(screen.getByText(tr ? 'Sürdür' : 'Resume'))
+      } else {
+        expect(chart.textContent).toContain(l.loading)
+        await act(async () => {await vi.advanceTimersByTimeAsync(1)})
+      }
+      expect(queries).toEqual([null,'needle'])
+      expect(csv.disabled).toBe(true)
+      await act(async () => next.deliver(response([{...event,host_id:'needle'}],1)))
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() => expect(chart.textContent).toContain('1 / 1'))
+    expect(rows()).toContain('needle')
+    expect(csv.disabled).toBe(false)
+    fireEvent.click(csv)
+    const exported = await new Promise<string>((resolve,reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.onerror = () => reject(reader.error)
+      reader.readAsText(files[files.length-1])
+    })
+    expect(exported).toContain('needle')
+    expect(exported).not.toContain('before-search')
+  })
+}
