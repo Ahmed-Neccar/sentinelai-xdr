@@ -11,8 +11,8 @@ afterEach(()=>{cleanup();vi.useRealTimers();vi.unstubAllGlobals()})
 
 it('baselines the first poll, counts new priority IDs once and retains read state after recovery',async()=>{
   vi.useFakeTimers()
-  const old = {id:'1',severity:'critical',title:'Existing'}
-  const next = {id:'2',severity:'high',title:'New finding'}
+  const old = {id:'1',severity:'critical',title:'Existing',created_at:'2026-12-28T12:00:00Z'}
+  const next = {id:'2',severity:'high',title:'New finding',created_at:'2026-12-28T12:00:00Z'}
   let items = [old]
   let failed = false
   vi.stubGlobal('fetch',vi.fn(async()=>failed ? new Response('',{status:503}) : Response.json({items})))
@@ -21,7 +21,7 @@ it('baselines the first poll, counts new priority IDs once and retains read stat
   await tick(0)
   const bell = (n:number)=>screen.getByRole('button',{name:'Alarm center · '+n})
   expect(bell(0)).toBeTruthy()
-  items=[next,old,{id:'3',severity:'medium',title:'Routine'}]
+  items=[next,old,{id:'3',severity:'medium',title:'Routine',created_at:'2026-12-28T12:00:00Z'}]
   await tick()
   fireEvent.click(bell(1))
   expect(screen.queryByText('Routine')).toBeNull()
@@ -53,7 +53,7 @@ it('plays one distinct tone per new priority batch and stops immediately on mute
       return {connect:vi.fn(),gain:{setValueAtTime:vi.fn(),linearRampToValueAtTime:vi.fn(),exponentialRampToValueAtTime:vi.fn()}}
     }
   })
-  const items=[{id:'first',severity:'critical',title:'Initial'}]
+  const items=[{id:'first',severity:'critical',title:'Initial',created_at:'2026-12-28T12:00:00Z'}]
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({items})))
   const view=render(<Harness scope="sound-test"/>)
   const tick=async(ms=15000)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms)})
@@ -63,10 +63,10 @@ it('plays one distinct tone per new priority batch and stops immediately on mute
   fireEvent.click(button())
   await tick(0)
   expect(notes).toEqual([])
-  items.push({id:'2',severity:'high',title:'High'})
+  items.push({id:'2',severity:'high',title:'High',created_at:'2026-12-28T12:00:00Z'})
   await tick()
   expect(notes.splice(0)).toEqual([523,659])
-  items.push({id:'3',severity:'high',title:'High'},{id:'4',severity:'critical',title:'Critical'})
+  items.push({id:'3',severity:'high',title:'High',created_at:'2026-12-28T12:00:00Z'},{id:'4',severity:'critical',title:'Critical',created_at:'2026-12-28T12:00:00Z'})
   await tick()
   await tick()
   expect(notes.splice(0)).toEqual([880,1175,880])
@@ -80,7 +80,7 @@ it('plays one distinct tone per new priority batch and stops immediately on mute
   await tick(0)
   fireEvent.click(button())
   expect(close).toHaveBeenCalledTimes(2)
-  items.push({id:'5',severity:'critical',title:'Muted'})
+  items.push({id:'5',severity:'critical',title:'Muted',created_at:'2026-12-28T12:00:00Z'})
   await tick()
   expect(notes).toEqual([])
   localStorage.removeItem('sentinel.alarm.sound.sound-test')

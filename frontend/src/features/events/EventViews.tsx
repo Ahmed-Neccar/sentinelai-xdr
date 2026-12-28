@@ -38,7 +38,7 @@ function read(key: string, columns: string[]): Saved[] {
   } catch { return [] }
 }
 
-type ChartState = 'loading' | 'error' | 'ready' | 'refreshing' | 'stale'
+type ChartState = 'pending' | 'loading' | 'error' | 'ready' | 'refreshing' | 'stale'
 
 export default function EventViews({ language, storageKey, columns, view, apply, times, total, now, chartState = 'ready' }: {
   language: Language; storageKey: string; columns: string[]; view: View
@@ -102,6 +102,7 @@ export default function EventViews({ language, storageKey, columns, view, apply,
     <div role="status">{message}</div>
     <ServerSearches view={view} tr={language==='tr'}/>
     <strong>{label('Events over time','Zamana göre olaylar')}{chartVisible && <> · {times.length} / {total}</>}</strong>
+    {chartState === 'pending' && <p role="status">{label('Filter changed. Refresh or resume to apply it.','Filtre değişti. Uygulamak için yenileyin veya akışı sürdürün.')}</p>}
     {chartState === 'loading' && <p role="status">{label('Loading chart…','Grafik yükleniyor…')}</p>}
     {chartState === 'error' && <p role="alert">{label('Chart data unavailable. Refresh to try again.','Grafik verisi alınamadı. Tekrar yenileyin.')}</p>}
     {chartState === 'refreshing' && <p role="status">{label('Refreshing chart · last confirmed data','Grafik yenileniyor · son doğrulanan veri')}</p>}

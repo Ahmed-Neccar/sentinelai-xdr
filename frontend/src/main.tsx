@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { RootRecovery } from './design/RootRecovery'
 import '@fontsource-variable/outfit'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
@@ -12,4 +13,4 @@ import './design/motion.css'
 import './design/workspace.css'
 import './design/dashboard.css'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><RootRecovery><App /></RootRecovery></React.StrictMode>)
