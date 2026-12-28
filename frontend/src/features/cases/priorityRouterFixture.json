@@ -1,0 +1,156 @@
+{
+  "get": {
+    "id": "00000000-0000-0000-0000-0000000000bc",
+    "title": "Synthetic priority case",
+    "status": "investigating",
+    "severity": "high",
+    "priority": "p3",
+    "assigned_to": null,
+    "correlation_reason": "Synthetic fixture",
+    "correlation_evidence": {},
+    "created_at": "2026-12-28T00:00:00Z",
+    "updated_at": "2026-12-28T00:00:00Z",
+    "detections": [],
+    "comments": [],
+    "history": [],
+    "response_simulations": [],
+    "response_recommendation": {
+      "available": true,
+      "reason": "Simulations are audit records only. Executed actions (IP block, host isolation, local account disable) are time-limited and applied by a sensor host that was started with that action allowed.",
+      "simulate_only": false,
+      "actions": [
+        "simulate_account_disable",
+        "simulate_host_isolation",
+        "simulate_source_ip_block"
+      ],
+      "executed_actions": [
+        "block_source_ip",
+        "disable_local_account",
+        "isolate_host"
+      ],
+      "enforcing_sensors": [],
+      "block_minutes": {
+        "default": 60,
+        "min": 5,
+        "max": 1440
+      },
+      "executed_limits": {
+        "block_source_ip": {
+          "default": 60,
+          "min": 5,
+          "max": 1440,
+          "capability": "response.block_ip"
+        },
+        "isolate_host": {
+          "default": 30,
+          "min": 5,
+          "max": 240,
+          "capability": "response.isolate_host"
+        },
+        "disable_local_account": {
+          "default": 60,
+          "min": 5,
+          "max": 1440,
+          "capability": "response.disable_account"
+        }
+      },
+      "guidance": [
+        "Verify linked evidence and confirm the target is in authorized scope.",
+        "An analyst may propose an action; a different administrator must approve it.",
+        "A simulation writes an audit record only and does not contact the target.",
+        "An approved executed action is applied by the chosen sensor within about ten seconds, ends by itself, and can be lifted early by any administrator."
+      ]
+    }
+  },
+  "ack": {
+    "id": "00000000-0000-0000-0000-0000000000bc",
+    "title": "Synthetic priority case",
+    "status": "investigating",
+    "severity": "high",
+    "priority": "p3",
+    "assigned_to": null,
+    "correlation_reason": "Synthetic fixture",
+    "correlation_evidence": {},
+    "created_at": "2026-12-28T00:00:00Z",
+    "updated_at": "2026-12-28T00:01:00Z",
+    "detections": [],
+    "comments": [],
+    "history": [],
+    "response_simulations": [],
+    "response_recommendation": {
+      "available": true,
+      "reason": "Simulations are audit records only. Executed actions (IP block, host isolation, local account disable) are time-limited and applied by a sensor host that was started with that action allowed.",
+      "simulate_only": false,
+      "actions": [
+        "simulate_account_disable",
+        "simulate_host_isolation",
+        "simulate_source_ip_block"
+      ],
+      "executed_actions": [
+        "block_source_ip",
+        "disable_local_account",
+        "isolate_host"
+      ],
+      "enforcing_sensors": [],
+      "block_minutes": {
+        "default": 60,
+        "min": 5,
+        "max": 1440
+      },
+      "executed_limits": {
+        "block_source_ip": {
+          "default": 60,
+          "min": 5,
+          "max": 1440,
+          "capability": "response.block_ip"
+        },
+        "isolate_host": {
+          "default": 30,
+          "min": 5,
+          "max": 240,
+          "capability": "response.isolate_host"
+        },
+        "disable_local_account": {
+          "default": 60,
+          "min": 5,
+          "max": 1440,
+          "capability": "response.disable_account"
+        }
+      },
+      "guidance": [
+        "Verify linked evidence and confirm the target is in authorized scope.",
+        "An analyst may propose an action; a different administrator must approve it.",
+        "A simulation writes an audit record only and does not contact the target.",
+        "An approved executed action is applied by the chosen sensor within about ten seconds, ends by itself, and can be lifted early by any administrator."
+      ]
+    }
+  },
+  "invalid400": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_priority",
+        "message": "Unknown case priority",
+        "details": {}
+      }
+    }
+  },
+  "invalid422": {
+    "status": 422,
+    "body": {
+      "error": {
+        "code": "validation_error",
+        "message": "Request validation failed",
+        "details": {
+          "fields": [
+            {
+              "location": "body.priority",
+              "message": "Input should be a valid string",
+              "type": "string_type"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
