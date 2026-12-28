@@ -11,12 +11,19 @@ export const API = '/api/v1'
 export const SENSOR_CONTROL = 'http://127.0.0.1:8765'
 
 let accessToken = ''
+let sessionGeneration = 0
+let renewalFlight: { generation: number; promise: Promise<string | null> } | null = null
 let language: 'en' | 'tr' = 'en'
 // Called when the server will no longer renew the session (it ended, was revoked or hit its time limit).
 let sessionLost: () => void = () => {}
 
 export const getAccessToken = () => accessToken
-export const setAccessToken = (token: string) => { accessToken = token }
+export const setAccessToken = (token: string) => {
+  // Login, sign-out and account replacement invalidate requests from the previous identity.
+  accessToken = token
+  sessionGeneration++
+  renewalFlight = null
+}
 export const setHttpLanguage = (value: 'en' | 'tr') => { language = value }
 export const setSessionLostHandler = (handler: () => void) => { sessionLost = handler }
 
@@ -53,27 +60,80 @@ export function failureMessage(status: number, body: any): string {
   return [body?.error?.message || statusMessage || (language==="tr" ? `İstek başarısız (${status})` : `Request failed (${status})`), detail].filter(Boolean).join(' — ')
 }
 
+function verifyGeneration(generation: number) {
+  if (generation !== sessionGeneration) {
+    throw Error(language === 'tr' ? 'Oturum değişti; önceki isteğin sonucu kullanılmadı.' : 'Session changed; the previous request result was discarded.')
+  }
+}
+
+function endCurrentSession(generation: number) {
+  verifyGeneration(generation)
+  sessionLost()
+  // Also clear in standalone consumers if no session-lost callback changes the token.
+  if (generation === sessionGeneration) setAccessToken('')
+}
+
+function renewSession(generation: number, originalToken: string): Promise<string | null> {
+  verifyGeneration(generation)
+  if (!accessToken || !originalToken) return Promise.resolve(null)
+  if (accessToken !== originalToken) return Promise.resolve(accessToken)
+  if (renewalFlight?.generation === generation) return renewalFlight.promise
+  const promise = (async () => {
+    const renewal = await fetch(API + '/auth/refresh', { method: 'POST', credentials: 'include' })
+    verifyGeneration(generation)
+    if (!renewal.ok) { endCurrentSession(generation); return null }
+    const body: unknown = await renewal.json().catch(() => null)
+    verifyGeneration(generation)
+    const token = body && typeof body === 'object' && 'access_token' in body ? body.access_token : null
+    if (typeof token !== 'string' || !token.trim()) { endCurrentSession(generation); return null }
+    // Renewal changes the token but not the authenticated identity generation.
+    accessToken = token
+    return token
+  })()
+  const flight = { generation, promise }
+  renewalFlight = flight
+  const clear = () => { if (renewalFlight === flight) renewalFlight = null }
+  void promise.then(clear, clear)
+  return promise
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const generation = sessionGeneration
+  const originalToken = accessToken
   const headers = new Headers(init.headers)
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  if (originalToken) headers.set('Authorization', `Bearer ${originalToken}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   let res = await fetch(API + path, { ...init, headers, credentials: 'include' })
-  if (res.status === 401 && !['/auth/login', '/auth/refresh'].includes(path)) {
-    const renewal = await fetch(API + '/auth/refresh', { method: 'POST', credentials: 'include' })
-    if (renewal.ok) {
-      accessToken = (await renewal.json()).access_token
-      headers.set('Authorization', `Bearer ${accessToken}`)
+  verifyGeneration(generation)
+  if (res.status === 401 && originalToken && !['/auth/login', '/auth/refresh', '/auth/logout'].includes(path)) {
+    init.signal?.throwIfAborted()
+    const token = await renewSession(generation, originalToken)
+    verifyGeneration(generation)
+    init.signal?.throwIfAborted()
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
       res = await fetch(API + path, { ...init, headers, credentials: 'include' })
-    } else sessionLost()
+      verifyGeneration(generation)
+    }
   }
-  if (!res.ok) throw Error(failureMessage(res.status, await res.json().catch(() => ({}))))
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    verifyGeneration(generation)
+    throw Error(failureMessage(res.status, body))
+  }
   if (res.status === 204) return undefined as T
-  return res.json() as Promise<T>
+  const body = await res.json() as T
+  verifyGeneration(generation)
+  return body
 }
 
 /** Download a file the server builds (for example a CSV report) with the current session. */
 export async function download(path: string): Promise<Blob> {
+  const generation = sessionGeneration
   const res = await fetch(API + path, { headers: { Authorization: `Bearer ${accessToken}` }, credentials: 'include' })
+  verifyGeneration(generation)
   if (!res.ok) throw Error(language==='tr'?'İndirme başarısız':'Download failed')
-  return res.blob()
+  const blob = await res.blob()
+  verifyGeneration(generation)
+  return blob
 }
