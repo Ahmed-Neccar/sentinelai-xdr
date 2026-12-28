@@ -260,7 +260,7 @@ def test_027_dispatch_migration_retains_pending_receipt_on_downgrade(lab):
     cfg, engine = lab
     command.upgrade(cfg, "026")
     orgs = seed(engine)
-    org, actor, _, _, _ = orgs[0]
+    org, _, actor, _, _ = orgs[0]
     other = orgs[1][0]
     key = uuid4()
     # Existing rows upgrade without an automatic publish marker.

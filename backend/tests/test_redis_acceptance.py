@@ -5,6 +5,7 @@ import json
 import os
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -175,6 +176,7 @@ def test_accepted_upload_lost_publish_and_worker_restart(broker, tenant, tmp_pat
         assert job.dispatch_attempts == 1 and job.dispatch_due_at is not None
         due = job.dispatch_due_at
         first_path = job.stored_path
+        assert first_path is not None
         audit = db.scalars(select(AuditLog).where(AuditLog.action == "ingest.upload")).one()
         audit_id = audit.id
         assert audit.target_id == str(job_id)
@@ -225,6 +227,6 @@ def test_accepted_upload_lost_publish_and_worker_restart(broker, tenant, tmp_pat
             audit = db.scalars(select(AuditLog).where(AuditLog.action == "ingest.upload")).one()
             assert audit.id == audit_id and audit.target_id == str(job_id)
         assert len(list(tmp_path.iterdir())) == 1
-        assert (tmp_path / first_path.split("/")[-1]).read_text() == payload
+        assert Path(first_path).read_text(encoding="utf8") == payload
     finally:
         broker.delete(queue)

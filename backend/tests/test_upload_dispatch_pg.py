@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import Barrier
 from uuid import UUID
 
+import pytest
 from app.api.v1 import ingest
 from app.core.config import settings
 from app.ingestion import service
@@ -320,12 +321,8 @@ def test_cr03_lease_after_claim_crash(tenant, tmp_path, monkeypatch):
     def crash(*args):
         raise ProcessStopped
 
-    try:
+    with pytest.raises(ProcessStopped):
         dispatch.dispatch_upload(job_id, tenant.organization_id, send=crash, now=due)
-    except ProcessStopped:
-        pass
-    else:
-        raise AssertionError("The claimed publish must stop")
     attempts, lease, state, _ = _dispatch_state(tenant, job_id)
     assert attempts == 1 and state == "queued" and lease == due + timedelta(seconds=60)
     assert dispatch.dispatch_upload(
@@ -333,3 +330,22 @@ def test_cr03_lease_after_claim_crash(tenant, tmp_path, monkeypatch):
     ) == "published"
     _assert_completed(tenant, job_id, payload)
     assert _dispatch_state(tenant, job_id)[0] == 2
+
+
+def test_cr03_beat_registration_and_task_delegate(monkeypatch):
+    from app.workers import tasks
+    from app.workers.celery_app import celery_app
+
+    scheduled = celery_app.conf.beat_schedule["reconcile-accepted-uploads"]
+    assert scheduled["task"] == tasks.reconcile_upload_dispatch_task.name
+    assert scheduled["schedule"] == dispatch.SWEEP_SECONDS
+    results = {"published": 1, "retry": 0, "failed": 0, "skipped": 0, "errors": 0}
+    calls = []
+
+    def scan():
+        calls.append("scan")
+        return results
+
+    monkeypatch.setattr(dispatch, "reconcile_upload_dispatch", scan)
+    assert tasks.reconcile_upload_dispatch_task.run() == results
+    assert calls == ["scan"]
