@@ -42,7 +42,7 @@ def decrypt_totp_secret(value: str) -> str:
 
 def totp_counter(code: str, secret: str, timestamp: int | None = None) -> int | None:
     """Return the matching RFC 6238 counter, allowing one 30-second clock step."""
-    if len(code) != 6 or not code.isdigit():
+    if len(code) != 6 or not code.isascii() or not code.isdigit():
         return None
     now_counter = (int(time.time()) if timestamp is None else timestamp) // 30
     key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8), casefold=True)
