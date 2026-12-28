@@ -89,3 +89,18 @@ def test_coherent_boundary_is_valid(tenant, benchmark):
         tp=1, fp=0, fn=0, tn=999, precision=1, recall=1, f1=1, fpr=0,
     )}
     assert request_benchmark(tenant, benchmark) == benchmark
+
+
+def test_zero_ratios_with_defined_denominators_are_valid(tenant, benchmark):
+    benchmark["methods"] = {"forest": dict(
+        tp=0, fp=2, fn=1, tn=997, precision=0, recall=0, f1=0, fpr=2 / 999,
+    )}
+    assert request_benchmark(tenant, benchmark) == benchmark
+
+
+def test_unrepresentable_entity_count_is_not_published(tenant, benchmark):
+    benchmark["periods"]["test"]["entities"] = 2**53 + 1
+    benchmark["methods"] = {"forest": dict(
+        tp=1, fp=0, fn=0, tn=2**53, precision=1, recall=1, f1=1, fpr=0,
+    )}
+    assert request_benchmark(tenant, benchmark) is None
