@@ -129,6 +129,15 @@ source UUID or its existing job/event/evidence links.
 
 Upload adapters: `generic_json`, `generic_csv`, `zeek_json`, `suricata_eve`, `aws_cloudtrail`, `azure_activity`, and `entra_signin`. The AWS/Azure/Entra adapters import provider export files only; they do not poll live cloud APIs. See `docs/CLOUD_INGESTION.md` for input shapes and privacy boundaries. Upload constraints (defaults, overridable in settings): 10 MiB, 20_000 rows, extensions `.json`, `.csv`, `.log`.
 
+A retained failed-job replay keeps the original job UUID. If normalized events
+were committed but detection failed, replay first reconciles the persisted event
+count against the job's accepted count, then retries detection without inserting
+or renormalizing the rows. The original accepted/duplicate/quarantine counters and
+quarantine samples are retained. A counter mismatch remains failed instead of
+creating new event IDs; an unknown stored adapter fails instead of falling back to
+generic normalization. Failed detection work is rolled back, while the already
+accepted event rows remain available.
+
 Idempotency: optional header `Idempotency-Key`. Duplicate keys return the original job.
 
 ### Zeek and Suricata JSON uploads

@@ -150,3 +150,11 @@ html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {col
 .alarm-audio small {grid-column:1/-1}
 .shell .alarm-audio [role=switch] b {margin-left:auto;color:var(--prism-muted)}
 .shell .alarm-audio [aria-checked=true] :is(b,svg) {color:var(--signal)}
+
+/* Snapshot freshness travels with the card even when widgets are reordered. */
+.bento-metric > .metric-freshness, .bento-card > .metric-freshness {
+  color: var(--prism-text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

@@ -80,7 +80,8 @@ def window_row_to_dict(row: Any) -> dict:
 
 
 def load_detection_window(
-    db: Session, job_id: UUID, lookback: datetime, shadow_batch=None
+    db: Session, job_id: UUID, lookback: datetime, shadow_batch=None,
+    *, include_previous_job_events: bool = False,
 ) -> list[dict]:
     """Load the job's events plus the look-back window as plain dicts.
 
@@ -88,15 +89,20 @@ def load_detection_window(
     here kept every recent event, including its raw payload, in the session for
     each ingestion job and live batch, which dominated worker memory.
     """
+    # Live batches still use their inserting transaction's receipt time.
+    # A retained file retry uses all originally accepted rows of that same job.
+    current_batch = (
+        SecurityEvent.ingestion_job_id == job_id
+        if include_previous_job_events
+        else and_(
+            SecurityEvent.ingestion_job_id == job_id,
+            SecurityEvent.ingested_at == func.now(),
+        )
+    )
     rows = db.execute(
         select(
             *_WINDOW_COLUMNS,
-            # PostgreSQL now() is stable within the inserting transaction and
-            # is also the server default for SecurityEvent.ingested_at.
-            and_(
-                SecurityEvent.ingestion_job_id == job_id,
-                SecurityEvent.ingested_at == func.now(),
-            ).label("current_batch"),
+            current_batch.label("current_batch"),
         ).where(or_(SecurityEvent.event_time >= lookback, SecurityEvent.ingestion_job_id == job_id))
     )
     window = []
@@ -312,7 +318,9 @@ def correlate_new(db: Session, detection: Detection) -> None:
     link_case(case, "case.auto_create")
 
 
-def run_detection_for_job(db: Session, job_id: UUID) -> int:
+def run_detection_for_job(
+    db: Session, job_id: UUID, *, include_previous_job_events: bool = False,
+) -> int:
     has_events = db.scalar(
         select(SecurityEvent.id).where(SecurityEvent.ingestion_job_id == job_id).limit(1)
     )
@@ -320,7 +328,12 @@ def run_detection_for_job(db: Session, job_id: UUID) -> int:
         return 0
     lookback = datetime.now(UTC) - timedelta(hours=2)
     shadow_batch: list[dict] = []
-    as_dicts = load_detection_window(db, job_id, lookback, shadow_batch)
+    if include_previous_job_events:
+        as_dicts = load_detection_window(
+            db, job_id, lookback, shadow_batch, include_previous_job_events=True
+        )
+    else:
+        as_dicts = load_detection_window(db, job_id, lookback, shadow_batch)
     created = 0
     index = EventIndex(as_dicts)
     performance = []

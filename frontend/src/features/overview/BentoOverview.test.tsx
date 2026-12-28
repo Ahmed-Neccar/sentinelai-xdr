@@ -119,6 +119,7 @@ it.each([
   let count = 1234
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url.endsWith('/dashboard/summary')) return Response.json({ detection_count: count, open_cases: 42 })
+    if (url.includes('/ingest/live/sessions')) return Response.json([]) // confirmed empty, not loading
     return new Promise<Response>(() => {})
   }))
   const setSection = vi.fn()
