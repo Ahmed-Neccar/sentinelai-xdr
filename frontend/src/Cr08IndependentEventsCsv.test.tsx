@@ -150,7 +150,7 @@ for(const language of ['en','tr'] as const){
     expect(table[0][4]).toBe(t.device)
     expect(table[0][2]).toBe(t.code)
     expect(table[0][5]).toBe(t.ip)
-    expect(table.slice(1).map(line=>[line[2],line[4],line[5],line[6],line[10],line[12]]))
+    expect(table.slice(1).map(line=>[line[2],line[4],line[5],line[6],line[9],line[12]]))
       .toEqual(winner.map(item=>[item.event_type,item.host_id,item.src_ip,String(item.src_port),
         item.attributes.protocol,item.attributes.username]))
     expect(file.names[beforeCurrent]).toMatch(/^sentinelai-events-\d{4}-\d{2}-\d{2}\.csv$/)
