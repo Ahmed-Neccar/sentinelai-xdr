@@ -46,7 +46,7 @@ export default function RiskGauge({ value, size = 132, label }: { value: number;
           <circle ref={arc} cx="66" cy="66" r={radius} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${full} ${circumference}`} strokeDashoffset={full} style={{ filter: `drop-shadow(0 0 6px ${color}88)` }} />
         </g>
       </svg>
-      <figcaption><b style={{ color }}>{Math.round(clamped)}</b>{label && <small>{label}</small>}</figcaption>
+      <figcaption><b style={{ color: 'var(--prism-text)' }}>{Math.round(clamped)}</b>{label && <small>{label}</small>}</figcaption>
     </figure>
   )
 }
