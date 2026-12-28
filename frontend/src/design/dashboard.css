@@ -152,7 +152,7 @@ html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {col
 .shell .alarm-audio [aria-checked=true] :is(b,svg) {color:var(--signal)}
 
 /* Snapshot freshness travels with the card even when widgets are reordered. */
-.bento-metric > .metric-freshness {
+.bento-metric > .metric-freshness, .bento-card > .metric-freshness {
   color: var(--prism-text);
   font-size: 13px;
   font-weight: 600;
