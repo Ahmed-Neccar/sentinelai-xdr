@@ -157,3 +157,29 @@ def test_production_valid_service_urls_allow_tls_and_encoded_private_password():
         CORS_ORIGINS="https://xdr.example.invalid,https://[2001:db8::1]:8443",
     )
     assert len(settings.cors_origin_list) == 2
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("SECRET_KEY", " " * 48),
+        ("SECRET_KEY", "\t" * 48),
+        ("SECRET_KEY", " " * 32 + "short"),
+        ("SECRET_KEY", "  replace-with-a-long-random-string  "),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", " " * 16),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", "\t" * 16),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", " " * 12 + "short"),
+        ("SENTINEL_BOOTSTRAP_ADMIN_PASSWORD", "  replace-with-a-separate-long-random-password  "),
+    ],
+)
+def test_production_rejects_whitespace_only_or_padded_placeholder_secrets(key, value):
+    with pytest.raises(ValidationError, match="SECRET_KEY|Bootstrap admin password"):
+        production_settings(**{key: value})
+
+
+def test_production_keeps_private_values_unchanged():
+    secret = " " + "synthetic-private-configuration-value" + " "
+    password = " " + "synthetic-private-password" + " "
+    settings = production_settings(SECRET_KEY=secret, SENTINEL_BOOTSTRAP_ADMIN_PASSWORD=password)
+    assert settings.secret_key == secret
+    assert settings.bootstrap_admin_password == password

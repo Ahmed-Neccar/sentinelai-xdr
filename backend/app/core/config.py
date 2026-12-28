@@ -187,13 +187,14 @@ class Settings(BaseSettings):
                     raise ValueError("MFA and cloud connector encryption keys must be different")
         if self.sentinel_env != "development":
             if (
-                self.secret_key in {"dev-insecure-change-me", "replace-with-a-long-random-string"}
-                or len(self.secret_key) < 32
+                self.secret_key.strip()
+                in {"dev-insecure-change-me", "replace-with-a-long-random-string"}
+                or len(self.secret_key.strip()) < 32
             ):  # noqa: S105
                 raise ValueError("SECRET_KEY must be at least 32 characters outside development")
             if self.bootstrap_admin_password and (
-                len(self.bootstrap_admin_password) < 12
-                or self.bootstrap_admin_password
+                len(self.bootstrap_admin_password.strip()) < 12
+                or self.bootstrap_admin_password.strip()
                 in {"change-me-now", "replace-with-a-separate-long-random-password"}
             ):
                 raise ValueError(
