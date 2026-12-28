@@ -139,6 +139,22 @@ generic normalization. Failed detection work is rolled back, while the already
 accepted event rows remain available.
 
 Idempotency: optional header `Idempotency-Key`. Duplicate keys return the original job.
+A `202` upload response means the file, job and upload audit were accepted, not
+that events have been processed or the broker has acknowledged delivery.
+A tenant-local due marker is committed with each new upload. A broker error
+leaves the job queued; the reconciler (Celery beat in Celery mode, API lifecycle
+in development thread mode) retries due jobs. An in-flight dispatch has a
+60-second recovery lease. An acknowledged publish that has not started
+processing is eligible for another delivery after five minutes. At most four
+dispatch attempts are made (including the first); explicit publish errors use
+10/20/40/80-second backoff. If still queued when exhausted, the job is failed
+with a dispatch-specific reason and one system audit; the retained file and
+original UUID remain available for authorized failed-job replay. Duplicate
+deliveries cannot process the same job twice. An idempotency retry may kick a
+due dispatch of the same job, never replace its payload. Inline test mode
+allows explicit reconciliation. Legacy queued rows are not automatically
+backfilled; this policy does not assert storage survival, distributed broker
+uptime or recovery of files that never committed an accepted job.
 
 ### Zeek and Suricata JSON uploads
 

@@ -85,6 +85,9 @@ def process_ingestion_job(
         job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
         if job is None or job.status != "queued":
             return
+        # Cleared in the same transaction as processing. A worker that dies
+        # before commit leaves the due marker intact for reconciliation.
+        job.dispatch_due_at = None
         if os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"):
             from app.core.errors import AppError
             from app.core.licensing import require_ingestion
@@ -266,6 +269,7 @@ def process_ingestion_job(
         db.rollback()
         job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
         if job and job.status == "queued" and not retrying:
+            job.dispatch_due_at = None
             job.status = "failed"
             job.error = "Job failed unexpectedly"
             job.completed_at = datetime.now(UTC)
