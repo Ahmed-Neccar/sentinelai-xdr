@@ -321,6 +321,9 @@ class IngestionJob(TenantOwned, Base):
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Only accepted file uploads carry a due marker; live/connector jobs do not.
+    dispatch_attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    dispatch_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SecurityEvent(TenantOwned, Base):
