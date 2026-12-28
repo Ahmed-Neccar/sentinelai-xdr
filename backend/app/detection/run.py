@@ -328,10 +328,12 @@ def run_detection_for_job(
         return 0
     lookback = datetime.now(UTC) - timedelta(hours=2)
     shadow_batch: list[dict] = []
-    as_dicts = load_detection_window(
-        db, job_id, lookback, shadow_batch,
-        include_previous_job_events=include_previous_job_events,
-    )
+    if include_previous_job_events:
+        as_dicts = load_detection_window(
+            db, job_id, lookback, shadow_batch, include_previous_job_events=True
+        )
+    else:
+        as_dicts = load_detection_window(db, job_id, lookback, shadow_batch)
     created = 0
     index = EventIndex(as_dicts)
     performance = []
