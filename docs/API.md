@@ -154,6 +154,16 @@ window for active, verified sensors; it is not the registry connection indicator
 The Overview count below retains its strict age of less than 30 seconds. A past
 verified policy ACK is historical evidence, not proof of current connectivity.
 
+A listed session's `start_blocked` flag is a conservative snapshot of the
+existing duplicate-session fence: a running session with receipt at or after
+server time minus 30 seconds blocks another start, including future receipts.
+A future receipt remains stale/offline and response-ineligible; it is not proof
+that the existing process has ended. Start returns `409 sensor_session_already_running`
+without changing the existing session or its policy acknowledgement. A valid
+heartbeat may restore contact but still blocks a second session. A false flag
+is not authorization to start (the list is limited, may be stale, and all
+identity, signature and permission checks still apply at the start endpoint).
+
 ### Events
 
 | Method | Path | Auth |

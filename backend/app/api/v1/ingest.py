@@ -386,7 +386,8 @@ async def start_live_capture(
             raise AppError(
                 409,
                 "sensor_session_already_running",
-                "This sensor already has a recent live session",
+                "An existing running session blocks starting another: "
+                "its receipt is recent or ahead of server time",
             )
 
     require_ingestion(db, actor.organization_id, enroll=sensor_only and registration is None)
@@ -664,6 +665,12 @@ def list_live_capture_sessions(db: DbDep, actor: LiveSensorUser, page_size: int 
                     else "legacy"
                 ),
                 "state": state,
+                # Match the existing start fence, not the connectivity indicator.
+                "start_blocked": (
+                    job.status == "running"
+                    and heartbeat is not None
+                    and heartbeat >= now - timedelta(seconds=30)
+                ),
                 "started_at": job.created_at,
                 "last_heartbeat_at": heartbeat,
                 "completed_at": job.completed_at,
