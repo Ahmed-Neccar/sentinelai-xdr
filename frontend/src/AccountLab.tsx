@@ -1,8 +1,13 @@
 import {useState} from 'react'
 
 export function safeCell(value:unknown){
-  const s=String(value??'').replace(/[\u0000-\u001f]/g,' ')
-  return /^[\s\u200b]*[=+@-]/.test(s)?"'"+s:s
+  let text:string
+  try { text=value!=null && typeof value==='object' ? JSON.stringify(value)??'' : String(value??'') }
+  catch { text='[Unserializable value]' }
+  const s=text.replace(/[\u0000-\u001f]/g,' ')
+  // Classify compatibility characters and invisible prefixes without rewriting evidence text.
+  const classified=s.normalize('NFKC').replace(/^[\s\p{Cf}]*/u,'')
+  return /^[=+@-]/.test(classified)?"'"+s:s
 }
 
 export function sheet(rows:string[][],excel:boolean){

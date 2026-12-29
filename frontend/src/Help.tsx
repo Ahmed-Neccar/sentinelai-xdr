@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react'
+import {useId,useRef,useState} from 'react'
 import {CircleHelp} from 'lucide-react'
 
 export function Help({tr,error}:{tr:boolean,error:string}){
@@ -50,15 +50,28 @@ export function Ticket({error,tr=true}:{error:string,tr?:boolean}){
  const [ready,prepare]=useState(false)
  const report={version:'1.0',topic,error:error?(tr?'[MASKELENDİ]':'[REDACTED]'):(tr?'Yok':'None')}
  const body=JSON.stringify(report,null,2)
- return <fieldset><legend>{tr?'Destek talebi':'Support request'}</legend>
+ const hintId=useId()
+ const filename='destek.json'
+ const showLink=ready&&consent
+ return <fieldset><legend>{tr?'Yerel destek paketi':'Local support package'}</legend>
   <label>{tr?'Konu':'Topic'} <select value={topic} onChange={e=>{select(e.target.value);approve(false);prepare(false)}}>
    {(tr?['Kurulum','Giriş sorunu','Eksik veri','Ekran hatası']:['Setup','Sign-in problem','Missing data','Display error']).map(x=><option key={x}>{x}</option>)}
   </select></label>
   <p>{tr?'Yalnız bu alanlar dosyaya girer. Gönderim yapılmaz.':'Only these fields are included. Nothing is sent.'}</p>
   <code>{body}</code>
   <p><label><input type="checkbox" checked={consent} onChange={e=>{approve(e.target.checked);prepare(false)}}/> {tr?'Maskelenmiş raporu onaylıyorum':'I approve the redacted report'}</label></p>
-  <button disabled={!consent} onClick={()=>prepare(true)}>{tr?'Talep oluştur':'Create request'}</button>
-  <div role="status">{ready&&consent&&<a download="destek.json" href={'data:application/json;charset=utf-8,'+encodeURIComponent(body)}>{tr?'Yerel talebi indir':'Download local request'}</a>}</div>
+  <button type="button" disabled={!consent} onClick={()=>prepare(true)}>{tr?'İndirme bağlantısını hazırla':'Prepare download link'}</button>
+  <div role="status" aria-atomic="true">
+   {showLink&&(tr?'Bağlantı hazır. Destek talebi gönderilmedi.':'Link ready. No support request was sent.')}
+  </div>
+  {showLink&&<>
+   <a download={filename} href={'data:application/json;charset=utf-8,'+encodeURIComponent(body)} aria-describedby={hintId}>
+    {tr?'Destek paketini indir (JSON)':'Download support package (JSON)'}
+   </a>
+   <p id={hintId}><code>{filename}</code> · {tr
+    ?'Dosyayı bulamıyorsanız tarayıcınızın indirmeler listesini kontrol edin. İndirme başarısız olduysa bağlantıyı yeniden deneyin.'
+    :'If you can’t find the file, check your browser’s downloads list. If the download failed, try the link again.'}</p>
+  </>}
  </fieldset>
 }
 

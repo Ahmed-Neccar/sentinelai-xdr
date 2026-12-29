@@ -11,9 +11,12 @@ def test_benchmark_contract(tenant):
         assert response.headers["cache-control"] == "no-store"
         return response.json()
 
-    row = dict(precision=1, recall=0, f1=0.5, fpr=0, fp=0)
+    row = dict(tp=2, fp=1, fn=2, tn=5, precision=2 / 3, recall=0.5, f1=4 / 7, fpr=1 / 6)
     periods = {"test": {"entities": 10}}
-    valid = {"periods": periods, "methods": {"forest": row}, "extra": ["preserved"]}
+    valid = {
+        "source": "synthetic", "production_approved": False,
+        "periods": periods, "methods": {"forest": row}, "extra": ["preserved"],
+    }
     bundled = json.loads(status.Path(status.__file__).with_name("temporal.json").read_text())
     invalid = [
         {}, None, [], True, "private/path", {"periods": periods}, {"methods": valid["methods"]},
