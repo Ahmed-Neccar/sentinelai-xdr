@@ -168,6 +168,91 @@ for(const section of ['cases','detections'] as const)for(const language of ['en'
  })
 }
 
+for(const section of ['cases','detections'] as const)for(const language of ['tr','en'] as const){
+ const prefix=`${section} ${language} list scope `
+ const tr=language==='tr'
+ const previous=tr?'Sayılar önceki yüklemeye ait.':'Counts are from the previous load.'
+ const unavailable=tr?'Sayılar kullanılamıyor.':'Counts unavailable.'
+ const refreshing=tr?'Liste yenileniyor':'Refreshing list'
+ const scope=(x:Awaited<ReturnType<typeof open>>,counts?:[number,number],stale=false)=>{
+  const note=x.q.getByText(tr?/İlk 100 kayda kadar yüklenir/:/Up to the first 100 records are loaded/)
+  expect(note.textContent).toContain(tr?'Arama ve filtreler yalnızca yüklenen kayıtlara uygulanır.':'Search and filters apply only to loaded records.')
+  expect(note.textContent).toContain(tr?'Sunucu toplamı bilinmiyor.':'Server total unknown.')
+  expect(note.closest('[hidden],[aria-hidden="true"],details,nav')).toBeNull()
+  const status=x.q.getByRole('status',{name:tr?'Liste kapsamı':'List scope'})
+  expect(status.getAttribute('aria-atomic')).toBe('true')
+  expect(status.getAttribute('aria-describedby')).toBe(note.id)
+  const text=status.textContent!
+  expect(text.includes(previous)).toBe(stale)
+  if(counts){
+   const [n,m]=counts
+   expect(text).toContain(tr?`Yüklenen ${n} · Eşleşen ${m}`:`Loaded ${n} · Matched ${m}`)
+   expect(text).not.toContain(unavailable)
+  }else{
+   expect(text).toContain(unavailable)
+   expect(text).not.toMatch(/\d/)
+  }
+  return text
+ }
+ it(prefix+'counts the whole loaded page across local slices, even when the pager disappears',async()=>{
+  const x=await open(section,language)
+  const items=Array.from({length:100},(_,i)=>({...row(i),id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),
+   title:(i<32?'group ':'other ')+i,severity:i<25?'high':'low',status:i<25?'investigating':'resolved'}))
+  await x.reply(0,{...page(items),total:9876})
+  scope(x,[100,100])
+  const search=x.q.getByRole('textbox')
+  const change=(value:string)=>fireEvent.change(search,{target:{value}})
+  change('group')
+  scope(x,[100,32])
+  const nav=within(x.q.getByRole('navigation',{name:tr?'Yüklenen satırlar':'Loaded rows'}))
+  expect(nav.getByRole('status').textContent).toContain('1–25 / 32')
+  fireEvent.click(nav.getByRole('button',{name:tr?'Sonraki':'Next'}))
+  expect(nav.getByRole('status').textContent).toContain('26–32 / 32')
+  expect(x.rows()).toHaveLength(7);scope(x,[100,32])
+  fireEvent.change(x.q.getAllByRole('combobox')[0],{target:{value:section==='cases'?'investigating':'high'}})
+  expect(x.q.queryByRole('navigation')).toBeNull()
+  expect(x.rows()).toHaveLength(25);scope(x,[100,25])
+  search.focus();change('group 24');scope(x,[100,1])
+  change('group 31');scope(x,[100,0]);x.empty(true)
+  expect(document.activeElement).toBe(search)
+  expect(x.panel.textContent).not.toContain('9876')
+  x.check(1)
+ })
+ it(prefix+'distinguishes no valid page from retained confirmed zero and recovers',async()=>{
+  const x=await open(section,language)
+  scope(x)
+  await x.reply(0,{},503);x.error();scope(x)
+  x.refresh();scope(x)
+  await x.reply(1,{items:null});x.error();scope(x)
+  x.refresh();await x.reply(2,[]);scope(x,[0,0]);x.empty()
+  x.refresh();expect(scope(x,[0,0],true)).toContain(refreshing)
+  await x.reply(3,{},503);x.error();scope(x,[0,0],true)
+  x.refresh();await x.reply(4,{items:[row(1)]})
+  scope(x,[1,1]);expect(x.q.queryByRole('alert')).toBeNull();x.check(5)
+ })
+ it(prefix+'recounts the previous rows under current filters and ignores a late response',async()=>{
+  const x=await open(section,language)
+  await x.reply(0,{items:[row(1),row(2)],total:-1})
+  x.refresh();expect(scope(x,[2,2],true)).toContain(refreshing)
+  await x.reply(1,{items:{}});x.error();scope(x,[2,2],true)
+  fireEvent.change(x.q.getByRole('textbox'),{target:{value:'row 2'}})
+  scope(x,[2,1],true)
+  x.refresh();x.refresh()
+  await x.reply(3,{items:[row(3)],total:3.5});scope(x,[1,0]);x.empty(true)
+  await x.reply(2,page([row(2)]));scope(x,[1,0]);x.check(4)
+ })
+ if(section==='detections')it(prefix+'marks a silent poll and failed snapshot as previous until the next success',async()=>{
+  const x=await open(section,language)
+  await x.reply(0,[row(1),row(2)])
+  act(()=>vi.advanceTimersByTime(5000))
+  expect(scope(x,[2,2],true)).toContain(refreshing)
+  expect(x.rows()).toHaveLength(2)
+  await x.reply(1,{},503);x.error();scope(x,[2,2],true)
+  act(()=>vi.advanceTimersByTime(5000));scope(x,[2,2],true)
+  await x.reply(2,page([]));scope(x,[0,0]);x.empty();x.check(3)
+ })
+}
+
 async function openExport(language:'en'|'tr'){
  const files:string[]=[]
  const create=vi.fn(()=>'blob:fixture'),revoke=vi.fn()
