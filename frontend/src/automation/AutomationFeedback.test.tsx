@@ -1,7 +1,7 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
 import {afterEach, expect, it, vi} from 'vitest'
 import AutomationCenter from './AutomationCenter'
-import { center, version as fixtureVersion, step, failed, skipped } from './automationTestFixtures'
+import { audit, center, version as fixtureVersion, step, failed, skipped } from './automationTestFixtures'
 
 afterEach(cleanup)
 
@@ -128,9 +128,11 @@ it('locks two synchronous submissions and announces acknowledgement while the GE
 
 it('locks stale history actions until a read succeeds, even after another failed retry', async()=>{
   const otherRuns={'demo-2':skipped(['trigger','scope','minimum']),'demo-3':skipped()}
-  const previous={...saved, versions:[fixtureVersion({requires_approval:false,steps:[step('local_case')],runs:otherRuns})]}
+  const previous={...saved, versions:[fixtureVersion({requires_approval:false,steps:[step('local_case')],runs:otherRuns,
+    audit:[audit(),audit('skipped',{sample:'demo-2',attempts:[]}),audit('skipped',{sample:'demo-3',attempts:[]})]})]}
   const run=failed('local_case')
-  const next={...previous,versions:[{...previous.versions[0],runs:{...otherRuns,'demo-1':run}}]}
+  const next={...previous,versions:[{...previous.versions[0],
+    audit:[...previous.versions[0].audit,audit('failed',{sample:'demo-1',attempts:[run.failure]})],runs:{...otherRuns,'demo-1':run}}]}
   const request=vi.fn().mockResolvedValueOnce(previous).mockResolvedValueOnce(run)
     .mockRejectedValueOnce(new Error('GET 503')).mockRejectedValueOnce(new Error('GET 503'))
     .mockResolvedValueOnce(next)
