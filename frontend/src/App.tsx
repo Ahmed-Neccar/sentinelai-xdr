@@ -386,6 +386,7 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
  },[items,searchIndex,query,severityFilter,section,typeFilter,hostFilter,sourceFilter,statusFilter,priorityFilter,priorityFirst])
  const tr=uiLanguage==='tr'
  const refreshing=listPhase==='refreshing'
+ const detectionExportBlocked=section==='Detections'&&(loading||listPhase!=='idle'||listFailed)
  const listEmpty=()=>{
   const cases=section==='Cases'
   const scope=items.length
@@ -411,7 +412,13 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
      <option value="default">{uiLanguage==='tr'?'Varsayılan':'Default'}</option>
      <option value="priority">{uiLanguage==='tr'?'Önce önem, sonra en yeni':'Severity, then newest'}</option>
    </select>
- </label>}{(section==='Events'||section==='Detections')&&<button className="secondary export-csv" onClick={exportFiltered} disabled={!filtered.length||(section==='Events'&&(loading||pendingFilter||listFailed||!snapshot))}><ArrowDownToLine size={14}/>{t('Export CSV')}</button>}<button className="icon-button" aria-label={t('Refresh')} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div> {feed} {section==='Events'&&!pendingFilter&&<Investigation key={JSON.stringify(["investigation",user.organization_id,user.id])} loading={loading} failed={listFailed} rows={loading||listFailed?[]:filtered} tr={uiLanguage==='tr'} inspect={setSelected}/>} {section==='Events'&&<EventViews
+ </label>}{(section==='Events'||section==='Detections')&&<button className="secondary export-csv" onClick={exportFiltered}
+   aria-describedby={section==='Detections'?'detection-csv-scope':undefined}
+   disabled={!filtered.length||detectionExportBlocked||(section==='Events'&&(loading||pendingFilter||listFailed||!snapshot))}><ArrowDownToLine size={14}/>{t('Export CSV')}</button>}<button className="icon-button" aria-label={t('Refresh')} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div>
+ {section==='Detections'&&<p id="detection-csv-scope" className="field-hint" style={{margin:'8px 15px'}}>
+  {tr?'CSV yalnızca yüklenen ve filtrelerle eşleşen satırları içerir. Yenileme sürerken veya başarısız olursa eski satırlar dışa aktarılamaz.'
+     :'CSV includes only loaded rows that match the filters. Previous rows cannot be exported during a refresh or after a failed refresh.'}
+ </p>} {feed} {section==='Events'&&!pendingFilter&&<Investigation key={JSON.stringify(["investigation",user.organization_id,user.id])} loading={loading} failed={listFailed} rows={loading||listFailed?[]:filtered} tr={uiLanguage==='tr'} inspect={setSelected}/>} {section==='Events'&&<EventViews
    key={JSON.stringify([user.organization_id,user.id])}
    storageKey={'sentinel.views.v1.'+JSON.stringify([user.organization_id,user.id])}
    language={uiLanguage} columns={columns('Events')}
