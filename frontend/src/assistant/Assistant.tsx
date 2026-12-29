@@ -4,6 +4,7 @@ import './assistant.css'
 
 type Props = {
   language: 'tr' | 'en'
+  pageHeading?: boolean
   apiRequest: (path: string, init?: RequestInit) => Promise<any>
 }
 type Evidence = { id: string, detail: string, hasHost?: boolean }
@@ -104,7 +105,7 @@ function parseReply(question: string, isCase: boolean, data: any, tr: boolean): 
   return { question, sources, filters }
 }
 
-export default function Assistant({ language, apiRequest = api }: Pick<Props, 'language'> & Partial<Props>) {
+export default function Assistant({ language, apiRequest = api, pageHeading = false }: Pick<Props, 'language'> & Partial<Props>) {
   const tr = language === 'tr'
   const prefix = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -165,7 +166,7 @@ export default function Assistant({ language, apiRequest = api }: Pick<Props, 'l
     onKeyDown={e => {
       if (busy && e.key === 'Escape') { e.stopPropagation(); cancel() }
     }}>
-    <h2>{label}</h2>
+    {pageHeading ? <h1 className="workspace-module-title">{label}</h1> : <h2>{label}</h2>}
     <p>{tr ? 'Sonuçlar kesin kanıt değildir. Kaynakları doğrulayın. Otomatik işlem yapılmaz.'
       : 'Results are inconclusive. Verify the sources. No action runs automatically.'}</p>
     <div role="log" aria-label={tr ? 'Sohbet' : 'Conversation'}>
