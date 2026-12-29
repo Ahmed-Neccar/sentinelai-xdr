@@ -24,7 +24,7 @@ afterEach(()=>{
 
 async function open(locale:keyof typeof labels){
  const t=labels[locale],requests:Array<(r:Response)=>void>=[],unexpected:string[]=[]
- vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+ vi.useFakeTimers({toFake:['setInterval','clearInterval','setTimeout','clearTimeout']})
  localStorage.setItem('sentinel-language',locale)
  history.replaceState(null,'','#/ingestion')
  vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
@@ -139,5 +139,63 @@ for(const locale of ['en','tr'] as const){
   expect(q.queryByText(t.empty)).toBeNull()
   expect(q.getByRole('alert').textContent).toContain(t.failed)
   check(1)
+ })
+}
+
+// Hold the fetch promise itself. Advancing the clock never rejects or times out the mock.
+const advance=async(ms:number)=>{await act(async()=>{await vi.advanceTimersByTimeAsync(ms)})}
+for(const locale of ['en','tr'] as const){
+ const delayed=locale==='tr'
+  ?'Yenileme gecikti. Liste güncel olmayabilir. Yenile düğmesiyle tekrar deneyin.'
+  :'Refresh is delayed. The list may be out of date. Use Refresh to try again.'
+ for(const populated of [false,true]){
+  it(locale+' held silent GET warns on '+(populated?'filled':'empty')+' history until manual recovery and ignores late data',async()=>{
+   const {q,t,respond,refresh,check}=await open(locale)
+   await respond(0,page(populated?[jobs[0]]:[]))
+   const previous=populated?jobs[0].original_filename:t.empty
+   expect(q.getByText(previous)).toBeTruthy()
+   await advance(5000) // the background GET starts, request 1 is left unresolved
+   check(2)
+   await advance(9999)
+   expect(q.queryByRole('alert')).toBeNull()
+   expect(q.getByText(previous)).toBeTruthy()
+   await advance(1)
+   expect.soft(q.queryByRole('alert')?.textContent??'','15s after confirmation').toContain(delayed)
+   expect.soft(q.queryByText(t.empty)).toBeNull()
+   if(populated)expect(q.getByText(previous)).toBeTruthy()
+   else expect.soft(q.queryByRole('alert')?.textContent??'').toContain(locale==='tr'?'Önceki listede görev yoktu.':'The previous list was empty.')
+   await advance(45000)
+   check(2)
+   expect.soft(q.queryByRole('alert')?.textContent??'','60s after confirmation').toContain(delayed)
+   expect.soft(q.queryByText(t.empty)).toBeNull()
+   if(populated)expect(q.getByText(previous)).toBeTruthy()
+   refresh()
+   check(3)
+   expect.soft(q.queryByRole('alert')?.textContent??'','manual retry pending').toContain(delayed)
+   expect(q.getByRole('status').textContent).toContain(locale==='tr'?'İçe aktarma görevleri yenileniyor…':'Refreshing ingestion jobs…')
+   await respond(2,page([jobs[1]]))
+   expect(q.queryByRole('alert')).toBeNull()
+   expect(q.getByText(jobs[1].original_filename)).toBeTruthy()
+   await respond(1,page([jobs[2]]))
+   expect(q.getByText(jobs[1].original_filename)).toBeTruthy()
+   expect(q.queryByText(jobs[2].original_filename)).toBeNull()
+   expect(q.queryByRole('alert')).toBeNull()
+   check(3)
+  })
+ }
+ it(locale+' a successful poll resets freshness and a slow current poll may recover without retry',async()=>{
+  const {q,t,respond,check}=await open(locale)
+  await respond(0,page([jobs[0]]))
+  await advance(9000)
+  await respond(1,page([jobs[1]]))
+  await advance(14999)
+  check(3)
+  expect(q.queryByRole('alert')).toBeNull()
+  await advance(1)
+  expect(q.getByRole('alert').textContent).toContain(delayed)
+  await respond(2,page([]))
+  expect(q.getByText(t.empty)).toBeTruthy()
+  expect(q.queryByRole('alert')).toBeNull()
+  check(3)
  })
 }
