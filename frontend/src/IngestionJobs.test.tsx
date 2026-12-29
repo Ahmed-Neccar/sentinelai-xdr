@@ -203,6 +203,51 @@ for(const locale of ['en','tr'] as const){
 // Synthetic HTTP 200 pages with a valid prefix and one malformed row.
 const incoming={...jobs[30],original_filename:'new-queued.json',status:'queued',stats:{}}
 const jobPage=(...items:unknown[])=>Response.json({items,page:1,page_size:30,total:items.length})
+for(const locale of ['en','tr'] as const){
+ const tr=locale==='tr'
+ const accepted=tr?'Kabul edilen: Bilinmiyor':'Accepted: Unknown'
+ const quarantined=tr?'Karantinaya alınan: Bilinmiyor':'Quarantined: Unknown'
+ const result=(a:number,q:number)=>tr?`${a} kabul edildi · ${q} karantinada`:`${a} accepted · ${q} quarantined`
+ const states=['queued','completed','failed']
+ it.each([
+  {kind:'two explicit zeros',stats:{accepted:0,quarantined:0},expected:result(0,0)},
+  {kind:'two positive counts',stats:{accepted:17,quarantined:3},expected:result(17,3)},
+  {kind:'both missing',stats:{},expected:accepted+' · '+quarantined},
+  {kind:'missing accepted beside zero',stats:{quarantined:0},expected:accepted+(tr?' · 0 karantinada':' · 0 quarantined')},
+  {kind:'missing quarantined beside zero',stats:{accepted:0},expected:(tr?'0 kabul edildi · ':'0 accepted · ')+quarantined},
+  {kind:'missing accepted beside positive',stats:{quarantined:3},expected:accepted+(tr?' · 3 karantinada':' · 3 quarantined')},
+  {kind:'missing quarantined beside positive',stats:{accepted:17},expected:(tr?'17 kabul edildi · ':'17 accepted · ')+quarantined},
+ ])(locale+' result counters show $kind for queued, completed and failed jobs',async({stats,expected})=>{
+  const {q,respond,check}=await open(locale)
+  await respond(0,jobPage(...states.map((status,i)=>({...jobs[i],status,stats}))))
+  const rows=q.getAllByRole('row').slice(1).map(r=>within(r).getAllByRole('cell'))
+  expect(rows.map(c=>c[2].textContent)).toEqual(tr?['Kuyrukta','tamamlandı','başarısız']:states)
+  expect(rows.map(c=>c[3].textContent)).toEqual([expected,expected,expected])
+  expect(q.queryByRole('alert')).toBeNull()
+  check(1)
+ })
+ it(locale+' result counters reject invalid values, retain the previous page and recover',async()=>{
+  const {q,t,respond,refresh,check}=await open(locale)
+  await respond(0,page(jobs))
+  let index=1
+  for(const stats of [{accepted:-1},{accepted:0.5},{quarantined:-2},{quarantined:1.5}]){
+   refresh()
+   await respond(index++,jobPage({...incoming,stats}))
+   expect(q.getByRole('alert').textContent).toContain(t.stale)
+   expect(q.getByText(t.limit)).toBeTruthy()
+   expect(q.getByText(result(1,0))).toBeTruthy()
+   expect(q.queryByText(incoming.original_filename)).toBeNull()
+  }
+  refresh();await respond(index++,jobPage({...incoming,stats:{accepted:0}}))
+  expect(q.queryByRole('alert')).toBeNull()
+  expect(q.queryByText(t.limit)).toBeNull()
+  expect(q.getByRole('cell',{name:(tr?'0 kabul edildi · ':'0 accepted · ')+quarantined})).toBeTruthy()
+  refresh();await respond(index++,page([]))
+  expect(q.getByText(t.empty)).toBeTruthy()
+  expect(q.queryByRole('table')).toBeNull()
+  check(index)
+ })
+}
 const filenames=(q:Awaited<ReturnType<typeof open>>['q'])=>{
  const table=q.queryByRole('table')
  return table?[...table.querySelectorAll('tbody tr')].map(row=>row.firstElementChild?.textContent):[]
