@@ -256,7 +256,7 @@ function Ingestion({setError,busy,setBusy}:{setError:(s:string)=>void;busy:boole
      :(tr?'İçe aktarma görevleri alınamadı. Yenile düğmesiyle tekrar deneyin.':'Could not load ingestion jobs. Use Refresh to try again.')}
      {page&&!jobs.length&&(tr?' Önceki listede görev yoktu.':' The previous list was empty.')}
    </p>}
-   {jobs.length>0&&<div className="table-wrap"><table><thead><tr><th>{t('FILE')}</th><th>{t('ADAPTER')}</th><th>{t('STATUS')}</th><th>{t('RESULT')}</th><th>{t('STARTED')}</th></tr></thead><tbody>{jobs.map(j=><tr key={j.id}><td><b>{j.original_filename}</b></td><td>{j.adapter}</td><td><span className={`status ${j.status}`}>{j.status}</span></td><td>{j.stats?.accepted||0} {t('accepted ·')} {j.stats?.quarantined||0} {t('quarantined')}</td><td>{date(j.started_at||j.created_at)}</td></tr>)}</tbody></table></div>}
+   {jobs.length>0&&<div className="table-wrap"><table><thead><tr><th>{t('FILE')}</th><th>{t('ADAPTER')}</th><th>{t('STATUS')}</th><th>{t('RESULT')}</th><th>{t('STARTED')}</th></tr></thead><tbody>{jobs.map(j=><tr key={j.id}><td><b data-no-translate>{j.original_filename}</b></td><td>{j.adapter}</td><td><span className={`status ${j.status}`}>{j.status}</span></td><td>{j.stats?.accepted||0} {t('accepted ·')} {j.stats?.quarantined||0} {t('quarantined')}</td><td>{date(j.started_at||j.created_at)}</td></tr>)}</tbody></table></div>}
  </section></div>
 }
 
