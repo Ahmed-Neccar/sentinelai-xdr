@@ -106,7 +106,19 @@ function isVersion(v:unknown):v is Version {
     (v.approved_by!==null&&(!v.requires_approval||v.approved_by===v.author))||
     (v.revoked_by!==null&&v.approved_by===null)||
     !Array.isArray(v.audit)||!v.audit.length||!v.audit.every(isAudit)||!object(v.runs))return false
-  return Object.entries(v.runs).every(([sample,run])=>member(sample,sampleIds)&&isRun(run,sample))
+  const runs=v.runs
+  if(!Object.entries(runs).every(([sample,run])=>member(sample,sampleIds)&&isRun(run,sample)))return false
+  // A rollback supersedes the simulation for that sample, not for other samples.
+  const last=new Map<string,string>()
+  for(const entry of v.audit)if(entry.sample)last.set(entry.sample,entry.action)
+  // GET /automation returns all stored runs and audit entries for this version.
+  // Preview and individual operation receipts are validated separately.
+  if(!hasExactKeys(runs,[...last.keys()]))return false
+  for(const [sample,action] of last){
+    const run=runs[sample]
+    if(!object(run)||run.status!==action)return false
+  }
+  return true
 }
 
 export function isCenter(v:unknown):v is Center {
