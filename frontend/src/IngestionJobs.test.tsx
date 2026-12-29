@@ -259,3 +259,36 @@ for(const locale of ['en','tr'] as const){
   check(index)
  })
 }
+
+const names=['Open','Open.json','örnek-01.json']
+const namedJobs=names.map((original_filename,i)=>({...jobs[i],original_filename}))
+for(const initial of ['en','tr'] as const){
+ it(initial+' keeps original filenames across both language switches while translating job labels',async()=>{
+  const {q,respond,check}=await open(initial)
+  await respond(0,page(namedJobs))
+  const sequence=[initial,initial==='tr'?'en':'tr',initial] as const
+  for(const [i,locale] of sequence.entries()){
+   const tr=locale==='tr'
+   const selector=screen.getByRole('combobox',{name:tr?'Arayüz dili':'Interface language'})
+   expect(q.getByRole('columnheader',{name:tr?'DOSYA':'FILE'})).toBeTruthy()
+   expect(q.getByRole('button',{name:labels[locale].refresh})).toBeTruthy()
+   // The adjacent raw status relies on App's real startAutoTranslate fallback.
+   expect(q.getAllByRole('cell',{name:tr?'tamamlandı':'completed'})).toHaveLength(names.length)
+   expect.soft(filenames(q),locale+' filenames').toEqual(names)
+   check(1)
+   const next=sequence[i+1]
+   if(next)await act(async()=>{fireEvent.change(selector,{target:{value:next}})})
+  }
+ })
+}
+
+it('keeps Open literal when a later GET rewrites an existing filename in Turkish',async()=>{
+ const {q,respond,refresh,check}=await open('tr')
+ await respond(0,page([jobs[0]]))
+ expect(filenames(q)).toEqual(['offline-1.json'])
+ refresh()
+ await respond(1,page([namedJobs[0]]))
+ expect(q.getByRole('cell',{name:'tamamlandı'})).toBeTruthy()
+ expect(filenames(q)).toEqual(['Open'])
+ check(2)
+})
