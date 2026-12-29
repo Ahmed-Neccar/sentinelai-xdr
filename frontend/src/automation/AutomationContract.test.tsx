@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../services/http'
 import AutomationCenter from './AutomationCenter'
+import { isCenter } from './automationContract'
 import { audit, center, failed, preview, simulated, skipped, step, timelineStep, version } from './automationTestFixtures'
 
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks()})
@@ -11,6 +12,16 @@ const run = simulated()
 const badCenter = (row:unknown) => center({versions:[row]})
 const badRun = (value:unknown) => badCenter(version({runs:{'demo-1':value}}))
 const without = (value:Record<string,unknown>, key:string) => Object.fromEntries(Object.entries(value).filter(([k])=>k!==key))
+const simulatedAudit = audit('simulated',{sample:'demo-1',attempts:[
+  {product:'Lab EDR',action:'simulate_host_isolation',status:'simulated'}
+]})
+const rollbackAudit = audit('rolled_back',{sample:'demo-1',attempts:[
+  {product:'Lab EDR',action:'release',status:'rolled_back'}
+]})
+const rolled = {...run,status:'rolled_back',undo:['simulate_host_isolation'],artifacts:[]}
+const recorded = (runs:Record<string,unknown>, entries:unknown[]) => center({versions:[
+  version({approved_by:'reviewer',runs,audit:[audit(),audit('approved',{actor:'reviewer'}),...entries]})
+]})
 const bad: [string,unknown][] = [
   ['Mix exact missing versions',{actor:'fixture',write:true,approve:false,samples:{}}],
   ['root null',null], ['root array',[]], ['root empty',{}],
@@ -52,6 +63,16 @@ const bad: [string,unknown][] = [
   ['malformed audit row',badCenter(version({audit:[null]}))], ['bad audit action',badCenter(version({audit:[audit('unknown')]}))],
   ['bad audit attempts',badCenter(version({audit:[audit('simulated',{sample:'demo-1',attempts:{}})]}))],
   ['bad audit attempt row',badCenter(version({audit:[audit('simulated',{sample:'demo-1',attempts:[{product:'Lab EDR',action:{},status:'simulated'}]})]}))],
+  ['run still simulated after rollback audit',recorded({'demo-1':run},[simulatedAudit,rollbackAudit])],
+  ['rollback contradicts last audit',recorded({'demo-1':rolled},[simulatedAudit])],
+  ['orphan run audit after reset',recorded({},[simulatedAudit,rollbackAudit])],
+  ['sample audit only covers another run',recorded({'demo-1':run,'demo-3':skipped()},[
+    audit('skipped',{sample:'demo-3',attempts:[]})
+  ])],
+  ['only an earlier version covers the sample',center({versions:[
+    version({approved_by:'reviewer',runs:{'demo-1':run},audit:[audit(),simulatedAudit]}),
+    version({version:2,approved_by:'reviewer',runs:{'demo-1':run},audit:[audit()]})
+  ]})],
   ['duplicate version',center({versions:[version(),version()]})]
 ]
 const badPreview: [string,unknown][] = [
@@ -63,6 +84,13 @@ const badPreview: [string,unknown][] = [
  ['invalid duration',preview({...run,duration_seconds:Infinity})],
  ['unexpected rolled back',preview({...run,status:'rolled_back',undo:['simulate_host_isolation'],artifacts:[]})]
 ]
+it('accepts matching terminal evidence per sample and a fresh empty lab history',()=>{
+  expect(isCenter(recorded({'demo-1':rolled,'demo-3':skipped()},[
+    simulatedAudit,rollbackAudit,audit('skipped',{sample:'demo-3',attempts:[]})
+  ]))).toBe(true)
+  expect(isCenter(center())).toBe(true)
+})
+
 const lang = ['en','tr'] as const
 const texts={
  en:{loadFailed:'Version history could not be loaded. Refresh to try again.',readStale:'Version history is out of date. Refresh the history before taking action.',invalidHistory:'Invalid version history response.',invalidPreview:'Invalid preview response.',invalidAck:'Invalid operation acknowledgement.',previewInvalid:'Preview failed. Refresh the history before taking action.',current:'Up to date',empty:'No versions yet.',refresh:'Refresh',propose:'Propose version',preview:'Preview',ready:'Preview ready',saved:'Saved',savedStale:'Saved. Version history is out of date. Refresh the history; do not repeat the operation.',unconfirmed:'Save not confirmed. Refresh the history before trying again.',unconfirmedStale:'Save not confirmed. History refresh failed; refresh again before repeating the operation.',cancel:'Cancel'},
@@ -89,6 +117,28 @@ const methods=(request:ReturnType<typeof vi.fn>)=>request.mock.calls.map(call=>c
 
 for(const language of lang){
   const t=texts[language]
+  it(language+' rejects a stored simulation without sample audit and locks stale history',async()=>{
+    const missing=recorded({'demo-1':run},[])
+    const confirmed=recorded({'demo-1':run},[simulatedAudit])
+    const request=vi.fn().mockResolvedValueOnce(known).mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(confirmed)
+    await renderFixture(language,request)
+    await press(t.refresh)
+    const label=language==='tr'?'Simüle edildi · 30 sn':'Simulated · 30 s'
+    expect({
+      shown:screen.queryByText(label)?.textContent,
+      notice:status().textContent,
+      locked:disabled(t.propose)
+    }).toEqual({shown:undefined,notice:t.readStale,locked:true})
+    expect(screen.getByRole('alert').textContent).toContain(t.invalidHistory)
+    expect(screen.getByRole('heading',{name:/triage v1/})).toBeTruthy()
+    expect(disabled(t.cancel)).toBe(true)
+    await press(t.refresh)
+    expect(screen.getByText(label)).toBeTruthy()
+    expect(status().textContent).toContain(t.current)
+    expect(disabled(t.propose)).toBe(false)
+    expect(methods(request)).toEqual(['GET','GET','GET'])
+  })
   it.each(bad)(language+' rejects malformed GET %s without crash, empty history or write controls',async(_name,value)=>{
     const request=vi.fn().mockResolvedValue(value)
     await renderFixture(language,request)
@@ -202,7 +252,7 @@ for(const language of lang){
       audit:[audit(),audit('simulated',{sample:'demo-1',attempts:[
         {product:'Local',action:'local_case',status:'simulated'},
         {product:'Local',action:'notification_draft',status:'simulated'}
-      ]})]}]})
+      ]}),audit('skipped',{sample:'demo-2',attempts:[]}),audit('skipped',{sample:'demo-3',attempts:[]})]}]})
     const request=vi.fn().mockResolvedValueOnce(current).mockResolvedValueOnce(result).mockResolvedValueOnce(history)
     await renderFixture(language,request)
     await act(async()=>{fireEvent.click(screen.getAllByRole('button',{name:language==='tr'?'Simüle et':'Simulate'})[0])})
