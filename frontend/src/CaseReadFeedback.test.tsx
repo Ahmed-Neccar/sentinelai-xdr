@@ -1,6 +1,8 @@
 import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {useState} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
 import {afterEach, expect, it, vi} from 'vitest'
-import App from './App'
+import App, {CaseDetail} from './App'
 import {setAccessToken, setHttpLanguage} from './services/http'
 import fixture from './features/cases/priorityRouterFixture.json'
 
@@ -138,5 +140,112 @@ for(const language of ['en','tr'] as const){
    expect(x.q.queryByRole('alert')).toBeNull()
    expect(x.q.queryByText(retainedNote)).toBeNull()
    x.empty();x.assertReads(3)
+ })
+}
+
+// Render the real drawer with its opener. Static App render selects the locale
+// without mounting any session effects, so even the mock transport is GET-only.
+async function readDrawer(language:keyof typeof labels,stale:boolean,status:number|'unknown',retry?:Promise<Response>){
+ const path='/api/v1/cases/'+id
+ const replies:(Promise<Response>|Error)[]=[]
+ if(stale)replies.push(Promise.resolve(json(populated)))
+ replies.push(status==='unknown'?new Error('Synthetic read error'):Promise.resolve(fail(status)))
+ if(retry)replies.push(retry)
+ const fetchMock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const reply=replies.shift()
+  if(String(input)!==path||(init?.method??'GET')!=='GET'||init?.body!=null||!reply)throw Error('Unexpected request')
+  if(reply instanceof Error)throw reply
+  return reply
+ })
+ vi.stubGlobal('fetch',fetchMock)
+ localStorage.setItem('sentinel-language',language)
+ renderToStaticMarkup(<App/>)
+ const closed=vi.fn(),setError=vi.fn()
+ function List(){
+  const [selected,select]=useState(false)
+  return <>
+   <button type="button" onClick={()=>select(true)}>{title}</button>
+   {selected&&<CaseDetail caseRow={listRow} canMutate={false} isAdmin={false} actorId={auditor.id}
+    assignees={[]} setError={setError} close={()=>{closed();select(false)}}/>}
+  </>
+ }
+ render(<List/>)
+ const opener=screen.getByRole('button',{name:title})
+ opener.focus()
+ await act(async()=>{fireEvent.click(opener)})
+ const q=within(screen.getByRole('dialog',{name:title}))
+ const tr=language==='tr',t=labels[language]
+ const close=q.getByRole('button',{name:tr?'Kapat':'Close'})
+ if(stale)await act(async()=>{fireEvent.click(q.getByRole('button',{name:t.progress}))})
+ const back=tr?'Vakalar listesine dön':'Return to cases'
+ const hint=tr?'Erişim veya hizmetle ilgili bir sorun olabilir. Sorun sürerse yöneticinize danışın.'
+  :'There may be an access or service issue. If it persists, contact your administrator.'
+ function assertClosed(count:number){
+  expect(closed).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(opener)
+  expect(setError).not.toHaveBeenCalled()
+  expect(fetchMock.mock.calls.map(([url,init])=>[url,init?.method??'GET',init?.body])).toEqual(
+   Array(count).fill([path,'GET',undefined]))
+ }
+ return {q,t,close,back,hint,assertClosed}
+}
+
+for(const language of ['en','tr'] as const){
+ for(const status of [403,404,503,'unknown'] as const){
+  it.each([false,true])(language+' GET-only return after '+status+' (retained data: %s)',async stale=>{
+   const {q,t,close,back,hint,assertClosed}=await readDrawer(language,stale,status)
+   const alert=q.getByRole('alert')
+   expect(alert.textContent).toContain(stale?t.stale:t.error)
+   expect(alert.textContent).not.toMatch(/403|404|503|Synthetic read error|synthetic_error|denied|not found|reddedildi|bulunamadı/i)
+   expect(q.queryByText(t.notes)).toBeNull()
+   if(stale)expect(q.getByText(retainedNote)).toBeTruthy()
+   expect.soft(alert.textContent).toContain(hint)
+   const button=q.getByRole('button',{name:back})
+   expect(button.getAttribute('type')).toBe('button')
+   if(!stale){
+    fireEvent.keyDown(close,{key:'Tab',shiftKey:true})
+    expect(document.activeElement).toBe(button)
+    fireEvent.keyDown(button,{key:'Tab'})
+    expect(document.activeElement).toBe(close)
+   }
+   button.focus()
+   fireEvent.click(button)
+   assertClosed(stale?2:1)
+  })
+ }
+
+ it.each([false,true])(language+' GET-only retry keeps focus and recovers (retained data: %s)',async stale=>{
+  const retry=hold()
+  const {q,t,close,back,assertClosed}=await readDrawer(language,stale,503,retry.result)
+  const refresh=q.getByRole('button',{name:t.refresh})
+  refresh.focus()
+  fireEvent.click(refresh)
+  expect(document.activeElement).toBe(close)
+  expect(q.getByText(stale?t.refreshing:t.loading)).toBeTruthy()
+  if(stale){
+   expect(q.getByRole('alert').textContent).toContain(t.stale)
+   expect(q.getByText(retainedNote)).toBeTruthy()
+  }else expect(q.queryByRole('alert')).toBeNull()
+  await retry.respond(json(detail))
+  expect(q.getByText(t.loaded)).toBeTruthy()
+  expect(q.queryByRole('alert')).toBeNull()
+  expect(q.queryByRole('button',{name:back})).toBeNull()
+  expect(document.activeElement).toBe(close)
+  fireEvent.keyDown(close,{key:'Escape'})
+  assertClosed(stale?3:2)
+ })
+
+ it(language+' GET-only return during a stale retry ignores a late error and keeps focus on the opener',async()=>{
+  const retry=hold()
+  const {q,t,back,assertClosed}=await readDrawer(language,true,503,retry.result)
+  fireEvent.click(q.getByRole('button',{name:t.refresh}))
+  expect(q.getByText(t.refreshing)).toBeTruthy()
+  const button=q.getByRole('button',{name:back})
+  button.focus()
+  fireEvent.click(button)
+  assertClosed(3)
+  await retry.respond(fail(404))
+  assertClosed(3)
  })
 }
