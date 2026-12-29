@@ -49,7 +49,8 @@ class SettingsPatch(BaseModel):
 @router.get("/dashboard/summary")
 def dashboard(db: DbDep, _: Reader) -> dict:
     # Under READ COMMITTED, separate statements can see different ingest commits.
-    # Keep totals, severity buckets and the newest event/receipt pair in one snapshot.
+    # Use one statement for the entire summary. generated_at is its start
+    # time, not the newest event, receipt or HTTP response time.
     totals = select(
         select(func.count()).select_from(SecurityEvent).scalar_subquery().label("events"),
         select(func.count())
@@ -69,25 +70,46 @@ def dashboard(db: DbDep, _: Reader) -> dict:
         .group_by(Detection.severity)
         .subquery()
     )
-    # The single totals row survives even when events or detections are empty.
+    queue = (
+        select(func.count().label("queued"), func.min(IngestionJob.created_at).label("oldest"))
+        .where(IngestionJob.status == "queued")
+        .subquery()
+    )
+    recent = (
+        select(
+            IngestionJob.id.label("job_id"),
+            IngestionJob.status.label("job_status"),
+            IngestionJob.original_filename.label("filename"),
+            IngestionJob.created_at.label("job_created_at"),
+        )
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(8)
+        .subquery()
+    )
+    # Both aggregates always yield one row. Preserve empty feeds and join
+    # only the bounded job page to the grouped severities, never raw events.
     rows = db.execute(
-        select(totals, newest, buckets)
-        .select_from(totals.outerjoin(newest, true()).outerjoin(buckets, true()))
+        select(
+            totals, newest, buckets, queue, recent, func.statement_timestamp().label("snapshot_at")
+        )
+        .select_from(
+            totals.join(queue, true())
+            .outerjoin(newest, true())
+            .outerjoin(buckets, true())
+            .outerjoin(recent, true())
+        )
+        .order_by(recent.c.job_created_at.desc(), recent.c.job_id.desc())
     ).all()
     snapshot = rows[0]
+    # Each severity and job can repeat across the other dimension.
     distribution = {row.severity: row.amount for row in rows if row.severity is not None}
-    queued, oldest = db.execute(
-        select(func.count(), func.min(IngestionJob.created_at)).where(
-            IngestionJob.status == "queued"
-        )
-    ).one()
-    jobs = db.scalars(select(IngestionJob).order_by(IngestionJob.created_at.desc()).limit(8)).all()
+    jobs = {row.job_id: row for row in rows if row.job_id is not None}
     return {
-        "generated_at": datetime.now(UTC),
+        "generated_at": snapshot.snapshot_at.astimezone(UTC),
         "event_count": snapshot.events,
         "ingestion": {
-            "queued": queued,
-            "oldest_queued_at": oldest,
+            "queued": snapshot.queued,
+            "oldest_queued_at": snapshot.oldest,
             "latest_event_at": snapshot.event_time,
             "latest_ingested_at": snapshot.ingested_at,
         },
@@ -96,12 +118,12 @@ def dashboard(db: DbDep, _: Reader) -> dict:
         "severity_distribution": distribution,
         "recent_jobs": [
             {
-                "id": j.id,
-                "status": j.status,
-                "filename": j.original_filename,
-                "created_at": j.created_at,
+                "id": j.job_id,
+                "status": j.job_status,
+                "filename": j.filename,
+                "created_at": j.job_created_at,
             }
-            for j in jobs
+            for j in jobs.values()
         ],
         "disclaimer": (
             "Figures are computed from persisted lab data. They are not live sensor health "

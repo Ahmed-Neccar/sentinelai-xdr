@@ -1,6 +1,8 @@
 # SentinelAI XDR — Demo Runbook
 
-This walkthrough demonstrates real, passive telemetry from the Windows computer running the sensor. It does not scan or attack the local network. Only capture devices and networks you are authorized to monitor.
+**EN** · The first demo uses only the labelled synthetic sample in an isolated lab. Live collection, network scans, provider connections and real response actions are outside the demo and controlled pilot.
+
+**TR** · İlk demoda izole laboratuvarda yalnızca sentetik olarak işaretlenmiş örnek kullanılır. Canlı veri toplama, ağ taraması, sağlayıcı bağlantıları ve gerçek müdahaleler demo ve kontrollü pilot kapsamı dışındadır.
 
 ## 1. Start the application
 
@@ -10,35 +12,32 @@ From PowerShell in the project folder:
 docker compose up --build -d
 ```
 
-Open `http://127.0.0.1:8080` and sign in with the bootstrap email and password from `.env`. Keep Docker Desktop running. If startup fails, check `docker compose ps` and [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
+Open `http://127.0.0.1:8080`. Keep Docker Desktop running. If startup fails, check `docker compose ps` and [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 
-## 2. Start real host telemetry from the app
+**First sign-in.** The [local setup](../README.md#quick-start-local-lab) uses organization `default` and a bootstrap administrator. Check your assigned account’s organization slug and role. Stop if either differs from your assignment. Analysts review available cases in **Cases**. Auditors review only records they can view.
 
-Stop any previously started manual sensor session first. Open PowerShell in the project folder and run the controller launcher:
+**İlk oturum.** İlk kurulumda yönetici hesabı için kuruluş kodu `default` olur. Size ayrılan hesabın kuruluş kodunu ve rolünü kontrol edin. Biri bile beklediğinizden farklıysa durun. Analistler **Vakalar** ekranında kendilerine açık vakaları, denetçiler yalnızca görme yetkileri olan kayıtları inceler.
 
-```powershell
-.\start_sensor_controller.ps1
-```
+## 2. Review the synthetic sample / Sentetik örneği inceleme
 
-Approve the elevation prompt and keep the controller window open. In the app, open **Sensors**, select the active Wi-Fi/Ethernet adapter, and click **Start sensor**. Leave Windows sign-in and process collection off unless you specifically want those sources and have enabled their audit policies. The app's **Stop sensor** button flushes queued records and closes the session. A controller window is required because the web application runs inside Docker and cannot access the Windows network card directly.
+**EN** · If `data/samples/auth_and_network_synthetic.json` is already loaded, start in **Events**. Otherwise, the authorized operator imports it under **Ingestion** as **Generic JSON**. The sample uses example addresses and fixed timestamps. An old date in **Hosts** alone does not indicate an outage.
 
-Use the computer normally to generate traffic visible to its selected adapter. The sensor reads its login from the project `.env`; the password is not displayed in the browser. Optional process collection requires the Windows Audit Process Creation policy described in [`sensor/README.md`](../sensor/README.md).
+**TR** · `data/samples/auth_and_network_synthetic.json` yüklüyse **Olaylar** ekranından başlayın. Aksi halde yetkili operatör örneği **Veri alımı** ekranında **Generic JSON** biçiminde içe aktarır. Örnekte temsili adresler ve sabit zaman damgaları kullanılır. **Hosts** ekranındaki eski bir tarih tek başına kesinti göstermez.
 
-## 3. Follow the activity in the app
+## 3. Interpret a finding / Bulguyu yorumlama
 
-1. Open **Events**. While the sensor is running, new `Network connection` records should appear as visible traffic arrives. Windows sign-ins appear only if Windows auditing is enabled and `--windows-events` is on.
-2. Open **Hosts** and select the reported host. `Seen in last 2 min` means an event arrived recently; it is not a sensor heartbeat or proof the capture process is still alive.
-3. Open **Sensors**. A recent heartbeat indicates the sensor process checked in. The row becomes **Online** after start and **Stopped** after using the app's stop button. A heartbeat does not prove the adapter is seeing all expected traffic.
-4. Select an event to inspect its normalized details. Process records show the executable and parent when available.
-5. Open **Detections**. A finding appears only when received events match an enabled rule. Ordinary traffic and sign-ins usually do not trigger a detection.
-6. Open a finding to review why it matched and its supporting evidence. Findings are review signals, not confirmed attacks. If a case exists, open **Cases** to add an analyst note and record its status.
+**EN** · If **Detections** shows a match for repeated authentication or distinct ports, review the sample events behind it. If a case is linked, review it in **Cases**. A finding requires a matching enabled rule.
 
-## 4. Optional repeatable sample
-
-For a predictable UI walkthrough, go to **Ingestion** and upload `data/samples/auth_and_network_synthetic.json` using **Generic JSON**. Its records are labeled synthetic and use example addresses; they do not come from the network sensor. Its timestamps are fixed and may appear old in the Hosts view. It should demonstrate repeated-authentication and distinct-port rule matches. Do not describe this sample as real attack traffic, and do not mix it with a live-evidence claim.
+**TR** · **Tespitler** ekranında tekrarlanan kimlik doğrulama denemeleri veya farklı portlarla ilgili bir eşleşme varsa dayandığı örnek olayları inceleyin. Bağlı vaka varsa **Vakalar** ekranında gözden geçirin. Bulgu için etkin bir kuralın eşleşmesi gerekir.
 
 ## What to say
 
-> “SentinelAI XDR is a local defensive monitoring prototype. A Windows sensor passively forwards connection headers and, when enabled, selected Windows Security events. The application normalizes those records, evaluates transparent lab rules, and lets an analyst review evidence and cases. It monitors only what the selected adapter and enabled Windows audit sources expose. A rule match is a lead for investigation, not proof of compromise.”
+> **EN** · This match shows how a lab rule responded to synthetic events. It proves neither a real compromise nor live monitoring coverage. A proposal or approval alone does not establish a simulation outcome.
+>
+> **TR** · Bu eşleşme, laboratuvar kuralının sentetik olaylara verdiği yanıtı gösterir. Gerçek bir ihlali veya canlı izleme kapsamını kanıtlamaz. Öneri ya da onay tek başına simülasyonun sonucunu göstermez.
+
+## Outside the demo and pilot / Demo ve pilot kapsamı dışında
+
+The [Windows sensor](../sensor/README.md) requires separate authorization for the devices and networks monitored. Live capture through the app requires a local controller and no concurrent manual sensor session. Passive capture is limited to the selected adapter and enabled Windows audit sources. Windows sign-in and process collection stay off unless explicitly requested with the required audit policies enabled. Recent events are not heartbeats, and a heartbeat cannot prove traffic coverage.
 
 Automatic response, full endpoint detection, whole-LAN visibility, and commercial production readiness are not implemented. The three real actions (IP block, host isolation, local account disable) only happen after a proposal, approval by a different administrator, and an opt-in on the sensor computer.
