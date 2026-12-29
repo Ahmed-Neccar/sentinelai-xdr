@@ -1,0 +1,143 @@
+import {act, cleanup, fireEvent, render, screen, within} from '@testing-library/react'
+import {afterEach, expect, it, vi} from 'vitest'
+import App from './App'
+import {setAccessToken, setHttpLanguage} from './services/http'
+
+const labels={
+ en:{title:'Recent jobs',refresh:'Refresh',empty:'No ingestion jobs yet.',loading:'Loading ingestion jobs…',failed:'Could not load ingestion jobs. Use Refresh to try again.',stale:'Could not refresh ingestion jobs. The last successful result is shown.',limit:'Showing the latest 30 of 31 jobs.'},
+ tr:{title:'Son görevler',refresh:'Yenile',empty:'Henüz içe aktarma görevi yok.',loading:'İçe aktarma görevleri yükleniyor…',failed:'İçe aktarma görevleri alınamadı. Yenile düğmesiyle tekrar deneyin.',stale:'İçe aktarma görevleri yenilenemedi. Son başarılı sonuç gösteriliyor.',limit:'Toplam 31 görevden en yeni 30 görev gösteriliyor.'},
+}
+const user={id:'offline-analyst',organization_id:'synthetic',full_name:'Offline analyst',email:'analyst@example.invalid',roles:['analyst'],is_active:true}
+const path='/api/v1/ingest/jobs?page_size=30'
+const jobs=Array.from({length:31},(_,i)=>({
+ id:'00000000-0000-0000-0000-'+String(i+1).padStart(12,'0'),original_filename:'offline-'+(i+1)+'.json',
+ adapter:'generic_json',status:'completed',created_at:new Date(Date.UTC(2026,11,28,12,30-i)).toISOString(),
+ stats:{accepted:i+1,quarantined:0},error:null,started_at:null,completed_at:null,data_source_id:null,
+}))
+const page=(items:typeof jobs)=>Response.json({items:items.slice(0,30),page:1,page_size:30,total:items.length})
+const unavailable=()=>Response.json({error:{message:'Synthetic GET unavailable'}},{status:503})
+
+afterEach(()=>{
+ cleanup();vi.useRealTimers();vi.unstubAllGlobals();localStorage.clear()
+ history.replaceState(null,'','#/');setAccessToken('');setHttpLanguage('en')
+})
+
+async function open(locale:keyof typeof labels){
+ const t=labels[locale],requests:Array<(r:Response)=>void>=[],unexpected:string[]=[]
+ vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+ localStorage.setItem('sentinel-language',locale)
+ history.replaceState(null,'','#/ingestion')
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const url=String(input),method=init?.method??'GET'
+  // Inert App session bootstrap. All job traffic must be GET, with no upload.
+  if(url==='/api/v1/auth/refresh'&&method==='POST')return Response.json({access_token:'synthetic-session',user})
+  if(method==='GET'){
+   if(url===path)return new Promise<Response>(resolve=>requests.push(resolve))
+   if(url==='/api/v1/cases/pending-approvals')return Response.json({items:[],waiting_for_me:0})
+   if(url==='/api/v1/detections?page_size=30')return page([])
+  }
+  unexpected.push(method+' '+url)
+  throw Error('Unexpected offline request')
+ }))
+ await act(async()=>{render(<App/>)})
+ const q=within(screen.getByRole('heading',{name:t.title}).closest('section')!)
+ expect(requests).toHaveLength(1)
+ const respond=async(index:number,value:Response)=>{await act(async()=>requests[index](value))}
+ const refresh=()=>fireEvent.click(q.getByRole('button',{name:t.refresh}))
+ const check=(count:number)=>{expect(unexpected).toEqual([]);expect(requests).toHaveLength(count)}
+ return {q,t,respond,refresh,check}
+}
+
+for(const locale of ['en','tr'] as const){
+ it(locale+' first GET pending is not an empty history, even across a polling tick',async()=>{
+  const {q,t,respond,check}=await open(locale)
+  expect(q.queryByText(t.empty)).toBeNull()
+  expect(q.getByRole('status').textContent).toContain(t.loading)
+  act(()=>vi.advanceTimersByTime(5000))
+  check(1)
+  await respond(0,page([jobs[0]]))
+  expect(q.getByText(jobs[0].original_filename)).toBeTruthy()
+  expect(q.queryByText(t.loading)).toBeNull()
+ })
+ it(locale+' first 503 is an error and GET retry can confirm empty',async()=>{
+  const {q,t,respond,refresh,check}=await open(locale)
+  await respond(0,unavailable())
+  expect(q.queryByText(t.empty)).toBeNull()
+  expect(q.getByRole('alert').textContent).toContain(t.failed)
+  expect(q.queryByText(t.loading)).toBeNull()
+  refresh()
+  expect(q.getByRole('status').textContent).toContain(t.loading)
+  await respond(1,page([]))
+  expect(q.getByText(t.empty)).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  check(2)
+ })
+ it(locale+' successful empty page has no jobs or errors',async()=>{
+  const {q,t,respond,check}=await open(locale)
+  await respond(0,page([]))
+  expect(q.getByText(t.empty)).toBeTruthy()
+  expect(q.queryByRole('table')).toBeNull()
+  expect(q.queryByRole('alert')).toBeNull()
+  check(1)
+ })
+ it(locale+' successful rows preserve the returned filenames and order',async()=>{
+  const {q,t,respond,check}=await open(locale)
+  await respond(0,page(jobs.slice(0,2)))
+  expect(q.getAllByRole('row').slice(1).map(r=>within(r).getAllByRole('cell')[0].textContent)).toEqual(['offline-1.json','offline-2.json'])
+  expect(q.queryByText(t.empty)).toBeNull()
+  check(1)
+ })
+ it(locale+' distinguishes the latest 30 from the total of 31',async()=>{
+  const {q,t,respond,check}=await open(locale)
+  await respond(0,page(jobs))
+  expect(q.getAllByRole('row')).toHaveLength(31) // header and 30 records
+  expect(q.getByText('offline-30.json')).toBeTruthy()
+  expect(q.queryByText('offline-31.json')).toBeNull()
+  expect(q.getByText(t.limit)).toBeTruthy()
+  check(1)
+ })
+ it(locale+' background 503 retains rows and warning through retry until success',async()=>{
+  const {q,t,respond,refresh,check}=await open(locale)
+  await respond(0,page([jobs[0]]))
+  act(()=>vi.advanceTimersByTime(5000))
+  await respond(1,unavailable())
+  expect(q.getByText(jobs[0].original_filename)).toBeTruthy()
+  expect(q.getByRole('alert').textContent).toContain(t.stale)
+  refresh()
+  expect(q.getByRole('alert').textContent).toContain(t.stale)
+  expect(q.getByText(jobs[0].original_filename)).toBeTruthy()
+  await respond(2,page([jobs[1]]))
+  expect(q.getByText(jobs[1].original_filename)).toBeTruthy()
+  expect(q.queryByText(jobs[0].original_filename)).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  check(3)
+ })
+ it(locale+' failed refresh of an empty page cannot assert current emptiness',async()=>{
+  const {q,t,respond,refresh,check}=await open(locale)
+  await respond(0,page([]))
+  refresh()
+  await respond(1,unavailable())
+  expect(q.queryByText(t.empty)).toBeNull()
+  expect(q.getByRole('alert').textContent).toContain(t.stale)
+  expect(q.getByRole('alert').textContent).toContain(locale==='tr'?'Önceki listede görev yoktu.':'The previous list was empty.')
+  check(2)
+ })
+ it(locale+' a delayed older poll cannot replace a newer successful refresh',async()=>{
+  const {q,respond,refresh,check}=await open(locale)
+  await respond(0,page([jobs[0]]))
+  act(()=>vi.advanceTimersByTime(5000))
+  refresh()
+  await respond(2,page([jobs[1]]))
+  await respond(1,page([]))
+  expect(q.getByText(jobs[1].original_filename)).toBeTruthy()
+  expect(q.queryByRole('alert')).toBeNull()
+  check(3)
+ })
+ it(locale+' inconsistent empty page with a nonzero total cannot confirm zero',async()=>{
+  const {q,t,respond,check}=await open(locale)
+  await respond(0,Response.json({items:[],page:1,page_size:30,total:1}))
+  expect(q.queryByText(t.empty)).toBeNull()
+  expect(q.getByRole('alert').textContent).toContain(t.failed)
+  check(1)
+ })
+}
