@@ -292,3 +292,33 @@ it('keeps Open literal when a later GET rewrites an existing filename in Turkish
  expect(filenames(q)).toEqual(['Open'])
  check(2)
 })
+
+for(const initial of ['en','tr'] as const){
+ it(initial+' leads with the synthetic demo and keeps live collection separate across a language switch',async()=>{
+  const {q,respond,check}=await open(initial)
+  function guide(tr:boolean){
+   // Scope the assertions to the first card, not the separate input guide or sensor navigation.
+   const card=document.querySelector<HTMLElement>('section.panel.guide')!
+   const heading=within(card).getByRole('heading').textContent
+   const text=card.textContent
+   expect.soft(heading).toBe(tr?'İzole laboratuvarda ilk demo':'First demo in an isolated lab')
+   expect.soft(text).not.toMatch(/Npcap|PowerShell|sensor\/README|Start and stop|başlatıp durdurun/i)
+   expect.soft(text).toMatch(tr?/Yalnızca sentetik olarak işaretlenmiş örneği/i:/only the labelled synthetic sample/i)
+   expect.soft(text).toContain('data/samples/auth_and_network_synthetic.json')
+   expect.soft(text).toContain(tr?'Genel JSON':'Generic JSON')
+   expect.soft(text).toMatch(tr?/Son görevler.*durumu kontrol edin/:/Check the job status in Recent jobs/)
+   expect.soft(text).toMatch(tr?/kabul edilmesi.*eşleşmesini garanti etmez/:/Accepted records do not guarantee a rule match/)
+   expect.soft(text).toMatch(tr?/Tespitler.*bulgu varsa.*kanıt.*inceleyin/:/If Detections shows a finding, review.*evidence/)
+   expect.soft(text).toMatch(tr?/Canlı veri toplama ayrı yetki gerektirir.*demo ve kontrollü pilot kapsamı dışındadır/i
+    :/Live collection requires separate authorization.*outside the demo and controlled pilot/i)
+   expect(card.querySelector('button, a, input, select')).toBeNull()
+   check(1)
+  }
+  guide(initial==='tr')
+  await respond(0,page([]))
+  expect(q.getByText(labels[initial].empty)).toBeTruthy()
+  const selector=screen.getByRole('combobox',{name:initial==='tr'?'Arayüz dili':'Interface language'})
+  await act(async()=>{fireEvent.change(selector,{target:{value:initial==='tr'?'en':'tr'}})})
+  guide(initial!=='tr')
+ })
+}
