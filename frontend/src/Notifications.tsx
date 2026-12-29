@@ -28,6 +28,7 @@ export default function Notifications({
   const t = (value: string) => translate(value, language)
   const [items, setItems] = useState<Row[]>([])
   const revision=useRef(0)
+  const activePoll=useRef<{controller:AbortController;timer:number}|null>(null)
   const [snapshot,setSnapshot]=useState<'loading'|'ready'|'failed'>('loading')
   const [kind, setKind] = useState('slack')
   const [name, setName] = useState('')
@@ -40,23 +41,46 @@ export default function Notifications({
   const tr = language === 'tr'
   const canManage = user.roles.includes('administrator')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = true) => {
+    if (!force && (document.hidden || activePoll.current)) return
     const id=++revision.current
+    if (activePoll.current) {
+      window.clearTimeout(activePoll.current.timer)
+      activePoll.current.controller.abort()
+    }
+    const controller=new AbortController()
+    const timer=window.setTimeout(()=>controller.abort(),12_000)
+    activePoll.current={controller,timer}
     try {
-      const rows=await apiRequest('/notification-channels')
+      const rows=await apiRequest('/notification-channels',{signal:controller.signal})
       if(id!==revision.current)return
+      controller.signal.throwIfAborted()
       if(!Array.isArray(rows))throw Error()
       setItems(rows)
       setSnapshot('ready')
     } catch {
       if(id===revision.current)setSnapshot('failed')
+    } finally {
+      window.clearTimeout(timer)
+      if(activePoll.current?.controller===controller)activePoll.current=null
     }
   }, [apiRequest])
 
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => void load(), 15000)
-    return () => { revision.current++; window.clearInterval(timer) }
+    const poll=()=>{void load(false)}
+    poll()
+    const timer=window.setInterval(poll,15000)
+    document.addEventListener('visibilitychange',poll)
+    return () => {
+      revision.current++
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange',poll)
+      if(activePoll.current){
+        window.clearTimeout(activePoll.current.timer)
+        activePoll.current.controller.abort()
+        activePoll.current=null
+      }
+    }
   }, [load])
 
   const targetFields = kind === 'email'

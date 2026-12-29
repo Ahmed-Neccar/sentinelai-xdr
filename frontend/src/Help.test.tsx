@@ -1,6 +1,6 @@
 import {it,expect,afterEach,vi} from 'vitest'
 import {cleanup,render,screen,fireEvent} from '@testing-library/react'
-import {Help} from './Help'
+import {Help,Ticket} from './Help'
 afterEach(()=>{cleanup();vi.restoreAllMocks()})
 function openHelp(){fireEvent.click(screen.getByTitle('Yardım'))}
 function setup(){
@@ -9,17 +9,70 @@ function setup(){
 }
 it('C3-25 requires consent, omits raw errors and resets on edit',()=>{
  setup()
- const create=screen.getByText('Talep oluştur') as HTMLButtonElement
+ const create=screen.getByRole<HTMLButtonElement>('button',{name:'İndirme bağlantısını hazırla'})
  expect(create.disabled).toBe(true)
  fireEvent.click(screen.getByRole('checkbox'))
  fireEvent.click(create)
- const link=screen.getByText('Yerel talebi indir')
+ const link=screen.getByRole('link',{name:'Destek paketini indir (JSON)'})
  expect(JSON.parse(decodeURIComponent(link.getAttribute('href')!.split(',')[1]))).toEqual({version:'1.0',topic:'Kurulum',error:'[MASKELENDİ]'})
  fireEvent.change(screen.getByLabelText('Konu'),{target:{value:'Eksik veri'}})
  expect(create.disabled).toBe(true)
- expect(screen.queryByText('Yerel talebi indir')).toBeNull()
+ expect(screen.queryByRole('link')).toBeNull()
  screen.getByText('1.0 sürüm notları')
 })
+for(const tr of [true,false])it.each(['synthetic@example.invalid',''])(
+ `Ticket ${tr?'TR':'EN'} prepares only a local link and resets on consent and topic changes (error %#)`,error=>{
+  const fetch=vi.spyOn(globalThis,'fetch').mockRejectedValue(new Error('Unexpected request'))
+  const send=vi.spyOn(XMLHttpRequest.prototype,'send').mockImplementation(()=>{})
+  const download=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{})
+  const {container}=render(<Ticket tr={tr} error={error}/>)
+  const consent=screen.getByRole<HTMLInputElement>('checkbox',{name:tr?'Maskelenmiş raporu onaylıyorum':'I approve the redacted report'})
+  const prepare=screen.getByRole<HTMLButtonElement>('button')
+  const status=screen.getByRole('status')
+  const ready=tr?'Bağlantı hazır. Destek talebi gönderilmedi.':'Link ready. No support request was sent.'
+  expect(container.textContent).toContain(tr?'Gönderim yapılmaz.':'Nothing is sent.')
+  const reset=()=>{
+   expect(status.textContent).toBe('')
+   expect(screen.queryByRole('link')).toBeNull()
+   expect(screen.queryByText('destek.json')).toBeNull()
+  }
+  expect(prepare.disabled).toBe(true)
+  reset()
+  consent.focus();fireEvent.click(consent)
+  expect(prepare.disabled).toBe(false)
+  reset()
+  prepare.focus();fireEvent.click(prepare)
+  expect(document.activeElement).toBe(prepare)
+  expect.soft(status.textContent).toBe(ready)
+  expect.soft(status.querySelector('a')).toBeNull()
+  expect.soft(status.getAttribute('aria-atomic')).toBe('true')
+  const link=screen.getByRole<HTMLAnchorElement>('link')
+  expect(link.download).toBe('destek.json')
+  expect(link.tabIndex).toBe(0)
+  link.focus();expect(document.activeElement).toBe(link)
+  const report={version:'1.0',topic:tr?'Kurulum':'Setup',error:error?(tr?'[MASKELENDİ]':'[REDACTED]'):(tr?'Yok':'None')}
+  expect(container.querySelector('code')!.textContent).toBe(JSON.stringify(report,null,2))
+  expect(link.getAttribute('href')).toBe('data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(report,null,2)))
+  expect(container.textContent).not.toContain('synthetic@example.invalid')
+  expect.soft(screen.queryByRole('group',{name:tr?'Yerel destek paketi':'Local support package'})).toBeTruthy()
+  expect.soft(prepare.textContent).toBe(tr?'İndirme bağlantısını hazırla':'Prepare download link')
+  const description=document.getElementById(link.getAttribute('aria-describedby')??'')?.textContent??''
+  expect.soft(description).toContain(link.download)
+  expect.soft(description).toContain(tr?'Dosyayı bulamıyorsanız tarayıcınızın indirmeler listesini kontrol edin.':'If you can’t find the file, check your browser’s downloads list.')
+  expect.soft(description).toContain(tr?'İndirme başarısız olduysa bağlantıyı yeniden deneyin.':'If the download failed, try the link again.')
+  fireEvent.click(consent);reset()
+  expect(prepare.disabled).toBe(true)
+  fireEvent.click(consent);reset()
+  fireEvent.click(prepare)
+  expect(screen.getByRole('link')).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox'),{target:{value:tr?'Eksik veri':'Missing data'}})
+  expect(consent.checked).toBe(false)
+  expect(prepare.disabled).toBe(true)
+  reset()
+  expect(fetch).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+  expect(download).not.toHaveBeenCalled()
+ })
 it('C3-26 provides three guides and captioned manual playback',()=>{
  setup()
  for(const title of [/Kurulum •/,/Yönetici •/,/Analist •/])screen.getByText(title)

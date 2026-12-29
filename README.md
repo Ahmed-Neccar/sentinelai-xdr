@@ -32,11 +32,17 @@ Requirements: Docker Desktop with Compose v2, about 4 GB of free memory, Windows
    docker compose up --build -d
    ```
 
-4. Open <http://127.0.0.1:8080> and sign in with organization `default` and the bootstrap administrator email and password from `.env`. The API is at <http://127.0.0.1:8001>; in development mode its OpenAPI page is at `/docs`.
-5. For a first walkthrough, import `data/samples/auth_and_network_synthetic.json` under **Ingestion**. It is labelled synthetic data that produces example findings.
+4. **First sign-in.** Open <http://127.0.0.1:8080>. The initial setup uses organization `default` and the bootstrap administrator email and password from `.env`. Check your assigned account’s organization slug and role. Stop if either differs from your assignment. Analysts review available cases in **Cases**. Auditors review only records they can view.
+
+   **İlk oturum.** İlk kurulumda yönetici hesabı için kuruluş kodu `default` olur. Size ayrılan hesabın kuruluş kodunu ve rolünü kontrol edin. Biri bile beklediğinizden farklıysa durun. Analistler **Vakalar** ekranında kendilerine açık vakaları, denetçiler yalnızca görme yetkileri olan kayıtları inceler.
+
+5. **First demo.** Use only `data/samples/auth_and_network_synthetic.json` in the isolated lab. If already loaded, start in **Events**. Otherwise, the authorized operator imports it under **Ingestion** as **Generic JSON**. The [demo](docs/DEMO_RUNBOOK.md) and pilot exclude live collection and real response actions.
+
+   **İlk demo.** İzole laboratuvarda yalnızca bu sentetik örneği kullanın. Örnek yüklüyse **Olaylar** ekranından başlayın. Aksi halde yetkili operatör örneği **Veri alımı** ekranında **Generic JSON** biçiminde içe aktarır. Canlı veri toplama ve gerçek müdahale demo ve pilot kapsamı dışındadır.
+
 6. Back up your configuration once the stack works: run `scripts\backup_env.ps1` and store the passphrase in a password manager.
 
-Published ports bind to loopback only. Do not expose this stack to a network without the steps in [DEPLOYMENT.md](DEPLOYMENT.md).
+The API is at <http://127.0.0.1:8001>. In development mode its OpenAPI page is at `/docs`. Published ports bind to loopback only. Do not expose this stack to a network without the steps in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 The bootstrap administrator is created only when the database has no users. If the credentials were missing on first start, set them and run `docker compose exec backend python -m app.core.bootstrap`.
 
