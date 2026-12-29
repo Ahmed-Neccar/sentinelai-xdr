@@ -219,3 +219,32 @@ def test_health_snapshot_and_endpoint(tenant) -> None:
     body = response.json()
     assert body["sensors"]["online"] == 1 and "credentials" not in response.text
     assert tenant.client.get("/api/v1/system/health").status_code == 401
+
+
+def test_health_snapshot_requires_recent_confirmed_connector_success(tenant) -> None:
+    from app.notifications.health import health_snapshot
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    scenarios = [
+        ("never", "idle", None, None, False),
+        ("initial-poll", "polling", now, None, False),
+        ("healthy", "healthy", now, now - timedelta(minutes=1), True),
+        ("partial", "partial", now, now - timedelta(minutes=1), False),
+        ("stale", "idle", None, now - timedelta(minutes=31), False),
+        ("future", "healthy", now, now + timedelta(minutes=1), False),
+    ]
+    with tenant.session() as db:
+        for name, status, started, success, _ in scenarios:
+            source = DataSource(name=f"synthetic-{name}", source_type="cloud")
+            db.add(source)
+            db.flush()
+            db.add(CloudConnector(
+                data_source_id=source.id, name=name, provider="azure_activity",
+                credentials_encrypted="synthetic-unused", enabled=True, status=status,
+                last_poll_started_at=started, last_success_at=success,
+            ))
+        db.flush()
+        snapshot = health_snapshot(db, now)
+        assert {row["name"]: row["healthy"] for row in snapshot["connectors"]} == {
+            name: expected for name, _, _, _, expected in scenarios
+        }

@@ -18,6 +18,20 @@ type Health = {
   notifications: { enabled_channels: number; pending: number; failed_24h: number }
 }
 
+const record=(value:unknown):value is Record<string,unknown> => !!value && typeof value==='object' && !Array.isArray(value)
+const count=(value:unknown) => typeof value==='number' && Number.isSafeInteger(value) && value>=0
+const timestamp=(value:unknown) => typeof value==='string' && Number.isFinite(Date.parse(value))
+function validHealth(value:unknown):value is Health {
+  if(!record(value) || (value.generated_at!=null && !timestamp(value.generated_at)) || !record(value.sensors) ||
+      !count(value.sensors.online) || !Array.isArray(value.sensors.silent) || !value.sensors.silent.every(row=>
+        record(row) && typeof row.name==='string' && timestamp(row.last_heartbeat_at)) || !Array.isArray(value.connectors) ||
+      !value.connectors.every(row=>record(row) && typeof row.name==='string' && typeof row.provider==='string' && typeof row.status==='string' &&
+        typeof row.healthy==='boolean' && typeof row.enabled==='boolean' && (row.last_success_at===null || timestamp(row.last_success_at)) &&
+        (row.last_error===null || typeof row.last_error==='string')) || !record(value.notifications))return false
+  return ['enabled_channels','pending','failed_24h'].every(key=>count((value.notifications as Record<string,unknown>)[key]))
+}
+const unverified=(c:Health['connectors'][number])=>c.enabled && !c.last_success_at && !['error','partial'].includes(c.status)
+
 export default function SystemHealth({
   language,
   apiRequest,
@@ -34,8 +48,9 @@ export default function SystemHealth({
     async function load() {
       const id = ++latest
       try {
-        const snapshot = await apiRequest('/system/health')
+        const snapshot:unknown = await apiRequest('/system/health')
         if (id !== latest) return
+        if (!validHealth(snapshot)) throw Error('Invalid health snapshot')
         setData(snapshot)
         setFailed(false)
       } catch {
@@ -61,9 +76,15 @@ export default function SystemHealth({
   }
   const problems = data && (
     data.sensors.silent.length +
-    data.connectors.filter((c) => c.enabled && !c.healthy).length +
+    data.connectors.filter((c) => c.enabled && !unverified(c) && (!c.healthy || ['error','partial'].includes(c.status))).length +
     (data.notifications.failed_24h > 0 ? 1 : 0)
   )
+  const awaiting=data?.connectors.filter(unverified).length??0
+  const noActive=!!data && !data.sensors.online && !data.sensors.silent.length &&
+    !data.connectors.some(c=>c.enabled) && !data.notifications.enabled_channels && !data.notifications.pending && !data.notifications.failed_24h
+  const statusText=problems ? `${problems} ${t('problems need attention')}` : awaiting
+    ? (tr?'Bazı bağlantılar henüz doğrulanmadı.':'Some connectors are not yet verified.') : noActive
+      ? (tr?'Bu anlık görüntüde etkin raporlama kaynağı yok.':'No active reporting sources in this snapshot.') : t('Everything reports normally.')
   return (
     <section className="panel overview-health">
       <div className="panel-head">
@@ -77,7 +98,7 @@ export default function SystemHealth({
                 : t('System health is unavailable. Retrying automatically.')
               : !data
                 ? t('Loading system health…')
-                : problems ? `${problems} ${t('problems need attention')}` : t('Everything reports normally.')}
+                : statusText}
           </p>
         </div>
       </div>
@@ -95,11 +116,11 @@ export default function SystemHealth({
           </article>
           {data.connectors.map((c) => (
             <article className="overview-row" key={c.name}>
-              <span className={`overview-mark ${c.enabled && !c.healthy ? 'high' : 'low'}`} />
+              <span className={`overview-mark ${c.enabled && (!c.healthy || unverified(c) || ['error','partial'].includes(c.status)) ? 'high' : 'low'}`} />
               <div className="overview-row-copy">
                 <b>{c.name}</b>
                 <small>
-                  {c.enabled ? (c.healthy ? t('Polling normally') : t('Failing')) : t('Paused')}
+                  {!c.enabled ? t('Paused') : unverified(c) ? (tr?'İlk başarılı yoklama doğrulanmadı.':'No successful poll verified.') : c.status==='partial' ? (tr?'Kısmi sonuç, inceleme gerekli.':'Partial result; review needed.') : c.healthy && c.status!=='error' ? t('Polling normally') : t('Failing')}
                   {c.last_success_at && age(c.last_success_at) && <span> · {tr?'Son başarı':'Last success'}{age(c.last_success_at)}</span>}
                   {c.last_error ? ` · ${c.last_error}` : ''}
                 </small>
