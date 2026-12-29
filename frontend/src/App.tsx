@@ -358,8 +358,17 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
     setItems(rows)
   }else if(resultList){
     const rows=Array.isArray(d)?d:d?.items
-    if(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))
-      throw new Error('Invalid list response')
+    if(!Array.isArray(rows))throw new Error('Invalid list response')
+    const ids=new Set<string>()
+    for(const row of rows){
+      if(!row||typeof row!=='object'||Array.isArray(row)||typeof row.id!=='string'
+        ||typeof row.severity!=='string'||typeof row.title!=='string')
+        throw new Error('Invalid list row')
+      // Compare across the full response without rewriting the IDs used for navigation.
+      const id=row.id.trim().toLowerCase()
+      if(!id||ids.has(id))throw new Error('Invalid list identity')
+      ids.add(id)
+    }
     setItems(rows)
   }else setItems(Array.isArray(d)?d:(d.items||[]))
   setListFailed(false)
