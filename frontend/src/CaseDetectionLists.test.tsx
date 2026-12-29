@@ -194,6 +194,71 @@ for(const section of ['cases','detections'] as const)for(const language of ['tr'
   }
   return text
  }
+ const records=(n:number,label='batch')=>Array.from({length:n},(_,i)=>({
+  ...row(i+1),id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+  title:label+' '+(i+1),severity:i<32?'high':'low',status:i<32?'investigating':'resolved',
+ }))
+ const next=(x:Awaited<ReturnType<typeof open>>)=>fireEvent.click(x.q.getByRole('button',{name:tr?'Sonraki':'Next'}))
+ const slice=(x:Awaited<ReturnType<typeof open>>,start:number,n:number,label='batch')=>{
+  const end=Math.min(start+24,n)
+  const nav=x.q.getByRole('navigation',{name:tr?'Yüklenen satırlar':'Loaded rows'})
+  expect.soft(within(nav).getByRole('status').textContent).toContain(`${start}–${end} / ${n}`)
+  expect.soft(x.rows()).toEqual(Array.from({length:end-start+1},(_,i)=>label+' '+(start+i)))
+ }
+ for(const n of [32,60])it.each(['success','503','malformed'])(prefix+`page position on manual refresh with ${n} rows after %s`,async outcome=>{
+  const x=await open(section,language)
+  const csv=(disabled:boolean)=>{
+   if(section==='detections')expect(x.q.getByRole<HTMLButtonElement>('button',{name:tr?'CSV olarak dışa aktar':'Export CSV'}).disabled).toBe(disabled)
+  }
+  await x.reply(0,page(records(n,'batch A')))
+  fireEvent.change(x.q.getByRole('textbox'),{target:{value:'batch'}})
+  next(x);if(n===60)next(x)
+  const start=n===32?26:51
+  slice(x,start,n,'batch A');csv(false)
+  const hold=()=>{
+   x.refresh()
+   expect(scope(x,[n,n],true)).toContain(refreshing)
+   expect(x.panel.querySelector('table,nav,.ops-board,[data-case-trigger],[data-finding-trigger]')).toBeNull()
+   csv(true)
+  }
+  hold()
+  if(outcome!=='success'){
+   if(outcome==='503')await x.reply(1,{},503)
+   else await x.reply(1,{items:null})
+   x.error();slice(x,start,n,'batch A');scope(x,[n,n],true);csv(true)
+   hold()
+  }
+  const index=outcome==='success'?1:2
+  await x.reply(index,page(records(n,'batch B')))
+  slice(x,start,n,'batch B');scope(x,[n,n]);csv(false)
+  expect(x.q.queryByRole('alert')).toBeNull();x.check(index+1)
+ })
+ it(prefix+'page position clamps permanently on shrink, resets on filter and confirmed empty',async()=>{
+  const x=await open(section,language)
+  await x.reply(0,page(records(60)))
+  next(x);next(x);slice(x,51,60)
+  x.refresh();await x.reply(1,page(records(32)));slice(x,26,32)
+  x.refresh();await x.reply(2,page(records(60)));slice(x,26,60)
+  const filter=x.q.getAllByRole('combobox')[0]
+  fireEvent.change(filter,{target:{value:section==='cases'?'investigating':'high'}})
+  slice(x,1,32);scope(x,[60,32])
+  next(x);x.refresh()
+  fireEvent.change(filter,{target:{value:''}})
+  await x.reply(3,page(records(60)));slice(x,1,60)
+  next(x);x.refresh();await x.reply(4,page([]))
+  x.empty();scope(x,[0,0]);expect(x.q.queryByRole('navigation')).toBeNull()
+  x.refresh();await x.reply(5,page(records(60)));slice(x,1,60);x.check(6)
+ })
+ if(section==='detections')it(prefix+'page position stays clamped after a silent shrink and regrowth',async()=>{
+  const x=await open(section,language)
+  await x.reply(0,page(records(60)))
+  next(x);next(x)
+  act(()=>vi.advanceTimersByTime(5000))
+  slice(x,51,60);scope(x,[60,60],true)
+  await x.reply(1,page(records(32)));slice(x,26,32)
+  act(()=>vi.advanceTimersByTime(5000))
+  await x.reply(2,page(records(60)));slice(x,26,60);x.check(3)
+ })
  it(prefix+'counts the whole loaded page across local slices, even when the pager disappears',async()=>{
   const x=await open(section,language)
   const items=Array.from({length:100},(_,i)=>({...row(i),id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),
