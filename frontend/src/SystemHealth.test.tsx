@@ -10,7 +10,7 @@ afterEach(() => {
 const healthy = {
   sensors: { online: 2, silent: [] },
   connectors: [
-    { name: 'azure-prod', provider: 'azure_activity', status: 'idle', healthy: true, enabled: true, last_success_at: null, last_error: null },
+    { name: 'azure-prod', provider: 'azure_activity', status: 'healthy', healthy: true, enabled: true, last_success_at: '2026-11-14T10:00:00Z', last_error: null },
   ],
   notifications: { enabled_channels: 1, pending: 0, failed_24h: 0 },
 }

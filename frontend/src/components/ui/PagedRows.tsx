@@ -3,10 +3,17 @@ import type { Language } from '../../i18n'
 
 export const PAGE_SIZE = 25
 
-export function PagedRows<T>({items,language,children}:{items:T[];language:Language;children:(rows:T[])=>ReactNode}) {
+export function PagedRows<T>({items,language,children,manualRefresh}:{
+  items:T[];language:Language;children:(rows:T[])=>ReactNode
+  manualRefresh?:'pending'|'idle'
+}) {
   const [index,setIndex]=useState(0)
   const last=Math.max(0,Math.ceil(items.length/PAGE_SIZE)-1)
   const page=Math.min(index,last)
+  // Opted-in lists keep their position without rendering stale rows or controls.
+  if(manualRefresh==='pending')return null
+  // Remember the smaller page so later growth cannot revive an out-of-range index.
+  if(manualRefresh==='idle'&&index>last)setIndex(last)
   const start=page*PAGE_SIZE
   const tr=language==='tr'
   return <>
