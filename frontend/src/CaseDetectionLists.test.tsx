@@ -199,6 +199,67 @@ for(const section of ['cases','detections'] as const)for(const language of ['tr'
   title:label+' '+(i+1),severity:i<32?'high':'low',status:i<32?'investigating':'resolved',
  }))
  const next=(x:Awaited<ReturnType<typeof open>>)=>fireEvent.click(x.q.getByRole('button',{name:tr?'Sonraki':'Next'}))
+ const firstId='00000000-0000-4000-8000-0000000000ab'
+ const badRows:[string,Record<string,unknown>][]=[
+  ['missing id',{id:undefined}],['empty id',{id:''}],['blank id',{id:'  '}],
+  ['numeric id',{id:7}],['null id',{id:null}],['duplicate id',{id:firstId}],
+  ['same UUID in upper case',{id:firstId.toUpperCase()}],
+  ['numeric severity',{severity:3}],['null severity',{severity:null}],
+  ['object title',{title:{text:'bad'}}],['boolean title',{title:false}],
+ ]
+ for(const phase of ['first','refresh'] as const)it.each(badRows)(prefix+`row guard rejects %s on ${phase} GET without accepting partial data`,async(_,bad)=>{
+  const x=await open(section,language)
+  const retained=phase==='refresh'
+  if(retained){
+   await x.reply(0,page([row(2),row(1)]))
+   x.refresh()
+  }
+  const mixed=[{...row(4),id:firstId},{...row(5),...bad},row(6)]
+  const index=retained?1:0
+  await x.reply(index,retained?mixed:page(mixed))
+  expect(x.rows()).toEqual(retained?['Synthetic row 2','Synthetic row 1']:[])
+  x.error()
+  if(retained){
+   expect(x.q.getByRole('alert').textContent).toContain(tr?'Son doğrulanan':'Last confirmed')
+   scope(x,[2,2],true)
+  }else scope(x)
+  if(section==='detections')expect(x.q.getByRole<HTMLButtonElement>('button',{name:tr?'CSV olarak dışa aktar':'Export CSV'}).disabled).toBe(true)
+  x.refresh();await x.reply(index+1,{items:[row(3)]})
+  expect(x.rows()).toEqual(['Synthetic row 3'])
+  expect(x.q.queryByRole('alert')).toBeNull();scope(x,[1,1])
+  expect(location.hash).toBe('#/'+section);x.check(index+2)
+ })
+ it(prefix+'row guard keeps equal titles distinct, nullable fields, order and confirmed zero',async()=>{
+  const x=await open(section,language)
+  const entry=(n:number)=>({...row(n),title:'Same title',assigned_to:null,rule_id:null,rule_version:null,
+   model_version:null,score:null,score_kind:null,summary:'Marker '+n,correlation_reason:'Marker '+n})
+  const markers=()=>Array.from(x.panel.querySelectorAll('tbody tr'),r=>r.querySelector('small')?.textContent)
+  await x.reply(0,[entry(2),entry(1)])
+  expect(x.rows()).toEqual(['Same title','Same title'])
+  expect(markers()).toEqual(['Marker 2','Marker 1'])
+  const search=x.q.getByRole('textbox')
+  for(const n of [1,2]){
+   fireEvent.change(search,{target:{value:row(n).id}})
+   expect(markers()).toEqual(['Marker '+n]);scope(x,[2,1])
+  }
+  fireEvent.change(search,{target:{value:''}})
+  x.refresh();await x.reply(1,page([entry(1),entry(2)]))
+  expect(markers()).toEqual(['Marker 1','Marker 2'])
+  x.refresh();await x.reply(2,[]);x.empty();scope(x,[0,0])
+  expect(location.hash).toBe('#/'+section);x.check(3)
+ })
+ it(prefix+'row guard rejects a duplicate across slices and retains the second page',async()=>{
+  const x=await open(section,language)
+  const healthy=records(32)
+  await x.reply(0,page(healthy));next(x)
+  const mixed=records(32,'replacement')
+  mixed[31].id=mixed[0].id
+  x.refresh();await x.reply(1,page(mixed))
+  expect(x.rows()).toEqual(healthy.slice(25).map(r=>r.title))
+  x.error();scope(x,[32,32],true)
+  x.refresh();await x.reply(2,page(records(32,'fresh')))
+  expect(x.rows()[0]).toBe('fresh 26');scope(x,[32,32]);x.check(3)
+ })
  const slice=(x:Awaited<ReturnType<typeof open>>,start:number,n:number,label='batch')=>{
   const end=Math.min(start+24,n)
   const nav=x.q.getByRole('navigation',{name:tr?'Yüklenen satırlar':'Loaded rows'})
