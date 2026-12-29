@@ -387,16 +387,34 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
  const tr=uiLanguage==='tr'
  const refreshing=listPhase==='refreshing'
  const detectionExportBlocked=section==='Detections'&&(loading||listPhase!=='idle'||listFailed)
- const listEmpty=()=>{
+ // Even a confirmed empty page replaces the initial array. A failed first read never does.
+ const [initialItems]=useState(items)
+ const listScope=()=>{
   const cases=section==='Cases'
   const scope=items.length
    ?(tr?`Yüklenen ${cases?'vakalar':'bulgular'} arasında arama ve filtrelerle eşleşme yok.`
         :`No loaded ${cases?'cases':'findings'} match the current search and filters.`)
    :(tr?`Bu sorguda ${cases?'vaka':'bulgu'} bulunamadı.`
         :`No ${cases?'cases':'findings'} returned for this query.`)
-  return <div role="status" aria-busy={refreshing}>
-   <Empty text={scope+(tr?' Boş sonuç, tehdit olmadığı anlamına gelmez.':' An empty result does not rule out threats.')}/>
-  </div>
+  const pending=loading||refreshing
+  const counts=items===initialItems
+   ?(tr?'Sayılar kullanılamıyor.':'Counts unavailable.')
+   :(pending||listFailed?(tr?'Sayılar önceki yüklemeye ait. ':'Counts are from the previous load. '):'')
+    +(tr?`Yüklenen ${items.length} · Eşleşen ${filtered.length}`:`Loaded ${items.length} · Matched ${filtered.length}`)
+  return <>
+   <p id="list-scope-note" className="field-hint" style={{margin:'8px 15px 4px'}}>
+    {tr?'İlk 100 kayda kadar yüklenir. Arama ve filtreler yalnızca yüklenen kayıtlara uygulanır. Sunucu toplamı bilinmiyor.'
+       :'Up to the first 100 records are loaded. Search and filters apply only to loaded records. Server total unknown.'}
+   </p>
+   <div role="status" aria-label={tr?'Liste kapsamı':'List scope'} aria-describedby="list-scope-note"
+     aria-atomic="true" aria-busy={refreshing&&!loading}>
+    <div style={{margin:'4px 15px 8px'}}>
+     {pending&&(refreshing?(tr?'Liste yenileniyor… ':'Refreshing list… '):tr?'Yükleniyor… ':`Loading ${section.toLowerCase()}… `)}
+     {counts}
+    </div>
+    {!pending&&!listFailed&&!filtered.length&&<Empty text={scope+(tr?' Boş sonuç, tehdit olmadığı anlamına gelmez.':' An empty result does not rule out threats.')}/>}
+   </div>
+  </>
  }
  const pageKey=JSON.stringify([query,severityFilter,typeFilter,hostFilter,sourceFilter,statusFilter,priorityFilter,priorityFirst,range])
  const exportFiltered=()=>{const isEvent=section==='Events';const headers=isEvent?['Source','Event','Event code','Severity','Device','Source IP','Source port','Destination IP','Destination port','Protocol','Program','Parent program','Username','Time']:['Finding','Severity','Kind','Rule','Created','Summary','Source IP','Device'];const rows=filtered.map(item=>isEvent?[eventSourceLabel(item),eventLabel(item.event_type),item.event_type,t(item.severity?.toUpperCase()||''),item.host_id,item.src_ip,item.src_port,item.dst_ip,item.dst_port,item.attributes?.protocol,item.attributes?.process_name,item.attributes?.parent_process_name,item.attributes?.username,date(item.event_time)]:[item.title,t(item.severity?.toUpperCase()||''),item.detector_kind,item.rule_id,date(item.created_at),item.summary,item.evidence?.src_ip,item.evidence?.host_id]);const cell=(value:unknown)=>`"${safeCell(value).replace(/"/g,'""')}"`;const csv='\ufeff'+[headers.map(t),...rows].map(row=>row.map(cell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download=`sentinelai-${section.toLowerCase()}-${new Date().toISOString().slice(0,10)}.csv`;link.click();URL.revokeObjectURL(url)};const mutate=user.roles.includes('administrator')||user.roles.includes('analyst');const canManageRules=user.roles.includes('administrator');async function exportReport(){try{const blob=await download('/reports/summary?format=csv');const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sentinelai-summary.csv';a.click();URL.revokeObjectURL(a.href)}catch(x){setError(x instanceof Error?x.message:'Export failed')}}return <div className="content"><Heading eyebrow={ey} title={title} desc={desc} action={section==='Audit'?<button className="secondary" onClick={()=>void exportReport()}><ArrowDownToLine size={15}/> {t('Export summary')}</button>:undefined}/>{section==='Audit'&&user.roles.some(role=>role==='administrator'||role==='auditor')&&<SignInSecurity language={uiLanguage} setError={setError} apiRequest={api}/>}{section==='Audit'&&user.roles.some(role=>role==='administrator'||role==='auditor')&&<AuditIntegrity language={uiLanguage} setError={setError} apiRequest={api}/>}{section==='Audit'&&user.roles.includes('administrator')&&<AuditSinks language={uiLanguage} setError={setError}/>}<section className="panel data-panel"><div className="toolbar"><div className="toolbar-filters"><div className="search"><Search size={15}/><input aria-label={t(`Search ${section.toLowerCase()}…`)} placeholder={t(`Search ${section.toLowerCase()}…`)} value={query} maxLength={section==='Events'?200:undefined} onChange={x=>setQuery(x.target.value)}/></div>{(section==='Events'||section==='Detections'||section==='Cases')&&<div className="filter-selects">{(section==='Events'||section==='Detections')&&<select aria-label={t('Filter by severity')} value={severityFilter} onChange={e=>setSeverityFilter(e.target.value)}><option value="">{t('All severities')}</option>{['informational','low','medium','high','critical'].map(level=><option key={level} value={level}>{t(level.toUpperCase())}</option>)}</select>}{section==='Cases'&&<><select aria-label={t('Filter by status')} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">{t('All statuses')}</option>{['new','investigating','resolved','false-positive'].map(status=><option key={status} value={status}>{t(status)}</option>)}</select><select aria-label={t('Filter by priority')} value={priorityFilter} onChange={e=>setPriorityFilter(e.target.value)}><option value="">{t('All priorities')}</option>{['p1','p2','p3','p4'].map(priority=><option key={priority} value={priority}>{priority.toUpperCase()}</option>)}</select></>}{section==='Events'&&<><select aria-label={t('Filter by source')} value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}><option value=''>{t('All sources')}</option>{['Windows endpoint','Network','AWS CloudTrail','Azure Activity','Microsoft Entra','Imported telemetry'].map(source=><option key={source} value={source}>{t(source)}</option>)}</select><select aria-label={t('Filter by event type')} value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}><option value="">{t('All event types')}</option>{[...new Set([typeFilter,...items.map(item=>item.event_type)].filter(Boolean))].sort().map(type=><option key={type} value={type}>{eventLabel(type)}</option>)}</select><select aria-label={t('Filter by device')} value={hostFilter} onChange={e=>setHostFilter(e.target.value)}><option value="">{t('All devices')}</option>{[...new Set([hostFilter,...items.map(item=>item.host_id)].filter(Boolean))].sort().map(host=><option key={host} value={host}>{host}</option>)}</select>
@@ -415,6 +433,7 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
  </label>}{(section==='Events'||section==='Detections')&&<button className="secondary export-csv" onClick={exportFiltered}
    aria-describedby={section==='Detections'?'detection-csv-scope':undefined}
    disabled={!filtered.length||detectionExportBlocked||(section==='Events'&&(loading||pendingFilter||listFailed||!snapshot))}><ArrowDownToLine size={14}/>{t('Export CSV')}</button>}<button className="icon-button" aria-label={t('Refresh')} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div>
+ {resultList&&listScope()}
  {section==='Detections'&&<p id="detection-csv-scope" className="field-hint" style={{margin:'8px 15px'}}>
   {tr?'CSV yalnızca yüklenen ve filtrelerle eşleşen satırları içerir. Yenileme sürerken veya başarısız olursa eski satırlar dışa aktarılamaz.'
      :'CSV includes only loaded rows that match the filters. Previous rows cannot be exported during a refresh or after a failed refresh.'}
@@ -432,10 +451,11 @@ function DataView({section,user,setError}:{section:Section;user:User;setError:(s
  />}{!pendingFilter&&!loading&&listFailed&&(section==='Events'||section==='Cases'||section==='Detections')&&<p role="alert" className="field-error">
   {uiLanguage==='tr'?'Liste güncellenemedi. Yenile düğmesiyle tekrar deneyin.':'Could not update the list. Use Refresh to try again.'}
   {resultList&&filtered.length>0&&(tr?' Son doğrulanan satırlar gösteriliyor.':' Last confirmed rows are shown.')}
- </p>}{!pendingFilter&&!loading&&!listFailed&&(section==="Events"||section==="Cases")&&<Board key={section} rows={filtered} events={section==="Events"} tr={uiLanguage==="tr"} roles={user.roles} actor={user.id} inspect={setSelected}/>}{pendingFilter?null:loading?<div role="status" className="loading-lines">
-   {refreshing?(tr?'Liste yenileniyor…':'Refreshing list…'):tr?'Yükleniyor…':`Loading ${section.toLowerCase()}…`}
-  </div>:listFailed&&!filtered.length&&(section==='Events'||resultList)?null:!filtered.length
-   ?resultList?listEmpty():<Empty text={`No ${section.toLowerCase()} found.`}/>
+ </p>}{!pendingFilter&&!loading&&!listFailed&&(section==="Events"||section==="Cases")&&<Board key={section} rows={filtered} events={section==="Events"} tr={uiLanguage==="tr"} roles={user.roles} actor={user.id} inspect={setSelected}/>}
+ {pendingFilter||(resultList&&(loading||!filtered.length))?null:loading?<div role="status" className="loading-lines">
+   {tr?'Yükleniyor…':`Loading ${section.toLowerCase()}…`}
+  </div>:listFailed&&!filtered.length&&section==='Events'?null:!filtered.length
+   ?<Empty text={`No ${section.toLowerCase()} found.`}/>
    :<PagedRows key={pageKey} items={filtered} language={uiLanguage}>{visible=><div className="table-wrap" aria-busy={resultList?refreshing:undefined}><table><thead><tr>{columns(section).filter(c=>!hidden.includes(c)).map(x=><th key={x} title={section==='Events'&&x==='CONNECTION STARTED BY'?t('The device or address where the connection began.'):section==='Events'&&x==='CONTACTED ADDRESS'?t('The address the device tried to reach.'):undefined}>{t(x)}</th>)}</tr></thead><tbody>{visible.map((r,i)=><tr className="clickable" data-arrival={section==="Events"&&arrivals.has(r.id??r.event_id)||undefined} key={r.id??r.event_id??i} tabIndex={section==='Events'&&hidden.includes('WHAT HAPPENED')?0:undefined} onKeyDown={event=>{if(section==='Events'&&hidden.includes('WHAT HAPPENED')&&event.target===event.currentTarget&&(event.key==='Enter'||event.key===' ')){event.preventDefault();setSelected(r)}}} onClick={event=>{
   if(section==='Events'){const trigger=event.currentTarget.querySelector<HTMLButtonElement>('[data-event-trigger]');(trigger??event.currentTarget).focus()}
   if(section==='Rules')event.currentTarget.querySelector<HTMLButtonElement>('[data-preview]')?.focus()
