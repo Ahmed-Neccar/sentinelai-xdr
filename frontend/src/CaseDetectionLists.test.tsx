@@ -13,7 +13,7 @@ vi.mock('./services/http',async original=>{
 })
 
 afterEach(()=>{
- cleanup();vi.useRealTimers();vi.unstubAllGlobals();localStorage.clear()
+ cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();localStorage.clear()
  history.replaceState(null,'','#/');setAccessToken('');setHttpLanguage('en')
 })
 
@@ -165,5 +165,91 @@ for(const section of ['cases','detections'] as const)for(const language of ['en'
   expect(x.rows()).toEqual(['Synthetic row 1'])
   act(()=>vi.advanceTimersByTime(5000));x.error()
   await x.reply(2,page([]));x.empty();x.check(3)
+ })
+}
+
+async function openExport(language:'en'|'tr'){
+ const files:string[]=[]
+ const create=vi.fn(()=>'blob:fixture'),revoke=vi.fn()
+ vi.stubGlobal('Blob',class {constructor(parts:BlobPart[]){files.push(parts.join(''))}})
+ vi.stubGlobal('URL',class extends URL {static createObjectURL=create;static revokeObjectURL=revoke})
+ const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{})
+ const x=await open('detections',language)
+ const button=()=>x.q.getByRole<HTMLButtonElement>('button',{name:language==='tr'?'CSV olarak dışa aktar':'Export CSV'})
+ const blocked=()=>{
+  const count=files.length
+  const csv=button()
+  csv.click()
+  expect.soft(csv.disabled).toBe(true)
+  expect.soft(files).toHaveLength(count)
+  expect.soft(create).toHaveBeenCalledTimes(count)
+  expect.soft(click).toHaveBeenCalledTimes(count)
+  expect.soft(revoke).toHaveBeenCalledTimes(count)
+ }
+ const read=()=>{
+  const count=files.length
+  expect(button().disabled).toBe(false)
+  button().click()
+  expect(files).toHaveLength(count+1)
+  expect(create).toHaveBeenCalledTimes(count+1)
+  expect(click).toHaveBeenCalledTimes(count+1)
+  expect(revoke).toHaveBeenCalledWith('blob:fixture')
+  return files[count].split('\r\n')
+ }
+ return {...x,button,blocked,read}
+}
+
+for(const lang of ['en','tr'] as const){
+ for(const mode of ['manual','poll'] as const){
+  it.each([503,200])(`detections CSV ${lang} blocks ${mode} refresh while pending and after %i with invalid items`,async status=>{
+   const x=await openExport(lang)
+   x.blocked()
+   await x.reply(0,page([row(1)]))
+   expect(x.read()[1]).toContain('Synthetic row 1')
+   if(mode==='manual')x.refresh()
+   else act(()=>vi.advanceTimersByTime(5000))
+   x.check(2)
+   if(mode==='poll')expect(x.rows()).toEqual(['Synthetic row 1'])
+   x.blocked()
+   await x.reply(1,{items:null},status)
+   x.error();expect(x.rows()).toEqual(['Synthetic row 1'])
+   x.blocked()
+   x.refresh();x.blocked()
+   await x.reply(2,page([row(2)]))
+   expect(x.q.queryByRole('alert')).toBeNull()
+   const fresh=x.read()
+   expect(fresh).toHaveLength(2)
+   expect(fresh[1]).toContain('Synthetic row 2')
+   expect(fresh.join('')).not.toContain('Synthetic row 1')
+   x.check(3)
+  })
+ }
+ it(`detections CSV ${lang} keeps filtered order, locale and literal cells and blocks empty results`,async()=>{
+  const x=await openExport(lang)
+  await x.reply(0,[row(1),{...row(2),severity:'critical',summary:'=sample "text"'},{...row(3),title:'Other'}])
+  const search=x.q.getByRole('textbox')
+  fireEvent.change(search,{target:{value:'absent'}})
+  x.empty(true);x.blocked()
+  fireEvent.change(search,{target:{value:'Synthetic row'}})
+  fireEvent.change(x.q.getAllByRole('combobox')[1],{target:{value:'priority'}})
+  expect(x.rows()).toEqual(['Synthetic row 2','Synthetic row 1'])
+  const lines=x.read()
+  expect(lines).toHaveLength(3)
+  expect(lines[0]).toContain(lang==='tr'?'\ufeff"Bulgu"':'\ufeff"Finding"')
+  expect(lines[1]).toContain(lang==='tr'?'"Synthetic row 2","KRİTİK"':'"Synthetic row 2","CRITICAL"')
+  expect(lines[1]).toContain(`"'=sample ""text"""`)
+  expect(lines[2]).toContain('Synthetic row 1')
+  x.refresh();await x.reply(1,[])
+  x.empty();x.blocked();x.check(2)
+ })
+ it(`detections CSV ${lang} explains scope and stale rows on the button`,async()=>{
+  const x=await openExport(lang)
+  await x.reply(0,[row(1)])
+  x.refresh();await x.reply(1,{},503)
+  const note=x.q.getByText(lang==='tr'?/CSV yalnızca yüklenen ve filtrelerle eşleşen satırları/:/CSV includes only loaded rows that match the filters/)
+  expect(note.textContent).toContain(lang==='tr'?'eski satırlar dışa aktarılamaz':'Previous rows cannot be exported')
+  expect(note.id).toBeTruthy()
+  expect(x.button().getAttribute('aria-describedby')).toBe(note.id)
+  x.check(2)
  })
 }
