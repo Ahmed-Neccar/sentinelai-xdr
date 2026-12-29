@@ -62,9 +62,9 @@ function AdminLicense({tr,request}:Props){
       const data=await request('/commercial/license',{method:'POST',body:JSON.stringify({
         body:values.get('body'),signature:values.get('signature')
       })})
-      if(!valid(data))throw Error()
+      const displayed=licenseForDisplay(data)
       form.reset()
-      setLicense(data)
+      setLicense(displayed)
       setState('saved')
     }catch{
       setLicense(undefined)
