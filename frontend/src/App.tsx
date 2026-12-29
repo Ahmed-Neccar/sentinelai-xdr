@@ -183,8 +183,16 @@ function Workspace({section,user,setError,busy,setBusy,setSection,apiRequest,lan
 function Heading({eyebrow,title,desc,action}:{eyebrow:string;title:string;desc:string;action?:React.ReactNode}){return <div className="heading"><div><div className="eyebrow">{t(eyebrow)}</div><h1>{t(title)}</h1><p>{t(desc)}</p></div>{action}</div>}
 function Empty({text}:{text:string}){return <div className="empty"><div><Search size={18}/></div><p>{t(text)}</p></div>}
 function Ingestion({setError,busy,setBusy}:{setError:(s:string)=>void;busy:boolean;setBusy:(b:boolean)=>void}){
- const [page,setPage]=useState<Page<Row>|null>(null)
+ const [{page,delayed},setHistory]=useState<{page:Page<Row>|null;delayed:boolean}>({page:null,delayed:false})
  const [pending,setPending]=useState(true),[failed,setFailed]=useState(false)
+ useEffect(()=>{
+   if(!page||failed)return
+   // Three polling intervals without a confirmed result. A slow read may still succeed.
+   const timer=window.setTimeout(()=>{
+     setHistory(current=>current.page===page?{page,delayed:true}:current)
+   },15000)
+   return ()=>window.clearTimeout(timer)
+ },[page,failed])
  const [adapter,setAdapter]=useState('generic_json'),[file,setFile]=useState<File|null>(null)
  const active=useRef<symbol>()
  const load=useCallback(async(silent=false)=>{
@@ -196,7 +204,7 @@ function Ingestion({setError,busy,setBusy}:{setError:(s:string)=>void;busy:boole
      if(active.current!==request)return
      if(!Array.isArray(next?.items)||!Number.isSafeInteger(next.total)||next.total<next.items.length||
         (!next.items.length&&next.total!==0))throw Error('Invalid ingestion jobs page')
-     setPage(next)
+     setHistory({page:next,delayed:false})
      setFailed(false)
    }catch{
      if(active.current===request)setFailed(true)
@@ -225,9 +233,11 @@ function Ingestion({setError,busy,setBusy}:{setError:(s:string)=>void;busy:boole
      {pending?<p className="muted-note">{page
        ?(tr?'İçe aktarma görevleri yenileniyor…':'Refreshing ingestion jobs…')
        :(tr?'İçe aktarma görevleri yükleniyor…':'Loading ingestion jobs…')}</p>
-       :page&&!failed&&!jobs.length?<Empty text={t('No ingestion jobs yet.')}/>:null}
+       :page&&!failed&&!delayed&&!jobs.length?<Empty text={t('No ingestion jobs yet.')}/>:null}
    </div>
-   {failed&&(page||!pending)&&<p role="alert" className="field-error">{page
+   {(failed||delayed)&&(page||!pending)&&<p role="alert" className="field-error">{delayed&&!failed
+     ?(tr?'Yenileme gecikti. Liste güncel olmayabilir. Yenile düğmesiyle tekrar deneyin.':'Refresh is delayed. The list may be out of date. Use Refresh to try again.')
+     :page
      ?(tr?'İçe aktarma görevleri yenilenemedi. Son başarılı sonuç gösteriliyor.':'Could not refresh ingestion jobs. The last successful result is shown.')
      :(tr?'İçe aktarma görevleri alınamadı. Yenile düğmesiyle tekrar deneyin.':'Could not load ingestion jobs. Use Refresh to try again.')}
      {page&&!jobs.length&&(tr?' Önceki listede görev yoktu.':' The previous list was empty.')}
