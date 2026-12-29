@@ -199,3 +199,63 @@ for(const locale of ['en','tr'] as const){
   check(3)
  })
 }
+
+// Synthetic HTTP 200 pages with a valid prefix and one malformed row.
+const incoming={...jobs[30],original_filename:'new-queued.json',status:'queued',stats:{}}
+const jobPage=(...items:unknown[])=>Response.json({items,page:1,page_size:30,total:items.length})
+const filenames=(q:Awaited<ReturnType<typeof open>>['q'])=>{
+ const table=q.queryByRole('table')
+ return table?[...table.querySelectorAll('tbody tr')].map(row=>row.firstElementChild?.textContent):[]
+}
+
+for(const locale of ['en','tr'] as const){
+ for(const retained of [false,true]){
+  it.each([
+   {kind:'null row',bad:null},
+   {kind:'missing filename',bad:{...jobs[1],original_filename:undefined}},
+  ])(locale+(retained?' refresh':' initial')+' rejects a mixed page with $kind and recovers by GET',async({bad})=>{
+   const {q,t,respond,refresh,check}=await open(locale)
+   const expected=retained?jobs.slice(0,30).map(job=>job.original_filename):[]
+   let index=0
+   if(retained){
+    await respond(index++,page(jobs))
+    expect(filenames(q)).toEqual(expected)
+    refresh()
+   }
+   await respond(index++,jobPage(incoming,bad))
+   expect.soft(q.queryByRole('alert')?.textContent??'').toContain(retained?t.stale:t.failed)
+   expect(q.queryByText(t.empty)).toBeNull()
+   expect.soft(q.queryByText(incoming.original_filename)).toBeNull()
+   expect(filenames(q)).toEqual(expected)
+   expect(!!q.queryByText(t.limit)).toBe(retained)
+   if(!retained)expect(q.queryByRole('table')).toBeNull()
+   refresh()
+   expect(filenames(q)).toEqual(expected)
+   await respond(index++,jobPage(incoming,{...jobs[0],started_at:jobs[0].created_at}))
+   expect(q.queryByRole('alert')).toBeNull()
+   expect(q.queryByText(t.limit)).toBeNull()
+   expect(filenames(q)).toEqual([incoming.original_filename,jobs[0].original_filename])
+   check(index)
+  })
+ }
+ it(locale+' rejects invalid display fields without replacing the last confirmed rows',async()=>{
+  const {q,t,respond,refresh,check}=await open(locale)
+  await respond(0,page([jobs[0]]))
+  let index=1
+  for(const patch of [
+   {id:incoming.id},{id:' '},{id:'invalid'},{original_filename:{}},{adapter:[]},{status:' '},
+   {created_at:'invalid'},{started_at:42},{stats:null},{stats:[]},
+   {stats:{accepted:{}}},{stats:{quarantined:-1}},{stats:{accepted:1.5}},
+  ]){
+   refresh()
+   await respond(index++,jobPage(incoming,{...jobs[1],...patch}))
+   expect(q.queryByRole('alert')?.textContent??'',JSON.stringify(patch)).toContain(t.stale)
+   expect(filenames(q)).toEqual([jobs[0].original_filename])
+  }
+  refresh()
+  await respond(index++,page([]))
+  expect(q.queryByRole('alert')).toBeNull()
+  expect(q.getByText(t.empty)).toBeTruthy()
+  check(index)
+ })
+}
