@@ -12,11 +12,21 @@ export default function SummaryReports({tr,roles}:{tr:boolean,roles:string[]}){
     setBusy(true)
     setFailed(false)
     try{
-      const summary=await api<Record<string,number>>('/reports/summary')
+      const summary=await api<Record<string,unknown>>('/reports/summary')
+      const distribution=summary.severity_distribution
+      if(distribution!==undefined){
+        if(!distribution||typeof distribution!=='object'||Array.isArray(distribution))throw Error()
+        let total=0
+        for(const count of Object.values(distribution)){
+          if(typeof count!=='number'||!Number.isSafeInteger(count)||count<0)throw Error()
+          total+=count
+        }
+        if(total!==summary.detection_count)throw Error()
+      }
       const labels=[['event_count',t('Events','Olaylar')],['detection_count',t('Detections','Tespitler')],['open_cases',t('Open cases','Açık vakalar')]]
       const rows=labels.map(([key,label])=>{
         const value=summary[key]
-        if(!Number.isSafeInteger(value)||value<0)throw Error()
+        if(typeof value!=='number'||!Number.isSafeInteger(value)||value<0)throw Error()
         return [label,String(value)]
       })
       report([[t('Metric','Ölçüm'),t('Value','Değer')],...rows,

@@ -6,10 +6,29 @@ import { hashForDetection } from '../../app/router'
 import { normalizeSeverity, SEVERITY_COLOR, SEVERITY_ORDER } from '../../design/severity'
 import { translate, type Language } from '../../i18n'
 
-type Finding = {id:string; title:string; severity:string; created_at:string; summary?:string; mitre?:unknown[]}
+type Finding = {id:string; title:string; severity:string; created_at:string; summary?:string|null; mitre?:unknown[]|null}
 type Snapshot = {scope:string; items:Finding[]; unread:string[]; updated:number; failed:boolean}
 const empty: Snapshot = {scope:'', items:[], unread:[], updated:0, failed:false}
 const priority = (item:Finding) => ['critical','high'].includes(normalizeSeverity(item.severity))
+
+const record = (value:unknown): value is Record<string,unknown> => !!value && typeof value==='object' && !Array.isArray(value)
+function isFinding(row:unknown): row is Finding {
+  if (!record(row) || typeof row.id!=='string' || !row.id.trim() || typeof row.title!=='string' ||
+      typeof row.severity!=='string' || !(SEVERITY_ORDER as string[]).includes(row.severity.toLowerCase()) ||
+      typeof row.created_at!=='string' || !Number.isFinite(Date.parse(row.created_at))) return false
+  if (row.summary!=null && typeof row.summary!=='string') return false
+  if (row.mitre!=null && (!Array.isArray(row.mitre) || !row.mitre.every(item =>
+    typeof item==='string' || (record(item) && ['tactic','technique','technique_id','id','name','justification'].every(
+      key => item[key]==null || typeof item[key]==='string'
+    ))))) return false
+  return true
+}
+function findingPage(value:unknown): Finding[] {
+  if (!record(value) || !Array.isArray(value.items) || value.items.length>30 || !value.items.every(isFinding) ||
+      new Set(value.items.map(row=>row.id)).size!==value.items.length) throw Error('Invalid alarm feed')
+  return value.items
+}
+
 
 export function useAlarmFeed(scope:string) {
   const sound = useAlarmSound(scope)
@@ -25,8 +44,9 @@ export function useAlarmFeed(scope:string) {
       cycle = new AbortController()
       const signal = AbortSignal.any([cycle.signal,AbortSignal.timeout(12000)])
       const current = cycle
-      api<{items:Finding[]}>('/detections?page_size=30',{signal}).then(({items}) => {
+      api<unknown>('/detections?page_size=30',{signal}).then(value => {
         if (current.signal.aborted) return
+        const items = findingPage(value)
         const arrivals = items.filter(row => !initial && priority(row) && !seen.has(row.id))
         const incoming = arrivals.map(row => row.id)
         if (arrivals.length) play(arrivals.some(row => normalizeSeverity(row.severity) === 'critical') ? 'critical' : 'high')
