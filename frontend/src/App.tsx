@@ -204,6 +204,20 @@ function Ingestion({setError,busy,setBusy}:{setError:(s:string)=>void;busy:boole
      if(active.current!==request)return
      if(!Array.isArray(next?.items)||!Number.isSafeInteger(next.total)||next.total<next.items.length||
         (!next.items.length&&next.total!==0))throw Error('Invalid ingestion jobs page')
+     // Validate the whole page before replacing the last confirmed rows and total.
+     const ids=new Set<string>()
+     const timestamp=(value:unknown)=>typeof value==='string'&&Number.isFinite(Date.parse(value))
+     for(const job of next.items){
+       if(!job||typeof job.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(job.id)||
+          ids.has(job.id.toLowerCase()))throw Error('Invalid ingestion job ID')
+       ids.add(job.id.toLowerCase())
+       if(![job.original_filename,job.adapter,job.status].every(v=>typeof v==='string'&&v.trim())||
+          !timestamp(job.created_at)||(job.started_at!=null&&!timestamp(job.started_at)))throw Error('Invalid ingestion job')
+       const stats=job.stats
+       if(!stats||typeof stats!=='object'||Array.isArray(stats)||
+          ![stats.accepted,stats.quarantined].every(n=>n===undefined||(Number.isSafeInteger(n)&&n>=0)))
+         throw Error('Invalid ingestion job statistics')
+     }
      setHistory({page:next,delayed:false})
      setFailed(false)
    }catch{
