@@ -10,6 +10,10 @@ Each role checks current origin/master, its own local changes, open Issues and P
 
 Every result must identify the same proposed release commit or be rerun against it. Use synthetic data and isolated services. A missing measurement is pending.
 
+**EN** · Only simulated responses count in the first demo and controlled pilot. A proposal or approval is a workflow stage. If the audit record lacks the simulation outcome, mark it **PENDING**. Earlier trials on one lab computer fall outside the pilot.
+
+**TR** · İlk demoda ve kontrollü pilotta yalnızca müdahale simülasyonları değerlendirilir. Öneri ve onay birer iş akışı aşamasıdır. Denetim kaydında simülasyonun sonucu yoksa **PENDING** olarak işaretleyin. Daha önce tek bir laboratuvar bilgisayarında yapılan denemeler pilot kapsamı dışındadır.
+
 | Gate | Evidence required |
 | --- | --- |
 | Installation and recovery | Clean start and migrations succeed. Restore a synthetic backup into a second disposable target. Counts and sampled identifiers match. Record rollback steps. |
