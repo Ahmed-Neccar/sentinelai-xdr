@@ -12,6 +12,24 @@ The bounded Network discovery utility now attempts ARP host discovery on directl
 
 All existing import adapters and live Windows event batches now pass through a shared `NormalizedEventV1` validator before persistence. It enforces timestamp, IP/port, severity, identifier length, and schema-version constraints and quarantines an invalid row without echoing its values. See `docs/EVENT_SCHEMA.md`. This is a versioned SentinelAI envelope with documented ECS field relationships, not full ECS/OSSEM conformance.
 
+## Sensor and connector support evidence matrix
+
+Source baseline: `666b44275be1e67bece49c7fa586366e75fc12fc` (#383, CI 52389734800). This is a versioned **lab capability inventory**, not a production support promise. Historical observations are recorded in [STATUS.md](STATUS.md) and [sensor/README.md](../sensor/README.md); these are not fresh live acceptance at this revision. Offline, mock/lab and actual operating evidence are distinct.
+
+| Platform or integration | Implemented / inert evidence | Actual operation and remaining support boundary |
+|---|---|---|
+| Windows host sensor | Header parser, optional allowlisted Security events, loopback controller; Windows package/watchdog lab sources | Historical Windows lab collection; signed installer, SCM/GPO/Intune, remote fleet, independent current operational proof PENDING |
+| Linux host sensor | Network headers only, Docker and systemd definitions; staging/rollback with mocked service manager | Historical Docker container lab forwarding only; physical Linux/systemd, full runtime and upgrades PENDING; Windows Security/controller capabilities not supported on Linux |
+| macOS | Offline launchd/BPF prerequisite and package staging/rollback fixtures | No verified macOS sensor installation, collection or live launchd operation; PENDING/unsupported as a commercial platform |
+| Offline import API | `generic_json`, `generic_csv`, `zeek_json`, `suricata_eve`, `docker_events`, `kubernetes_audit`, `aws_cloudtrail`, `azure_activity`, `entra_signin`, `gcp_audit` (the Ingestion UI exposes a subset) | File/replay only; not a live sensor, cluster watch, packet broker or provider connection |
+| AWS CloudTrail / Azure Activity | Offline adapters and read-only pollers; mock request/credential/cursor tests | Dated lab polls recorded for both; independent current live permissions, coverage, rate limits, retention and sustained operation PENDING |
+| Microsoft Entra sign-ins / Google Cloud Audit Logs | Offline adapters and read-only pollers; mock contracts (Entra license required; GCP project read access) | No verified live sign-in or GCP polling in this evidence; PENDING |
+| AD, Okta, M365, Google Workspace, Microsoft Defender; Sysmon/WEF/syslog; Fortinet, Palo Alto, pfSense, Cisco | Offline audit/export decoding and fixture checkpoints in `backend/app/connectors/audit_export.py` and `passive_logs.py` | No verified directory, endpoint, SaaS or firewall live integration from these helpers; not managed cloud pollers |
+| Jira, ServiceNow; MISP, VirusTotal, AbuseIPDB | Ticket reconciliation and fixture-only lookup/simulation contracts | No verified remote ticket creation or provider lookup; provider operation PENDING |
+| Notification integrations | Existing webhook/Slack-compatible/Telegram delivery paths; local simulated email/Teams/Slack/Telegram contracts | Mock receipts do not prove provider delivery or on-call support; live support remains separately gated |
+
+Source/test anchors: `backend/app/ingestion/parsers.py` (`ADAPTERS`), `backend/app/api/v1/connectors.py` (`ConnectorInput`), `backend/tests/test_cloud_connectors.py`, `backend/tests/test_gcp_connector.py`, `backend/tests/test_audit_export.py`, `backend/tests/test_provider_lab.py`, `backend/tests/test_offline_integrations.py`, `sensor/tests/test_package_rollback.py`. CI's sensor parser job runs on a Linux runner; a passing parser/fixture suite is **not** Windows or macOS installer acceptance, real packet capture, or provider proof. Sensor heartbeats and reported capabilities are not platform attestation, and a saved connector, sample or last successful poll does not establish continuous live operation.
+
 ## Workstreams and exit criteria
 
 ### 1. Sensor identity and fleet management — first
@@ -33,7 +51,7 @@ All existing import adapters and live Windows event batches now pass through a s
 ### 3. Network and identity/cloud connectors
 
 - Keep the passive host sensor as one network source; document TAP/SPAN/router placement for broader authorized visibility.
-- Provider-specific offline import adapters cover AWS CloudTrail, Azure Activity Log, and Entra sign-in exports. A first read-only polling foundation now exists for all three providers: AES-GCM encrypted credentials, tenant-scoped connector records and data sources, timestamp cursors with overlap, bounded pagination, retry handling, manual/scheduled polling, and connector health UI. See `docs/CLOUD_CONNECTORS.md`.
+- Provider-specific offline import adapters cover AWS CloudTrail, Azure Activity Log, and Entra sign-in exports. A first read-only polling foundation was added for these three providers (the current source also includes a Google Cloud Audit Logs poller; see the matrix above): AES-GCM encrypted credentials, tenant-scoped connector records and data sources, timestamp cursors with overlap, bounded pagination, retry handling, manual/scheduled polling, and connector health UI. See `docs/CLOUD_CONNECTORS.md`.
 - Fixture contracts, encryption checks, pagination host checks, full migration-chain application to a temporary PostgreSQL database, and the frontend production build passed. No provider credentials or customer tenant were configured for live validation.
 - Continue to verify provider-specific least-privilege access, account licensing and retention, concurrency behavior, API rate limits, and event coverage in separately configured test accounts. Do not report cloud integration as operational until read-only end-to-end ingestion is verified.
 
