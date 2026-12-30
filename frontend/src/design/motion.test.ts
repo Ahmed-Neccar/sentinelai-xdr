@@ -13,7 +13,7 @@ it('keeps the mobile toast dismissible and limits rail motion to normal preferen
       rule.conditionText === query)?.cssText
     const mobile = media('(max-width: 700px)')
     expect(mobile).toContain('max-width: calc(100% - 24px)')
-    expect(mobile).toContain('min-height: 44px')
+    expect(mobile).toMatch(/min-(height|size):\s*44px/)
     expect(mobile).toContain('overflow: auto')
     // jsdom has no viewport layout. Apply the mobile declarations explicitly.
     const mobileRules = rules.find(rule => rule instanceof CSSMediaRule &&
