@@ -71,3 +71,26 @@ it('keeps focus and uses the latest close handler after switching language', () 
   expect(latest).toHaveBeenCalledTimes(1)
   view.unmount()
 })
+
+it.each([false, true])('wraps around the actual last stop when native details is open=%s', open => {
+  const view = render(<Drawer title="Case" closeLabel="Close" onClose={vi.fn()}>
+    <button type="button">Visible</button>
+    <details open={open}>
+      <summary>More evidence</summary>
+      <button type="button">Evidence source</button>
+      <button tabIndex={-1}>Programmatic focus only</button>
+    </details>
+    <div style={{display:'none'}}><button>Unavailable</button></div>
+    <button style={{visibility:'hidden'}}>Invisible</button>
+    <div ref={node=>node?.setAttribute('inert','')}><button>Inert</button></div>
+  </Drawer>)
+  try {
+    const first = screen.getByRole('button', {name:'Close'})
+    const last = open ? screen.getByRole('button', {name:'Evidence source'}) : screen.getByText('More evidence')
+    expect(document.activeElement).toBe(first)
+    expect(fireEvent.keyDown(first, {key:'Tab',shiftKey:true})).toBe(false)
+    expect(document.activeElement).toBe(last)
+    expect(fireEvent.keyDown(last, {key:'Tab'})).toBe(false)
+    expect(document.activeElement).toBe(first)
+  } finally { view.unmount() }
+})

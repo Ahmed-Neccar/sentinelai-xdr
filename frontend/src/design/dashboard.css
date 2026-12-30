@@ -207,3 +207,19 @@ html[data-theme="dark"] .shell :is(.brand b span,.eyebrow,.bento-title>svg) {col
     min-width: 0;
   }
 }
+
+/* Give mobile alarm distribution a dedicated freshness line and predictable
+   legend rows. Keep a readable priority-review area even before the feed
+   arrives; it grows naturally for longer titles, never clips evidence. */
+@media (max-width:540px) {
+  .alarm-distribution {min-width:0}
+  .alarm-distribution strong {display:flex;margin-right:0}
+  .alarm-distribution small {display:block;line-height:1.5;overflow-wrap:anywhere}
+  .alarm-legend {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    line-height:1.5;min-block-size:calc(4.5em + 12px)
+  }
+  .alarm-legend > span {min-width:0;overflow-wrap:anywhere}
+  .alarm-focus {min-block-size:9rem}
+  .alarm-focus button {align-items:flex-start;line-height:1.3}
+}
