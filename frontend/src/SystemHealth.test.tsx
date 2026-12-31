@@ -8,6 +8,7 @@ afterEach(() => {
 })
 
 const healthy = {
+  generated_at: '2026-11-14T10:01:00Z',
   sensors: { online: 2, silent: [] },
   connectors: [
     { name: 'azure-prod', provider: 'azure_activity', status: 'healthy', healthy: true, enabled: true, last_success_at: '2026-11-14T10:00:00Z', last_error: null },
@@ -22,6 +23,16 @@ describe('SystemHealth', () => {
     await waitFor(() => expect(screen.getByText('Everything reports normally.')).toBeTruthy())
     expect(screen.getByText('azure-prod')).toBeTruthy()
     expect(api).toHaveBeenCalledWith('/system/health')
+  })
+
+  it.each([
+    ['en', 'No issues reported in the last snapshot. Measurement time unknown.'],
+    ['tr', 'Son raporda sorun görünmüyor. Ölçüm zamanı bilinmiyor.'],
+  ] as const)('does not claim current normal health without a measurement time in %s', async (language, expected) => {
+    const { generated_at, ...undated } = healthy
+    render(<SystemHealth language={language} apiRequest={vi.fn().mockResolvedValue(undated)} />)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    expect(screen.queryByText(language==='tr'?'Her şey normal görünüyor.':'Everything reports normally.')).toBeNull()
   })
 
   it('counts a silent sensor, a failing connector and failed messages as problems', async () => {

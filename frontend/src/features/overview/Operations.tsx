@@ -36,8 +36,8 @@ export function Operations({language,data,generated,stale,readiness}: Props) {
     {stale && <p role="alert">{t('Refresh failed. Check the last update time.','Yenileme başarısız. Son güncelleme zamanını kontrol edin.')}</p>}
     <dl>
       <div><dt>{t('Service readiness','Hizmet durumu')}</dt>
-        <dd>{!ready ? t('Unavailable','Ulaşılamıyor') : readiness.redis===false ? t('Redis unavailable','Redis kullanılamıyor') : t('Ready','Hazır')}</dd>
-        <small>{ready ? t('API and database responding','API ve veritabanı yanıt veriyor') : t('Readiness check failed','Hazırlık kontrolü başarısız')}</small></div>
+        <dd>{!readiness ? t('Service readiness has not been verified yet.','Hizmet durumu henüz doğrulanmadı.') : !ready ? t('Unavailable','Ulaşılamıyor') : readiness.redis===false ? t('Redis unavailable','Redis kullanılamıyor') : t('Ready','Hazır')}</dd>
+        <small>{!readiness ? t('No readiness result available','Hazırlık sonucu henüz yok') : ready ? t('API and database responding','API ve veritabanı yanıt veriyor') : t('Readiness check failed','Hazırlık kontrolü başarısız')}</small></div>
       <div><dt>{t('Ingestion delay','Veri alım gecikmesi')}</dt>
         <dd>{duration(data?.latest_event_at,data?.latest_ingested_at,tr)}</dd>
         <small>{t('Newest event to receipt','En yeni olaydan alıma kadar')}</small></div>

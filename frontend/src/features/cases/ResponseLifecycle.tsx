@@ -10,7 +10,7 @@ const END_TEXT: Record<string, string> = {
   refused: 'The sensor refused it',
   failed: 'It failed on the sensor',
   cancelled: 'Cancelled before it reached the sensor',
-  lifted: 'Lifted: the action is no longer in effect',
+  lifted: 'Reported as lifted. Current state has not been independently verified.',
 }
 
 /** proposed, approved, dispatched, executed or failed: where a real response action stands. */

@@ -365,7 +365,7 @@ const tr: Record<string, string> = {
   'The sensor refused it':'Sensör reddetti',
   'It failed on the sensor':'Sensörde başarısız oldu',
   'Cancelled before it reached the sensor':'Sensöre ulaşmadan iptal edildi',
-  'Lifted: the action is no longer in effect':'Kaldırıldı: eylem artık yürürlükte değil',
+  'Reported as lifted. Current state has not been independently verified.':'Kaldırıldığı bildirildi. Güncel durum ayrıca doğrulanmadı.',
   'Unable to load this finding':'Bu bulgu yüklenemedi',
   'Risk':'Risk',
   'Detected':'Tespit zamanı',

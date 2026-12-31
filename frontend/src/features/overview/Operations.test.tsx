@@ -21,6 +21,6 @@ it('reports degraded readiness separately from stale queue data', () => {
   expect(screen.getByText('Redis unavailable')).toBeTruthy()
   expect(screen.getByText(/Oldest wait/).textContent).toContain('3 min')
   rerender(<Operations language="tr" stale={false} readiness={null}/>)
-  expect(screen.getByText('Ulaşılamıyor')).toBeTruthy()
+  expect(screen.getByText('Hizmet durumu henüz doğrulanmadı.')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
 })
