@@ -159,6 +159,22 @@ def test_cr08_json_csv_two_tenant_ledger(tenant, other_tenant):
             report = _get(org, REPORT).json()
         _assert_summary(report, ledger)
         _assert_one(statements)
+        # Cross-check both API summaries with independent SQL counts in this
+        # fixture tenant, outside the one-statement observation scope.
+        with org.session() as db:
+            counts = {
+                "event_count": db.scalar(select(func.count()).select_from(SecurityEvent)),
+                "detection_count": db.scalar(select(func.count()).select_from(Detection)),
+                "open_cases": db.scalar(select(func.count()).select_from(Case).where(
+                    Case.status.in_(("new", "investigating"))
+                )),
+            }
+            queued = db.scalar(select(func.count()).select_from(IngestionJob).where(
+                IngestionJob.status == "queued"
+            ))
+        for summary in (body, report):
+            assert {key: summary[key] for key in counts} == counts
+            assert summary["ingestion"]["queued"] == queued
         with _observe() as statements:
             exported = _get(org, REPORT + "?format=csv")
         _assert_one(statements)
