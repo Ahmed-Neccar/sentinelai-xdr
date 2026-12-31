@@ -405,3 +405,17 @@ it.each([
  await screen.findByRole('alert')
  expect(screen.getByRole('log').textContent).toBe('')
 })
+
+it.each([
+ ['en', 'Results are inconclusive. Verify the sources. No action runs automatically.'],
+ ['tr', 'Sonu\u00e7lar kesin kan\u0131t de\u011fildir. Kaynaklar\u0131 do\u011frulay\u0131n. Otomatik i\u015flem yap\u0131lmaz.'],
+] as const)('shows persistent non-certainty and no automatic action warning (%s)', (language, warning) => {
+ const api=vi.fn().mockRejectedValue(Error('Unexpected mock request'))
+ const blocked=vi.fn(()=>{throw Error('Unexpected transport')})
+ vi.stubGlobal('fetch',blocked)
+ vi.stubGlobal('XMLHttpRequest',blocked)
+ render(<Assistant language={language} apiRequest={api}/>)
+ expect(screen.getByText(warning)).toBeTruthy()
+ expect(api).not.toHaveBeenCalled()
+ expect(blocked).not.toHaveBeenCalled()
+})
