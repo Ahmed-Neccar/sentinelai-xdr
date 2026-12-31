@@ -68,3 +68,21 @@ it.each([
  expect(screen.queryByText(oldLabel,{exact:true})).toBeNull()
  expect(api.mock.calls.map(([path,init])=>[path,init?.method??'GET',init?.body])).toEqual([['/notification-channels','GET',undefined]])
 })
+
+it.each([
+ ['en',{sent:3},'Send history exists. Last success time unknown.','Not tested yet'],
+ ['tr',{sent:3},'Gönderim kaydı mevcut. Son başarı zamanı bilinmiyor.','Henüz denenmedi'],
+ ['en',{failed:2},'Last delivery outcome unknown.','Not tested yet'],
+ ['tr',{failed:2},'Son gönderim sonucu bilinmiyor.','Henüz denenmedi'],
+ ['en',{sent:undefined},'Delivery history could not be verified.','Not tested yet'],
+ ['tr',{sent:undefined},'Gönderim geçmişi doğrulanamadı.','Henüz denenmedi'],
+] as const)('distinguishes incomplete channel delivery history in %s (%j)',async(language,counts,label,oldLabel)=>{
+ const api=vi.fn(async(path:string,init?:RequestInit)=>{
+   if(path!=='/notification-channels'||(init?.method??'GET')!=='GET'||init?.body!=null)throw Error('Unexpected mock request')
+   return [{...channel('Synthetic history channel'),...counts,last_success_at:null,last_error:null}]
+ })
+ render(<Notifications apiRequest={api} language={language} user={{roles:['auditor']}} setError={vi.fn()}/>)
+ expect(await screen.findByText(label,{exact:true})).toBeTruthy()
+ expect(screen.queryByText(oldLabel,{exact:true})).toBeNull()
+ expect(api.mock.calls.map(([path,init])=>[path,init?.method??'GET',init?.body])).toEqual([['/notification-channels','GET',undefined]])
+})

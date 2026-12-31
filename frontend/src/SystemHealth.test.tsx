@@ -118,3 +118,25 @@ it.each([
   await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
   expect(screen.getByText(new RegExp(normal))).toBeTruthy()
 })
+
+it.each([
+  ['en','Health snapshot time missing. Showing the last verified snapshot.','An older health snapshot was received. Current status could not be verified.','Everything reports normally.'],
+  ['tr','Sağlık raporu zamanı eksik. Son doğrulanmış rapor gösteriliyor.','Daha eski bir sağlık raporu alındı. Güncel durum doğrulanamadı.','Her şey normal görünüyor.'],
+] as const)('does not let an undated healthy snapshot overwrite a dated problem in %s',async(language,undatedWarning,oldWarning,normal)=>{
+  vi.useFakeTimers()
+  const newer={...healthy,generated_at:'2026-11-14T10:05:00Z',sensors:{online:0,silent:[{name:'synthetic-sensor',last_heartbeat_at:'2026-11-14T10:00:00Z'}]}}
+  const {generated_at,...undated}=healthy
+  const api=vi.fn().mockResolvedValueOnce(newer).mockResolvedValueOnce(undated).mockResolvedValueOnce(healthy).mockResolvedValueOnce({...healthy,generated_at:'2026-11-14T10:10:00Z'})
+  render(<SystemHealth language={language} apiRequest={api}/>)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(undatedWarning)
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(oldWarning)
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(normal)
+  expect(screen.queryByText(/synthetic-sensor/)).toBeNull()
+})

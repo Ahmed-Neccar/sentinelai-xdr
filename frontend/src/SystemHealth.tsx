@@ -41,7 +41,7 @@ export default function SystemHealth({
 }) {
   const t = (value: string) => translate(value, language)
   const [data, setData] = useState<Health | null>(null)
-  const [failure, setFailure] = useState<'refresh' | 'older' | null>(null)
+  const [failure, setFailure] = useState<'refresh' | 'older' | 'undated' | null>(null)
   const failed = failure !== null
 
   useEffect(() => {
@@ -54,6 +54,10 @@ export default function SystemHealth({
         if (id !== latest) return
         if (!validHealth(snapshot)) throw Error('Invalid health snapshot')
         const snapshotTime = snapshot.generated_at ? Date.parse(snapshot.generated_at) : null
+        if (snapshotTime === null && Number.isFinite(acceptedTime)) {
+          setFailure('undated')
+          return
+        }
         if (snapshotTime !== null && snapshotTime < acceptedTime) {
           setFailure('older')
           return
@@ -100,7 +104,9 @@ export default function SystemHealth({
           <h2>{t('System health')}</h2>
           {data?.generated_at&&<small>{tr?'Durum zamanı':'Snapshot time'} · {localDate(data.generated_at,language)}</small>}
           <p role="status">
-            {failure === 'older'
+            {failure === 'undated'
+              ? (tr?'Sağlık raporu zamanı eksik. Son doğrulanmış rapor gösteriliyor.':'Health snapshot time missing. Showing the last verified snapshot.')
+              : failure === 'older'
               ? (tr?'Daha eski bir sağlık raporu alındı. Güncel durum doğrulanamadı.':'An older health snapshot was received. Current status could not be verified.')
               : failed
               ? data

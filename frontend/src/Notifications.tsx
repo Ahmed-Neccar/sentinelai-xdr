@@ -150,13 +150,17 @@ export default function Notifications({
   const date = (value?: string) => value
     ? localDate(value, language)
     : '—'
-  const state = (item: Row) => !item.enabled
-    ? ['disabled', 'Paused']
-    : item.last_error
-      ? ['processing', 'Delivery problem']
-      : item.last_success_at
-        ? ['completed', 'Previous successful send recorded']
-        : ['disabled', 'Not tested yet']
+  const knownCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  const shownCount = (value: unknown) => knownCount(value) ? value : '—'
+  const state = (item: Row) => {
+    if (!item.enabled) return ['disabled', 'Paused']
+    if (item.last_error) return ['processing', 'Delivery problem']
+    if (typeof item.last_success_at === 'string' && Number.isFinite(Date.parse(item.last_success_at))) return ['completed', 'Previous successful send recorded']
+    if (knownCount(item.failed) && item.failed > 0 || knownCount(item.pending) && item.pending > 0) return ['processing', 'Last delivery outcome unknown.']
+    if (knownCount(item.sent) && item.sent > 0) return ['disabled', 'Send history exists. Last success time unknown.']
+    if (![item.sent,item.pending,item.failed].every(knownCount)) return ['disabled','Delivery history could not be verified.']
+    return ['disabled', 'Not tested yet']
+  }
 
   return (
     <div className="content">
@@ -208,7 +212,7 @@ export default function Notifications({
       </form>}
 
       <section className="panel data-panel">
-        <div className="panel-head"><div><h2>{t('Configured channels')}</h2><p>{t('Status reflects the most recent delivery attempt.')}</p></div><button className="icon-button" aria-label={t('Refresh')} onClick={() => void load()}><RefreshCw size={16} /></button></div>
+        <div className="panel-head"><div><h2>{t('Configured channels')}</h2><p>{t('Status reflects recorded delivery history; not a live delivery check.')}</p></div><button className="icon-button" aria-label={t('Refresh')} onClick={() => void load()}><RefreshCw size={16} /></button></div>
         {snapshot==='failed' && <p role="alert">{items.length
           ? (tr?'Yenileme başarısız. Önceki kanal bilgileri gösteriliyor.':'Refresh failed. Showing the previous channel snapshot.')
           : (tr?'Kanallar alınamadı. Yeniden deneyin.':'Channels unavailable. Retry.')}</p>}
@@ -223,7 +227,7 @@ export default function Notifications({
               {['low', 'medium', 'high', 'critical'].map(value => <option key={value} value={value}>{t(value)}</option>)}
             </select> : t(item.min_severity)}</td>
             <td>{date(item.last_success_at)}</td>
-            <td>{item.sent} {t('sent')} · {item.pending} {t('waiting')} · {item.failed} {t('failed')}</td>
+            <td>{shownCount(item.sent)} {t('sent')} · {shownCount(item.pending)} {t('waiting')} · {shownCount(item.failed)} {t('failed')}</td>
             {canManage && <td><div className="sensor-registry-actions"><button className="secondary" disabled={busy || snapshot!=='ready' || !item.enabled} onClick={() => void test(item)}>{t('Send test')}</button><button className="secondary" disabled={busy || snapshot!=='ready'} onClick={() => void patch(item, { enabled: !item.enabled })}>{item.enabled ? t('Pause') : t('Enable')}</button><button className="secondary" disabled={busy || snapshot!=='ready'} onClick={() => remove(item)}>{t('Delete')}</button></div></td>}
           </tr> })}
         </tbody></table></div> : snapshot==='ready' && <p>{t('No notification channels configured yet.')}</p>}
