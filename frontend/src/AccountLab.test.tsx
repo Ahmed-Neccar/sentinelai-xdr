@@ -9,8 +9,15 @@ function open(tr=false){
 it('C3-22 changes customer and quota',()=>{
  open()
  expect(screen.getByText(/1 \/ 2/)).toBeTruthy()
+ expect(screen.getByText(/Demo\/Free/)).toBeTruthy()
+ expect(screen.getByText('Retention policy').closest('p')?.textContent).toContain('7 days')
+ expect(screen.getByText('AI policy').closest('p')?.textContent).toContain('Disabled')
+ expect(screen.getByText('Webhook policy').closest('p')?.textContent).toContain('Disabled')
  fireEvent.change(screen.getByRole('combobox'),{target:{value:'1'}})
- for(const value of [/3 \/ 10/,/LAB-02/,/Monthly/,/Ended/,/Pro/])expect(screen.getByText(value)).toBeTruthy()
+ for(const value of [/3 \/ 25/,/LAB-02/,/Monthly/,/Ended/,/Pro/])expect(screen.getByText(value)).toBeTruthy()
+ expect(screen.getByText('Retention policy').closest('p')?.textContent).toContain('30 days')
+ expect(screen.getByText('AI policy').closest('p')?.textContent).toContain('Enabled')
+ expect(screen.getByText('Webhook policy').closest('p')?.textContent).toContain('Enabled')
 })
 it.each([true,false])('C3-23 evidence, uncertainty and vote %s',tr=>{
  open(tr)

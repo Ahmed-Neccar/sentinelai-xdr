@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {createServer} from 'node:https'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
+import {planPolicy,validSeatAllocation} from './commercial.mjs'
 
 export function bootstrap(db, password) {
   const salt = randomBytes(16)
@@ -23,11 +24,10 @@ const resources = {
   entitlements: ['org','plan','seats'],
   support: ['customer','tier']
 }
-const limits = new Map([['Starter',50],['Professional',500],['Enterprise',Number.MAX_SAFE_INTEGER]])
 const valid = (key,x,body) => {
   if (key==='name') return typeof x==='string' && x.trim() && x.length<=120
-  if (key==='seats') return Number.isSafeInteger(x) && x>0 && x<=limits.get(body.plan)
-  if (key==='plan') return limits.has(x)
+  if (key==='seats') return validSeatAllocation(body.plan,x)
+  if (key==='plan') return !!planPolicy(x)
   if (key==='tier') return ['standard','priority','premium'].includes(x)
   return typeof x==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x)
 }

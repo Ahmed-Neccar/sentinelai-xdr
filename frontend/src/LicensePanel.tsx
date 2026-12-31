@@ -72,11 +72,14 @@ function AdminLicense({tr,request}:Props){
     }
   }
   const yes=(v:boolean)=>v?t('Yes','Evet'):t('No','Hayır')
+  const planLabel=license?.plan==='Starter'?'Demo/Free':license?.plan==='Professional'?'Pro':license?.plan??'—'
+  const seatsLabel=license?.seats===null && license.enforced && license.plan==='Enterprise' &&
+    ['trial','paid','grace','expired','clock_rollback'].includes(license.phase)?t('Unlimited','Sınırsız'):license?.seats??'—'
   const rows=license?[
     [t('License status','Lisans durumu'),phases[license.phase][tr?1:0]],
     [t('Enforced','Denetim etkin'),yes(license.enforced)],
-    [t('Plan','Paket'),license.plan??'—'],
-    [t('Active devices / seats','Etkin cihaz / kapasite'),license.devices+' / '+(license.seats??'—')],
+    [t('Plan','Paket'),planLabel],
+    [t('Active devices / seats','Etkin cihaz / kapasite'),license.devices+' / '+seatsLabel],
     [t('Read','Okuma'),yes(license.read)],[t('Ingestion','Veri alımı'),yes(license.write)],
     [t('Revision','Sürüm'),String(license.revision)],
     [t('Expires','Bitiş'),license.expires_at?localDate(license.expires_at,tr?'tr':'en'):'—']

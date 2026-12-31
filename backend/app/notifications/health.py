@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models import CloudConnector, IngestionJob, NotificationChannel, NotificationDelivery
 from app.notifications.delivery import build_message
+from app.notifications.service import webhook_channel_allowed
 
 SENSOR_SILENT_AFTER = timedelta(minutes=5)
 # A live session that stopped long ago is an abandoned record, not a news item.
@@ -94,6 +95,7 @@ def queue_health_alerts(db: Session, now: datetime | None = None) -> int:
     channels = list(
         db.scalars(select(NotificationChannel).where(NotificationChannel.enabled.is_(True)))
     )
+    channels = [channel for channel in channels if webhook_channel_allowed(db, channel)]
     if not channels:
         return 0
     reported = 0

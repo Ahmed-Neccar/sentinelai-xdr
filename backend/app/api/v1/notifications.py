@@ -9,9 +9,10 @@ from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.connectors.secrets import encrypt_credentials
 from app.core.errors import AppError
+from app.core.licensing import require_plan_feature
 from app.core.permissions import ADMIN, ANALYST
 from app.models import NotificationChannel, NotificationDelivery
-from app.notifications.delivery import validate_target
+from app.notifications.delivery import WEBHOOK_KINDS, validate_target
 from app.schemas.common import TokenUser
 
 router = APIRouter(prefix="/notification-channels", tags=["notifications"])
@@ -71,6 +72,8 @@ def list_channels(db: DbDep, _: Reader) -> list[dict]:
 
 @router.post("", status_code=201)
 def create_channel(payload: ChannelInput, db: DbDep, actor: AdminUser, request: Request) -> dict:
+    if payload.kind in WEBHOOK_KINDS:
+        require_plan_feature(db, actor.organization_id, "webhook")
     if db.scalar(select(NotificationChannel.id).where(NotificationChannel.name == payload.name)):
         raise AppError(409, "channel_name_exists", "A channel with this name already exists")
     channel = NotificationChannel(
@@ -110,6 +113,8 @@ def update_channel(
     changes = payload.model_dump(exclude_none=True)
     if not changes:
         raise AppError(400, "no_changes", "No channel changes were supplied")
+    if channel.kind in WEBHOOK_KINDS and changes.get("enabled", channel.enabled):
+        require_plan_feature(db, actor.organization_id, "webhook")
     for field, value in changes.items():
         setattr(channel, field, value)
     if changes.get("enabled"):
@@ -149,6 +154,8 @@ def queue_test(channel_id: UUID, db: DbDep, actor: AdminUser, request: Request) 
     channel = _get(db, channel_id)
     if not channel.enabled:
         raise AppError(409, "channel_disabled", "Enable the channel before sending a test")
+    if channel.kind in WEBHOOK_KINDS:
+        require_plan_feature(db, actor.organization_id, "webhook")
     pending_tests = db.scalar(
         select(func.count())
         .select_from(NotificationDelivery)

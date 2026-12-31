@@ -11,6 +11,7 @@ from sqlalchemy import func, select, text
 from app.api.deps import DbDep, require_roles
 from app.core.ai_reports import validate_events
 from app.core.errors import AppError
+from app.core.licensing import require_plan_feature
 from app.core.permissions import READ_EVENTS
 from app.core.scale import BUDGET, event_window
 from app.models import SecurityEvent
@@ -104,6 +105,7 @@ def summarize(criteria: EventSearch, db: DbDep, actor: Reader) -> dict:
 
     if not settings.assistant_enabled:
         raise AppError(404, "disabled", "Assistant disabled")
+    require_plan_feature(db, actor.organization_id, "ai")
     now = datetime.now(UTC)
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text(BUDGET))

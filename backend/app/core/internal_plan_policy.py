@@ -1,9 +1,7 @@
-"""Declared future internal plan policy; not connected to signed license activation.
+"""Declared internal plan policy used by configured signed entitlement gates.
 
 Legacy Starter and Professional wire names are recognized as policy aliases.
-The existing signed-entitlement validator/catalog is deliberately unchanged:
-migrating issued entitlements and integrating runtime gates need separate review.
-Retention limits below are policy metadata, never a data-deletion instruction.
+Retention limits validate requested policy, never direct data deletion.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -45,7 +43,7 @@ def policy_for(name: str) -> InternalPlanPolicy:
 def violations(
     name: str, *, sensors: int, retention_days: int, ai: bool, webhook: bool
 ) -> tuple[str, ...]:
-    """Pure candidate policy check; callers must not treat it as an auth decision."""
+    """Pure plan-constraint check; callers must separately verify entitlement and auth."""
     if (type(sensors) is not int or sensors < 0
             or type(retention_days) is not int or retention_days < 1
             or type(ai) is not bool or type(webhook) is not bool):

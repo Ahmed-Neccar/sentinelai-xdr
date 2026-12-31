@@ -7,7 +7,8 @@ from uuid import UUID
 from sqlalchemy import and_, or_, select, text, tuple_
 
 from app.core.config import settings
-from app.core.lifecycle import sweep
+from app.core.licensing import effective_plan_retention
+from app.core.lifecycle import effective_event_retention, effective_upload_retention, sweep
 from app.db.session import SessionLocal, set_organization_context
 from app.ingestion.service import process_ingestion_job
 from app.models import (
@@ -340,12 +341,22 @@ def cleanup_expired_events_task(batch_size: int = 1000) -> dict[str, int]:
     upload_files_deleted = 0
     upload_references_cleared = 0
     failed_organizations = 0
+    license_skips: set[UUID] = set()
     for organization_id in organization_ids:
         try:
             with SessionLocal() as db:
                 set_organization_context(db, organization_id)
                 now = datetime.now(UTC)
+
+                def cap(days, *, site=organization_id, session=db):
+                    return effective_plan_retention(session, site, days)
+
                 while True:
+                    # Keep lock ordering consistent with policy changes, and
+                    # recheck the entitlement after each committed batch.
+                    if cap(1) is None:
+                        license_skips.add(organization_id)
+                        break
                     setting = db.scalar(
                         select(SystemSetting)
                         .where(
@@ -356,13 +367,20 @@ def cleanup_expired_events_task(batch_size: int = 1000) -> dict[str, int]:
                         .execution_options(populate_existing=True)
                     )
                     policy = setting.value if setting else {}
-                    days = policy.get("days", settings.retention_days)
+                    effective = effective_event_retention(
+                        policy.get("days", settings.retention_days),
+                        policy.get("archive_days", 0), cap,
+                    )
+                    if effective is None:
+                        license_skips.add(organization_id)
+                        break
+                    days, archive_days = effective
                     counts = sweep(
                         lambda sql, args: db.execute(text(sql), args),
                         organization_id,
                         now,
                         days,
-                        policy.get("archive_days", 0),
+                        archive_days,
                         batch_size,
                     )
                     if not any(counts.values()):
@@ -378,6 +396,7 @@ def cleanup_expired_events_task(batch_size: int = 1000) -> dict[str, int]:
                                 **counts,
                                 "records_deleted": removed,
                                 "retention_days": days,
+                                "archive_days": archive_days,
                                 "cutoff": (now - timedelta(days=days)).isoformat(),
                                 "basis": "ingested_at",
                             },
@@ -386,19 +405,28 @@ def cleanup_expired_events_task(batch_size: int = 1000) -> dict[str, int]:
                     db.commit()
                     deleted_total += removed
 
-                upload_setting = db.scalar(
-                    select(SystemSetting).where(SystemSetting.key == "upload_retention")
-                )
-                upload_setting_value = upload_setting.value if upload_setting is not None else {}
-                upload_retention_days = (upload_setting_value or {}).get(
-                    "days", settings.upload_retention_days
-                )
-                if type(upload_retention_days) is not int or not 1 <= upload_retention_days <= 3650:
-                    raise ValueError("Stored upload_retention_days is outside the supported range")
-                upload_cutoff = datetime.now(UTC) - timedelta(days=upload_retention_days)
-                upload_root = Path(settings.upload_dir).resolve()
                 cursor: tuple[datetime, UUID] | None = None
                 while True:
+                    if cap(1) is None:
+                        license_skips.add(organization_id)
+                        break
+                    upload_setting = db.scalar(
+                        select(SystemSetting)
+                        .where(SystemSetting.key == "upload_retention")
+                        .execution_options(populate_existing=True)
+                    )
+                    upload_setting_value = (
+                        upload_setting.value if upload_setting is not None else {}
+                    )
+                    upload_retention_days = effective_upload_retention(
+                        (upload_setting_value or {}).get("days", settings.upload_retention_days),
+                        cap,
+                    )
+                    if upload_retention_days is None:
+                        license_skips.add(organization_id)
+                        break
+                    upload_cutoff = datetime.now(UTC) - timedelta(days=upload_retention_days)
+                    upload_root = Path(settings.upload_dir).resolve()
                     jobs_query = select(IngestionJob).where(
                         IngestionJob.status.in_(("completed", "failed")),
                         IngestionJob.stored_path.is_not(None),
@@ -459,6 +487,7 @@ def cleanup_expired_events_task(batch_size: int = 1000) -> dict[str, int]:
         )
     return {
         "organizations_processed": len(organization_ids),
+        "organizations_with_license_skip": len(license_skips),
         "events_deleted": deleted_total,
         "upload_files_deleted": upload_files_deleted,
         "upload_references_cleared": upload_references_cleared,

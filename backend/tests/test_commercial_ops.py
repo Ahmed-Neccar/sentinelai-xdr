@@ -50,11 +50,11 @@ class CommercialOps(unittest.TestCase):
             self.assertRaises(ValueError, packages, n)
         for n, expected in [
             (1, ["Starter"]),
-            (50, ["Starter"]),
-            (51, ["Professional"]),
-            (499, ["Professional"]),
-            (500, ["Professional", "Enterprise"]),
-            (501, ["Enterprise"]),
+            (2, ["Starter"]),
+            (3, ["Professional"]),
+            (24, ["Professional"]),
+            (25, ["Professional"]),
+            (26, ["Enterprise"]),
             (100000, ["Enterprise"]),
         ]:
             self.assertEqual(list(packages(n)), expected)
@@ -63,11 +63,11 @@ class CommercialOps(unittest.TestCase):
         path = self.root / "matrix.json"
         with patch.dict(os.environ, SENTINEL_FEATURE_MATRIX=str(path)):
             path.write_text(json.dumps(dict(DEFAULT, Starter=["events"])))
-            self.assertEqual(packages(50), {"Starter": ["events"]})
+            self.assertEqual(packages(2), {"Starter": ["events"]})
             path.write_text("{}")
-            self.assertRaises(ValueError, packages, 50)
+            self.assertRaises(ValueError, packages, 2)
 
     def test_recommended_boundary(self):
-        self.assertEqual(list(packages(499, recommended_only=True)), ["Professional"])
-        self.assertEqual(list(packages(500, recommended_only=True)), ["Professional"])
-        self.assertEqual(list(packages(501, recommended_only=True)), ["Enterprise"])
+        self.assertEqual(list(packages(24, recommended_only=True)), ["Professional"])
+        self.assertEqual(list(packages(25, recommended_only=True)), ["Professional"])
+        self.assertEqual(list(packages(26, recommended_only=True)), ["Enterprise"])

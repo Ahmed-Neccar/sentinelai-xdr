@@ -15,6 +15,7 @@ from app.core.ai_providers import REVIEW_STEPS, generate
 from app.core.ai_reports import report
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.licensing import require_plan_feature, require_plan_retention
 from app.core.lifecycle import restore
 from app.core.permissions import ADMIN, MUTATE_CASES, READ_EVENTS
 from app.models import Case, SystemSetting
@@ -33,6 +34,7 @@ class Question(BaseModel):
 
 @router.post("/event-search/natural")
 def natural(payload: Question, db: DbDep, actor: Reader):
+    require_plan_feature(db, actor.organization_id, "ai")
     if db.get_bind().dialect.name == "postgresql":
         db.execute(text("SET LOCAL statement_timeout = '1500ms'"))
     try:
@@ -75,6 +77,7 @@ def advice(case_id: UUID, payload: Decision, db: DbDep, actor: Writer, request: 
     case = db.scalar(query.with_for_update() if feedback else query)
     if case is None:
         raise AppError(404, "not_found", "Case unavailable")
+    require_plan_feature(db, actor.organization_id, "ai")
 
     def record(entry):
         write_audit(
@@ -142,6 +145,7 @@ def retention_row(db, actor):
 
 @router.put("/retention/events")
 def configure(payload: Policy, db: DbDep, actor: Admin, request: Request):
+    require_plan_retention(db, actor.organization_id, payload.days + payload.archive_days)
     row = retention_row(db, actor)
     if row is None:
         row = SystemSetting(organization_id=actor.organization_id, key="retention")

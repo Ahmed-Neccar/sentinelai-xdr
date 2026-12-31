@@ -14,6 +14,8 @@ from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.licensing import effective_plan_retention, require_plan_retention
+from app.core.lifecycle import effective_event_retention, effective_upload_retention
 from app.core.permissions import ADMIN, ANALYST, AUDITOR, MANAGE_SETTINGS, READ_AUDIT, READ_EVENTS
 from app.models import (
     AuditLog,
@@ -379,16 +381,32 @@ def get_settings(
 ) -> dict:
     row = db.scalar(select(SystemSetting).where(SystemSetting.key == "retention"))
     upload_row = db.scalar(select(SystemSetting).where(SystemSetting.key == "upload_retention"))
+    days = (
+        (row.value or {}).get("days", settings.retention_days) if row else settings.retention_days
+    )
+    archive = (row.value or {}).get("archive_days", 0) if row else 0
+    upload_days = (
+        (upload_row.value or {}).get("days", settings.upload_retention_days)
+        if upload_row else settings.upload_retention_days
+    )
+
+    def cap(total: int) -> int | None:
+        return effective_plan_retention(db, user.organization_id, total)
+
+    try:
+        effective = effective_event_retention(days, archive, cap)
+        effective_upload = effective_upload_retention(upload_days, cap)
+    except ValueError:
+        # Keep the stored values visible without pretending a corrupt policy is usable.
+        effective, effective_upload = None, None
     return {
-        "retention_days": (row.value or {}).get("days", settings.retention_days)
-        if row
-        else settings.retention_days,
-        "archive_days": (row.value or {}).get("archive_days", 0) if row else 0,
-        "upload_retention_days": (upload_row.value or {}).get(
-            "days", settings.upload_retention_days
-        )
-        if upload_row
-        else settings.upload_retention_days,
+        "retention_days": days,
+        "archive_days": archive,
+        "upload_retention_days": upload_days,
+        "effective_retention_days": effective[0] if effective else None,
+        "effective_archive_days": effective[1] if effective else None,
+        "effective_upload_retention_days": effective_upload,
+        "retention_cleanup_enabled": effective is not None and effective_upload is not None,
         "max_upload_bytes": settings.max_upload_bytes,
         "max_upload_rows": settings.max_upload_rows,
         "job_runner": settings.job_runner,
@@ -399,6 +417,12 @@ def get_settings(
 
 @router.patch("/settings")
 def patch_settings(payload: SettingsPatch, db: DbDep, actor: Admin) -> dict:
+    # Validate upload retention before any other setting can be mutated.
+    # Acquire the license transaction lock before the retention policy lock.
+    if payload.upload_retention_days is not None:
+        require_plan_retention(db, actor.organization_id, payload.upload_retention_days)
+    elif payload.retention_days is not None or payload.archive_days is not None:
+        require_plan_retention(db, actor.organization_id, payload.retention_days or 1)
     if payload.retention_days is not None or payload.archive_days is not None:
         # Serialise policy creation; the row lock coordinates existing policies with cleanup.
         db.execute(
@@ -413,6 +437,10 @@ def patch_settings(payload: SettingsPatch, db: DbDep, actor: Admin) -> dict:
             policy["days"] = payload.retention_days
         if payload.archive_days is not None:
             policy["archive_days"] = payload.archive_days
+        require_plan_retention(
+            db, actor.organization_id,
+            policy.get("days", settings.retention_days) + policy.get("archive_days", 0),
+        )
         if row is None:
             db.add(SystemSetting(key="retention", value=policy))
         else:
