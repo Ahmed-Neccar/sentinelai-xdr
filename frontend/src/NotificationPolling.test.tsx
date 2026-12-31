@@ -54,3 +54,17 @@ it('does not start an interval GET while a recent manual GET is pending',async()
  await act(async()=>{await vi.advanceTimersByTimeAsync(15_000)})
  expect(api).toHaveBeenCalledTimes(3)
 })
+
+it.each([
+ ['en','Previous successful send recorded','Delivering'],
+ ['tr','\u00d6nceki ba\u015far\u0131l\u0131 g\u00f6nderim kaydedildi','G\u00f6nderiyor'],
+] as const)('labels a past successful send without implying current delivery (%s)',async(language,label,oldLabel)=>{
+ const api=vi.fn(async(path:string,init?:RequestInit)=>{
+   if(path!=='/notification-channels'||(init?.method??'GET')!=='GET'||init?.body!=null)throw Error('Unexpected mock request')
+   return [{...channel('Synthetic past channel'),last_success_at:'2026-01-01T12:00:00Z',last_error:null,sent:1}]
+ })
+ render(<Notifications apiRequest={api} language={language} user={{roles:['auditor']}} setError={vi.fn()}/>)
+ expect(await screen.findByText(label,{exact:true})).toBeTruthy()
+ expect(screen.queryByText(oldLabel,{exact:true})).toBeNull()
+ expect(api.mock.calls.map(([path,init])=>[path,init?.method??'GET',init?.body])).toEqual([['/notification-channels','GET',undefined]])
+})

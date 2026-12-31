@@ -155,7 +155,7 @@ export default function Notifications({
     : item.last_error
       ? ['processing', 'Delivery problem']
       : item.last_success_at
-        ? ['completed', 'Delivering']
+        ? ['completed', 'Previous successful send recorded']
         : ['disabled', 'Not tested yet']
 
   return (
