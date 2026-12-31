@@ -13,7 +13,10 @@ it('keeps the mobile toast dismissible and limits rail motion to normal preferen
       rule.conditionText === query)?.cssText
     const mobile = media('(max-width: 700px)')
     expect(mobile).toContain('max-width: calc(100% - 24px)')
-    expect(mobile).toContain('min-height: 44px')
+    const toastButton = Array.from((rules.find(rule => rule instanceof CSSMediaRule && rule.conditionText === '(max-width: 700px)') as CSSMediaRule).cssRules).find(rule => rule instanceof CSSStyleRule && rule.selectorText === '.toast button') as CSSStyleRule
+    // CSSOM may serialize equal min-width/min-height as min-size.
+    expect(toastButton.style.getPropertyValue('min-width')).toBe('44px')
+    expect(toastButton.style.getPropertyValue('min-height')).toBe('44px')
     expect(mobile).toContain('overflow: auto')
     // jsdom has no viewport layout. Apply the mobile declarations explicitly.
     const mobileRules = rules.find(rule => rule instanceof CSSMediaRule &&
