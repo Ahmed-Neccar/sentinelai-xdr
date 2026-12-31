@@ -79,3 +79,12 @@ for(const tr of [false,true]){
   check(2)
  })
 }
+
+for(const tr of [false,true]){
+ it.each([['paid'],['trial']] as const)((tr?'tr':'en')+' rejects array phase %j in display-only GET',async phase=>{
+  const check=await show(tr,{...base,phase:[phase],expires_at:2147483648})
+  expect(screen.getByRole('status').textContent).toBe(tr?'Lisans durumu alınamadı. Tekrar denemeden önce yenileyip doğrulayın.':'License status unavailable. Refresh to verify before retrying.')
+  expect(screen.queryByText(tr?'Lisans durumu':'License status',{selector:'dt'})).toBeNull()
+  check(1)
+ })
+}

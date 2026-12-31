@@ -13,7 +13,7 @@ type License = {phase:keyof typeof phases,plan:string|null,enforced:boolean,devi
 type Props={roles:string[],tr:boolean,request:(path:string,init?:RequestInit)=>Promise<unknown>}
 function valid(data:unknown):data is License{
   const value=data as License
-  return !!value && Object.prototype.hasOwnProperty.call(phases,value.phase) &&
+  return !!value && typeof value.phase==='string' && Object.prototype.hasOwnProperty.call(phases,value.phase) &&
     [value.enforced,value.read,value.write].every(v=>typeof v==='boolean') &&
     [value.devices,value.revision].every(v=>Number.isSafeInteger(v)&&v>=0) &&
     (value.seats===null||Number.isSafeInteger(value.seats)) &&
