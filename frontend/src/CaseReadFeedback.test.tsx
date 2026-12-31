@@ -249,3 +249,21 @@ for(const language of ['en','tr'] as const){
   assertClosed(3)
  })
 }
+
+for(const language of ['en','tr'] as const){
+ it.each([
+  ['missing',undefined],['null',null],['object',{}],['string','invalid'],
+ ] as const)(language+' distinguishes %s analyst notes from a confirmed empty list',async(_,comments)=>{
+   const first=hold(),recovery=hold(),x=await open(language,first.result,recovery.result)
+   const {comments:old,...base}=detail
+   await first.respond(json(comments===undefined?base:{...base,comments}))
+   const unavailable=language==='tr'?'Analist notları alınamadı.':'Analyst notes are unavailable.'
+   expect(x.q.getByText(unavailable)).toBeTruthy()
+   expect(x.q.queryByText(x.t.notes)).toBeNull()
+   await x.click(x.t.progress)
+   await recovery.respond(json(detail))
+   expect(x.q.queryByText(unavailable)).toBeNull()
+   expect(x.q.getByText(x.t.notes)).toBeTruthy()
+   x.assertReads(2)
+ })
+}

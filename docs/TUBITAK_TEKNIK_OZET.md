@@ -57,14 +57,14 @@ Simülasyon (ana senaryo, %10 saldıran, 20 tohum × 500 varlık; `research/resu
 - Sonuçların ana kısmı **sentetik veriden** gelir; neyin "normal" ve neyin "saldırı" olduğunu simülatörü yazanlar tanımlamıştır ve kurallar aynı kişilerce yazılmıştır (kurallar lehine yanlılık beklenir).
 - Kural eşikleri ve model ayarları bu veriye göre **seçilmemiştir**; ayrı bir doğrulama kümesinde eşik seçimi yapılmamıştır.
 - **İyi huylu ve saldırı etiketli gerçek veriyle yalnızca ağ kuralları ölçüldü** (CIC-IDS2017 akış verisi, 2,8 milyon akış; `CICIDS2017.md`). Saldırgan adres sayısı çok az (10 / 17.002), güç düşüktür; yanlış alarmların büyük kısmı akış yönü yapaylığıdır (dıştan içe iyi huylu akışların %89,6'sında hedef port geçici port); hedef portu 1024'ün altında olan akışlara süzülünce (ayrı doğrulama kümesinde seçildi) yanlış pozitif oranı %4,6'dan %0,1'e indi, kesinlik %50 oldu, ama saldırgan sayısı 3 ve bu süzme veri kümesinin yapaylığını giderir, kuralları iyileştirmez. Oturum açma, süreç ve bulut kuralları gerçek etiketli veriyle ölçülmedi. Daha önce denenen bir kopya (zaman damgası yalnızca dakika:saniye, satırlar karışık) reddedildi.
-- Makine öğrenmesi bileşeni (Isolation Forest, altı özellik) **zayıf** çıktı ve projenin ana katkısı değildir. Gözetimli bir model denenmemiştir.
+- Tarihsel karşılaştırmada makine öğrenmesi bileşeni (Isolation Forest, altı özellik) **zayıf** çıktı ve projenin ana katkısı değildir. Sonraki 14 Kasım 2026 tarihli sentetik zamansal değerlendirmede (`backend/app/detection/ml/temporal.json`, 1.000 sınama varlığı; 80 pozitif, 920 negatif), gözetimli karar ağacı 40 TP, 1 FP, 40 FN, 919 TN; %97,56 kesinlik, %50 duyarlılık ve %66,12 F1 verdi. Bu farklı deneydir, önceki sonuçlarla doğrudan iyileşme karşılaştırması değildir. Etiketli gerçek veride başarım, güncel model doğrulaması ve üretim uygunluğu henüz kanıtlanmamıştır (`production_approved: false`).
 - Tespit yalnızca bu sensörün topladığı veri kaynaklarına bağlıdır (Güvenlik günlüğü; Sysmon ve Sistem günlüğü okunmaz).
 
 ## 7. Önerilen iş planı (taslak; başvuru sahibi karar verir)
 
 1. (Yapıldı, ağ kuralları için; bkz. bölüm 6 ve `CICIDS2017.md`.) Oturum açma ve uç nokta kuralları için etiketli günlük veri kümeleri aramak.
 2. Eşikleri ayrı bir doğrulama kümesinde seçmek; sonucu görmemiş bir sınama kümesinde bildirmek.
-3. Gözetimli bir modeli (ör. ağaç tabanlı) etiketli veride eğitip kural ve eşikle karşılaştırmak.
+3. (Sentetik zamansal karşılaştırma yapıldı; bkz. bölüm 6.) Gözetimli modeli bağımsız etiketli gerçek veride doğrulamak ve aynı koşullarda kural ve eşikle karşılaştırmak.
 4. Sensörde Sistem günlüğü 7045 ve Sysmon okumasını eklemek ve etkisini aynı protokolle ölçmek.
 5. İkinci bir gerçek bilgisayarla uzak sensör ve müdahale doğrulaması.
 
