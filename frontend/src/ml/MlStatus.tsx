@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 type Metric = { precision: number; recall: number; f1: number; fpr: number; fp: number }
-type Benchmark = { methods: Record<string, Metric>; periods: { test: { entities: number } } }
+type Benchmark = { methods: Record<string, Metric>; periods: { test: { entities: number; start?: unknown; end?: unknown } } }
 type Runtime = { status: string; version?: string | null }
 type Props = {
   language: 'tr' | 'en'
@@ -106,6 +106,14 @@ export default function MlStatus({ language, apiRequest }: Props) {
   const percent = (n: number) => n.toLocaleString(language, {style: 'percent', maximumFractionDigits: 2})
   const runtimeText = view.runtime ? [label(view.runtime.status), view.runtime.version].filter(Boolean).join(' ') : ''
   const report = view.benchmark
+  const utcStamp=(value:unknown)=>{
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?(?:Z|\+00:00)$/.test(value))return null
+    const ms=Date.parse(value)
+    if(!Number.isFinite(ms))return null
+    const iso=new Date(ms).toISOString()
+    return iso.slice(0,19)===value.slice(0,19)?iso:null
+  }
+  const periodStart=utcStamp(report?.periods.test.start),periodEnd=utcStamp(report?.periods.test.end)
   const staleReport = report && (view.phase !== 'ready' || view.benchmarkState !== 'available')
   const retry = t('Yeniden denemek için yenileyin.','Refresh to try again.')
   return <section aria-label="ML" style={{overflowWrap:'anywhere'}}>
@@ -128,7 +136,9 @@ export default function MlStatus({ language, apiRequest }: Props) {
       <p>{t('Ölçüm yok','Benchmark unavailable')}</p>}
     {report && <>
       {staleReport && <p><strong>{t('Son geçerli ölçüm (güncel değil)','Last valid benchmark (not current)')}</strong></p>}
-      <h2 className="workspace-module-subtitle">{t('Sonraki dönem · sentetik varlık sayısı','Later period · synthetic entities')} {report.periods.test.entities}</h2>
+      <h2 className="workspace-module-subtitle">{t('Sentetik sınama · varlık sayısı','Synthetic test · entities')} {report.periods.test.entities}</h2>
+      <p>{t('Ölçüm tarihi bilinmiyor.','Measurement date unknown.')}</p>
+      {periodStart&&periodEnd&&periodStart<=periodEnd&&<p>{t('Sentetik sınama dönemi:','Synthetic test period:')} {periodStart} – {periodEnd}</p>}
       {Object.entries(report.methods).map(([key, row]) => <p key={key}>
         <strong>{label(key)}</strong> · Precision {percent(row.precision)} · Recall {percent(row.recall)}
         {' · '}F1 {percent(row.f1)} · FPR {percent(row.fpr)} · {t('Yanlış alarm','False positives')} {row.fp}

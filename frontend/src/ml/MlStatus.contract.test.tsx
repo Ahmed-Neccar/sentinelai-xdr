@@ -15,12 +15,12 @@ const text = {
   en:{ live:'ML status', runtime:'loaded iforest-v1', unavailable:'Benchmark unavailable', invalid:'Invalid benchmark data.',
     missing:'Status unavailable', retry:'Refresh', checking:'Checking…', refreshing:'Refreshing…',
     staleModel:'Last available runtime status (not current)', staleReport:'Last valid benchmark (not current)',
-    entities:'Later period · synthetic entities', fp:'False positives', disabled:'disabled',
+    entities:'Synthetic test · entities', fp:'False positives', disabled:'disabled',
     instruction:'Refresh to try again.', lab:'loaded lab-counts-v1' },
   tr:{ live:'ML durumu', runtime:'Model yüklendi iforest-v1', unavailable:'Ölçüm yok', invalid:'Geçersiz ölçüm verisi.',
     missing:'Durum alınamadı', retry:'Yenile', checking:'Kontrol ediliyor…', refreshing:'Yenileniyor…',
     staleModel:'Son alınan model durumu (güncel değil)', staleReport:'Son geçerli ölçüm (güncel değil)',
-    entities:'Sonraki dönem · sentetik varlık sayısı', fp:'Yanlış alarm', disabled:'Kapalı',
+    entities:'Sentetik sınama · varlık sayısı', fp:'Yanlış alarm', disabled:'Kapalı',
     instruction:'Yeniden denemek için yenileyin.', lab:'Model yüklendi lab-counts-v1' }
 } as const
 
@@ -260,3 +260,30 @@ it('does not commit a late result from a replaced adapter and translates the cur
   expect(within(screen.getByRole('status',{name:text.tr.live})).getByText('Güven doğrulanamadı')).toBeTruthy()
   expect(screen.getByText(text.tr.unavailable)).toBeTruthy()
 })
+
+for (const language of languages){
+ it(language+' distinguishes synthetic test period from unknown measurement date',async()=>{
+  const t=language==='tr'
+  await mount(language,{...current,benchmark:{...report,periods:{test:{entities:24,start:'2026-11-14T12:00:00Z',end:'2026-11-14T13:59:59Z'}}}})
+  expect(screen.getByText(t?'Ölçüm tarihi bilinmiyor.':'Measurement date unknown.')).toBeTruthy()
+  expect(screen.getByText(t?'Sentetik sınama dönemi: 2026-11-14T12:00:00.000Z – 2026-11-14T13:59:59.000Z':'Synthetic test period: 2026-11-14T12:00:00.000Z – 2026-11-14T13:59:59.000Z')).toBeTruthy()
+ })
+ it(language+' does not infer the measurement or test date from absent period dates',async()=>{
+  const t=language==='tr'
+  await mount(language,current)
+  expect(screen.getByText(t?'Ölçüm tarihi bilinmiyor.':'Measurement date unknown.')).toBeTruthy()
+  expect(screen.queryByText(/Synthetic test period:|Sentetik sınama dönemi:/)).toBeNull()
+ })
+}
+
+for(const language of languages){
+ it.each([
+  ['2026-11-15T00:00:00Z','2026-11-14T00:00:00Z'],
+  ['2026-02-30T00:00:00Z','2026-03-02T00:00:00Z'],
+  ['not a date','2026-11-14T00:00:00Z']
+ ])(language+' does not display invalid synthetic date range %s -> %s',async(start,end)=>{
+  await mount(language,{...current,benchmark:{...report,periods:{test:{entities:24,start,end}}}})
+  expect(screen.queryByText(/Synthetic test period:|Sentetik sınama dönemi:/)).toBeNull()
+  expect(screen.getByText(language==='tr'?'Ölçüm tarihi bilinmiyor.':'Measurement date unknown.')).toBeTruthy()
+ })
+}
