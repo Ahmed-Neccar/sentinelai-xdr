@@ -75,7 +75,7 @@ def verified_snapshot(
     ):
         raise AppError(422, "invalid_license", "Invalid license entitlement")
     cap = LIMITS[value["plan"]][1]
-    if (cap is not None and value["seats"] > cap) or (
+    if (cap is not None and (value["seats"] is None or value["seats"] > cap)) or (
         value["kind"] == "trial" and (value["grace"] or value["end"] - value["start"] > 14 * DAY)
     ):
         raise AppError(422, "invalid_license", "License exceeds package or trial limits")
