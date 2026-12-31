@@ -68,6 +68,7 @@ for(const field of Object.keys(row) as (keyof typeof row)[]) {
   delete incomplete[field]
   malformed.push([field+' missing',{...report,methods:{forest:row,tree:incomplete}}])
 }
+malformed.push(['FP exceeds test entities',{...report,methods:{forest:{...row,fp:25}}}])
 malformed.push(['unsafe FP integer',{...report,methods:{forest:{...row,fp:Number.MAX_SAFE_INTEGER+1}}}])
 
 for(const language of languages) {

@@ -39,7 +39,7 @@ function benchmarkFrom(value: unknown): Benchmark | null {
     || !count(value.periods.test.entities) || value.periods.test.entities === 0
     || !record(value.methods) || Object.keys(value.methods).length === 0) return null
   for (const [name, row] of Object.entries(value.methods)) {
-    if (!name.trim() || !record(row) || !count(row.fp)
+    if (!name.trim() || !record(row) || !count(row.fp) || row.fp > value.periods.test.entities
       || !ratio(row.precision) || !ratio(row.recall) || !ratio(row.f1) || !ratio(row.fpr)) return null
   }
   const pending: unknown[] = [value]

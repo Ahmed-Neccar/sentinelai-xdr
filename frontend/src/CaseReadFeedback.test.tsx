@@ -267,3 +267,30 @@ for(const language of ['en','tr'] as const){
    x.assertReads(2)
  })
 }
+
+for(const language of ['en','tr'] as const){
+ for(const field of ['history','detections'] as const){
+  it.each([['missing',undefined],['null',null],['object',{}],['string','invalid'],['null row',[null]]] as const)(language+' distinguishes %s '+field+' from a confirmed empty list',async(_,value)=>{
+   const first=hold(),recovery=hold(),x=await open(language,first.result,recovery.result)
+   const {[field]:old,...base}=detail
+   await first.respond(json(value===undefined?base:{...base,[field]:value}))
+   const unavailable=field==='history'
+    ?(language==='tr'?'Durum geçmişi alınamadı.':'Status history is unavailable.')
+    :(language==='tr'?'Bağlı bulgular alınamadı.':'Linked findings are unavailable.')
+   expect(x.q.getByText(unavailable)).toBeTruthy()
+   if(field==='history'){
+    expect(x.q.queryByText(x.t.history)).toBeNull()
+    expect(x.q.getByText(x.t.empty)).toBeTruthy()
+   }else{
+    expect(x.q.queryByText(x.t.empty)).toBeNull()
+    expect(x.state(x.t.evidence)).toBeUndefined()
+    expect(x.q.getByText(x.t.history)).toBeTruthy()
+   }
+   await x.click(x.t.progress)
+   await recovery.respond(json(detail))
+   expect(x.q.queryByText(unavailable)).toBeNull()
+   x.empty()
+   x.assertReads(2)
+  })
+ }
+}
