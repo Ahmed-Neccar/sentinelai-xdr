@@ -424,6 +424,7 @@ const tr: Record<string, string> = {
   'LAST SENT':'SON GÖNDERİM',
   'Off':'Kapalı',
   'Sending':'Gönderiyor',
+  'Enabled':'Etkin',
   'records waiting':'kayıt bekliyor',
   'Send a test':'Test gönder',
   'Turn off':'Kapat',

@@ -20,7 +20,7 @@ analist yanlış alarm oranını bilmez. Tespit yöntemlerinin başarımı çoğ
 - **Tespit:** 38 sürümlü kural (35 açık, 3 deneysel kapalı), kanıt bağlantılı bulgular, vakalara gruplama; isteğe bağlı Isolation Forest.
 - **Müdahale:** İki yönetici onayıyla, süreli ve sensörün kendi üzerinde uyguladığı üç eylem (IP engelleme, ağdan yalıtma, yerel hesap kapatma); tümü denetlenir.
 - **Güvenlik ve işletim:** PostgreSQL satır düzeyi güvenlikle kiracı izolasyonu, MFA, Microsoft Entra ile tek oturum açma, şifreli yedekler, üretim kipine geçiş betikleri, salt-okunur konteynerler.
-- **Doğrulama düzeyi:** 250'den fazla otomatik backend testi, 67 sensör ve 13 arayüz testi; canlıda tek bir laboratuvar bilgisayarında denendi.
+- **Tarihsel doğrulama kaydı (15 Kasım 2026 tarihli taslak, `d430d76`):** 250'den fazla otomatik backend testi, 67 sensör ve 13 arayüz testi bildirildi; tek bir laboratuvar bilgisayarında canlı deneme bildirildi. Bu sayılar geçmiş doğrulama kapsamını açıklar; güncel adayın veya ticari kabulün test sonucu değildir. Güncel kabul yalnızca ilgili tam SHA ve doğrulama kayıtlarıyla değerlendirilir.
 
 Sistem bir **laboratuvar prototipidir**: tek bilgisayarda çalışır, bağımsız güvenlik denetiminden geçmemiştir ve gerçek bir kurumda üretim kullanımı için hazır değildir.
 
