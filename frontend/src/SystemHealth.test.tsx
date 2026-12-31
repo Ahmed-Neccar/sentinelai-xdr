@@ -83,3 +83,38 @@ describe('SystemHealth', () => {
     expect(screen.getByText('Everything reports normally.')).toBeTruthy()
   })
 })
+
+it.each([
+  ['en', 'An older health snapshot was received. Current status could not be verified.', 'Everything reports normally.'],
+  ['tr', 'Daha eski bir sağlık raporu alındı. Güncel durum doğrulanamadı.', 'Her şey normal görünüyor.'],
+] as const)('retains newer health evidence instead of displaying an older healthy result in %s', async (language, oldWarning, normal) => {
+  vi.useFakeTimers()
+  const newer = {...healthy, generated_at:'2026-11-14T10:05:00Z', sensors:{online:0,silent:[{name:'synthetic-sensor',last_heartbeat_at:'2026-11-14T10:00:00Z'}]}}
+  const api = vi.fn().mockResolvedValueOnce(newer).mockResolvedValueOnce(healthy).mockResolvedValueOnce({...healthy,generated_at:'2026-11-14T10:10:00Z'})
+  render(<SystemHealth language={language} apiRequest={api}/>)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(oldWarning)
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  expect(screen.queryByText(normal)).toBeNull()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(normal)
+  expect(screen.queryByText(/synthetic-sensor/)).toBeNull()
+})
+
+it.each([
+  ['en','Polling normally','Last known status was normal. Current status unverified.'],
+  ['tr','Normal sorgulanıyor','Son bilinen durum normaldi. Güncellik doğrulanamadı.'],
+] as const)('qualifies retained healthy connector rows after refresh failure in %s', async (language, normal, stale) => {
+  vi.useFakeTimers()
+  const api = vi.fn().mockResolvedValueOnce(healthy).mockRejectedValueOnce(new Error('synthetic')).mockResolvedValue(healthy)
+  render(<SystemHealth language={language} apiRequest={api}/>)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(new RegExp(normal))).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByText(new RegExp(stale))).toBeTruthy()
+  expect(screen.queryByText(new RegExp(normal))).toBeNull()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByText(new RegExp(normal))).toBeTruthy()
+})

@@ -41,20 +41,28 @@ export default function SystemHealth({
 }) {
   const t = (value: string) => translate(value, language)
   const [data, setData] = useState<Health | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<'refresh' | 'older' | null>(null)
+  const failed = failure !== null
 
   useEffect(() => {
     let latest = 0
+    let acceptedTime = -Infinity
     async function load() {
       const id = ++latest
       try {
         const snapshot:unknown = await apiRequest('/system/health')
         if (id !== latest) return
         if (!validHealth(snapshot)) throw Error('Invalid health snapshot')
+        const snapshotTime = snapshot.generated_at ? Date.parse(snapshot.generated_at) : null
+        if (snapshotTime !== null && snapshotTime < acceptedTime) {
+          setFailure('older')
+          return
+        }
+        if (snapshotTime !== null) acceptedTime = snapshotTime
         setData(snapshot)
-        setFailed(false)
+        setFailure(null)
       } catch {
-        if (id === latest) setFailed(true)
+        if (id === latest) setFailure('refresh')
       }
     }
 
@@ -92,7 +100,9 @@ export default function SystemHealth({
           <h2>{t('System health')}</h2>
           {data?.generated_at&&<small>{tr?'Durum zamanı':'Snapshot time'} · {localDate(data.generated_at,language)}</small>}
           <p role="status">
-            {failed
+            {failure === 'older'
+              ? (tr?'Daha eski bir sağlık raporu alındı. Güncel durum doğrulanamadı.':'An older health snapshot was received. Current status could not be verified.')
+              : failed
               ? data
                 ? t('Refresh failed. Showing the last known status.')
                 : t('System health is unavailable. Retrying automatically.')
@@ -120,7 +130,7 @@ export default function SystemHealth({
               <div className="overview-row-copy">
                 <b>{c.name}</b>
                 <small>
-                  {!c.enabled ? t('Paused') : unverified(c) ? (tr?'İlk başarılı yoklama doğrulanmadı.':'No successful poll verified.') : c.status==='partial' ? (tr?'Kısmi sonuç, inceleme gerekli.':'Partial result; review needed.') : c.healthy && c.status!=='error' ? t('Polling normally') : t('Failing')}
+                  {!c.enabled ? t('Paused') : unverified(c) ? (tr?'İlk başarılı yoklama doğrulanmadı.':'No successful poll verified.') : c.status==='partial' ? (tr?'Kısmi sonuç, inceleme gerekli.':'Partial result; review needed.') : c.healthy && c.status!=='error' ? (failed || !data.generated_at ? (tr?'Son bilinen durum normaldi. Güncellik doğrulanamadı.':'Last known status was normal. Current status unverified.') : t('Polling normally')) : t('Failing')}
                   {c.last_success_at && age(c.last_success_at) && <span> · {tr?'Son başarı':'Last success'}{age(c.last_success_at)}</span>}
                   {c.last_error ? ` · ${c.last_error}` : ''}
                 </small>
