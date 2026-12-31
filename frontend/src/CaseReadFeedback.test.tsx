@@ -294,3 +294,20 @@ for(const language of ['en','tr'] as const){
   })
  }
 }
+
+for(const language of ['en','tr'] as const){
+ it.each([
+  ['history', [{id:'h1',from_status:42,to_status:'open'}]],
+  ['detections',[{id:'f1',title:'Synthetic',severity:'high',events:[{}]}]],
+  ['history',[{id:'h1',from_status:{},to_status:'open'}]],
+  ['detections',[{id:'f1',title:'Synthetic',severity:'high',events:[{id:42}]}]],
+  ['detections',[{id:'f1',title:'Synthetic',severity:'high',events:[{id:'e1',event_type:{}}]}]],
+  ['detections',[{id:'f1',title:'Synthetic',severity:'high',events:[{id:'e1',host_id:{}}]}]]
+ ] as const)(language+' rejects malformed nested %s without false evidence',async(field,value)=>{
+  const first=hold(),x=await open(language,first.result)
+  await first.respond(json({...detail,[field]:value}))
+  const msg=field==='history'?(language==='tr'?'Durum geçmişi alınamadı.':'Status history is unavailable.'):(language==='tr'?'Bağlı bulgular alınamadı.':'Linked findings are unavailable.')
+  expect(x.q.getByText(msg)).toBeTruthy()
+  x.assertReads(1)
+ })
+}

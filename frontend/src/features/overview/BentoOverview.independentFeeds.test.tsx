@@ -150,3 +150,24 @@ for(const language of ['en','tr'] as const){
     expect(within(riskRegion).getByRole('meter').getAttribute('aria-valuenow')).toBe('0')
   })
 }
+
+for(const language of ['en','tr'] as const){
+ it(language+' scopes reporting count to latest sessions and distinguishes stopped/stale/unknown',async()=>{
+  vi.useFakeTimers()
+  const sessions=['online','stopped','stale','unknown'].map((state,i)=>({id:'s'+i,state,host_name:'Fixture-'+state}))
+  vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+   if(url.endsWith('/dashboard/summary'))return Response.json(good)
+   if(url.includes('/ingest/live/sessions'))return Response.json(sessions)
+   if(url.endsWith('/ready'))return Response.json({status:'ready',database:true,redis:true})
+   return Response.json({items:[]})
+  }))
+  render(<BentoOverview language={language} setSection={vi.fn()} setError={vi.fn()}/>)
+  await tick(1000)
+  const tr=language==='tr'
+  expect(screen.getByText(tr?'Son 25 oturumla sınırlı':'Limited to the latest 25 sessions')).toBeTruthy()
+  const sensor=screen.getByRole('region',{name:translate('Live sensor health',language)})
+  expect(sensor.textContent).toContain(tr?'Durduruldu':'Stopped')
+  expect(sensor.textContent).toContain(tr?'Güncel sinyal doğrulanamadı':'Current signal unverified')
+  expect(sensor.textContent).toContain(tr?'Durum bilinmiyor':'Status unknown')
+ })
+}

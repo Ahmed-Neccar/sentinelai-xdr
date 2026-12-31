@@ -94,8 +94,10 @@ export default function SystemHealth({
   const awaiting=data?.connectors.filter(unverified).length??0
   const noActive=!!data && !data.sensors.online && !data.sensors.silent.length &&
     !data.connectors.some(c=>c.enabled) && !data.notifications.enabled_channels && !data.notifications.pending && !data.notifications.failed_24h
+  const channelOnly=!!data&&!data.sensors.online&&!data.sensors.silent.length&&!data.connectors.some(c=>c.enabled)&&data.notifications.enabled_channels>0
   const statusText=problems ? `${problems} ${t('problems need attention')}` : awaiting
-    ? (tr?'Bazı bağlantılar henüz doğrulanmadı.':'Some connectors are not yet verified.') : noActive
+    ? (tr?'Bazı bağlantılar henüz doğrulanmadı.':'Some connectors are not yet verified.') : channelOnly
+    ? (tr?'Bildirim kanalı etkin. Aktif raporlama kaynağı doğrulanmadı.':'Notification channel enabled. No active reporting source verified.') : noActive
       ? (tr?'Bu anlık görüntüde etkin raporlama kaynağı yok.':'No active reporting sources in this snapshot.') : !data?.generated_at ? (tr?'Son raporda sorun görünmüyor. Ölçüm zamanı bilinmiyor.':'No issues reported in the last snapshot. Measurement time unknown.') : t('Everything reports normally.')
   return (
     <section className="panel overview-health">

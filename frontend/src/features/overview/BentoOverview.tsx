@@ -180,6 +180,7 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
                 {feedback && <span className="metric-freshness">{feedback}</span>}
                 {metric.go && <span hidden id={`${metricId}-${metric.go}`}>{description}</span>}
                 <span>{t(metric.note)}</span>
+                {metric.go==='Sensors'&&<span className="metric-freshness">{tr?'Son 25 oturumla sınırlı':'Limited to the latest 25 sessions'}</span>}
                 {metric.go && <button type="button" className="bento-link" aria-describedby={`${metricId}-${metric.go}`} onClick={() => setSection(metric.go)} aria-label={`${t(metric.label)}: ${t('open')}`} />}
               </Spotlight>
             })}
@@ -231,10 +232,11 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
             <ul className="sensor-health">
               {sessions.slice(0, 6).map(row => {
                 const isOnline = row.state === 'online'
+                const sensorLabel=isOnline?t('online'):row.state==='stopped'?(tr?'Durduruldu':'Stopped'):row.state==='stale'?(tr?'Güncel sinyal doğrulanamadı':'Current signal unverified'):(tr?'Durum bilinmiyor':'Status unknown')
                 return (
                   <li key={row.id}>
-                    <Pulse online={isOnline} label={isOnline ? t('online') : t('offline')} />
-                    <div><b>{row.host_name || row.source_name}</b><small>{isOnline ? t('online') : t('offline')} · {when(row.last_heartbeat_at)}</small></div>
+                    <Pulse online={isOnline} label={sensorLabel} />
+                    <div><b>{row.host_name || row.source_name}</b><small>{sensorLabel} · {when(row.last_heartbeat_at)}</small></div>
                   </li>
                 )
               })}

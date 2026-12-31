@@ -140,3 +140,13 @@ it.each([
   expect(screen.getByRole('status').textContent).toBe(normal)
   expect(screen.queryByText(/synthetic-sensor/)).toBeNull()
 })
+
+it.each([
+ ['en','Notification channel enabled. No active reporting source verified.','Everything reports normally.'],
+ ['tr','Bildirim kanalı etkin. Aktif raporlama kaynağı doğrulanmadı.','Her şey normal görünüyor.']
+] as const)('does not claim general normal health from an enabled channel alone in %s',async(language,message,normal)=>{
+ const api=vi.fn().mockResolvedValue({...healthy,sensors:{online:0,silent:[]},connectors:[]})
+ render(<SystemHealth language={language} apiRequest={api}/>)
+ expect(await screen.findByText(message)).toBeTruthy()
+ expect(screen.queryByText(normal)).toBeNull()
+})
