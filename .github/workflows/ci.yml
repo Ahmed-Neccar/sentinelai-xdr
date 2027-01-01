@@ -63,19 +63,42 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
           MFA_TEST_DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
-        run: python -m pytest --cov=app --cov-report=term-missing
+        run: python -m pytest --cov=app --cov-report=term-missing --junitxml="$RUNNER_TEMP/backend.xml"
       - name: Rehearse shared AI quota and ingest retry with disposable Redis
         env:
           DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
           MFA_TEST_DATABASE_URL: postgresql+psycopg://sentinel_runtime:ci-app-password@127.0.0.1:5432/sentinel_test
           SENTINEL_ACCEPTANCE_REDIS_URL: redis://127.0.0.1:6379/15
           REDIS_URL: redis://127.0.0.1:6379/15
-        run: python -m pytest -q tests/test_redis_acceptance.py
+        run: python -m pytest -v tests/test_redis_acceptance.py --junitxml="$RUNNER_TEMP/redis.xml"
+      - name: Require actual restore, readiness and disposable broker results
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          for filename, required in {
+              "backend.xml": ("test_restore_separate_cluster_and_reconcile_later_write",
+                              "test_pilot_readiness_smoke"),
+              "redis.xml": ("test_shared_cloud_budget_real_redis",
+                            "test_redis_worker_retry_duplicate_and_watch"),
+          }.items():
+              report = ElementTree.parse(Path(os.environ["RUNNER_TEMP"]) / filename)
+              for name in required:
+                  matches = [row for row in report.iter("testcase") if row.get("name") == name]
+                  if len(matches) != 1 or any(matches[0].find(tag) is not None
+                                              for tag in ("skipped", "failure", "error")):
+                      raise SystemExit(f"Missing, duplicated or unsuccessful check: {name}")
+                  print("Verified", name)
+          PY
       - name: Install sensor dependencies
         # The sensor imports scapy, which the backend lock does not contain.
-        run: python -m pip install --requirement ../sensor/requirements.txt
+        run: >-
+          python -m pip install --only-binary=:all: --require-hashes
+          --target "$RUNNER_TEMP/sensor-wheels" --requirement ../sensor/requirements.lock
       - name: Run Windows sensor parser tests
-        run: PYTHONPATH=.. python -m pytest ../sensor/tests
+        run: PYTHONPATH="..:$RUNNER_TEMP/sensor-wheels" python -m pytest ../sensor/tests
       - name: Lint backend
         run: python -m ruff check app tests
       - name: Check backend types
@@ -103,6 +126,9 @@ jobs:
       - name: Check release notice alignment
         working-directory: .
         run: python3 -m unittest discover -s scripts -p test_c4_operations.py
+      - name: Check retention, privacy and independent review contracts
+        working-directory: .
+        run: python3 -m unittest -v scripts.test_c4_review
       - name: Run frontend tests
         run: npm test
       - name: Build frontend

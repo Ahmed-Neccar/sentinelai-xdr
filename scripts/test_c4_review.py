@@ -42,15 +42,53 @@ class Review(unittest.TestCase):
             safe(root, str(item)).unlink()
             self.assertFalse(item.exists())
 
+    def test_effective_retention_bounds(self):
+        lifecycle = runpy.run_path("backend/app/core/lifecycle.py")
+        events = lifecycle["effective_event_retention"]
+        uploads = lifecycle["effective_upload_retention"]
+        for limit in (7, 30):
+            with self.subTest(limit=limit):
+                def cap(days):
+                    return min(limit, days)
+
+                self.assertEqual(events(5, 90, cap), (5, limit - 5))
+                self.assertEqual(events(90, 60, cap), (limit, 0))
+                self.assertEqual(events(2, 1, cap), (2, 1))
+                self.assertEqual(uploads(90, cap), limit)
+        self.assertIsNone(events(7, 2, lambda _: None))
+        self.assertIsNone(uploads(7, lambda _: None))
+        for invalid in (0, -1, True, 99):
+            with self.assertRaises(ValueError):
+                events(7, 2, lambda _: invalid)
+            with self.assertRaises(ValueError):
+                uploads(7, lambda _: invalid)
+
     def test_source_contracts(self):
-        worker = Path("backend/app/workers/tasks.py").read_text("utf8")
-        self.assertIn("from app.core.lifecycle import sweep", worker)
-        worker = worker.split("def cleanup_expired_events_task(", 1)[1]
-        worker = " ".join(worker.split())
-        for clause in ("counts = sweep(", 'organization_id, now, days, policy.get("archive_days", 0), batch_size',
+        # Check the effective policy passed to sweep, independent of import order.
+        module = ast.parse(Path("backend/app/workers/tasks.py").read_text("utf8"))
+        imports = {item.name for node in module.body if isinstance(node, ast.ImportFrom)
+                   and node.module == "app.core.lifecycle" for item in node.names}
+        self.assertTrue({"effective_event_retention", "effective_upload_retention", "sweep"} <= imports)
+        worker, = [node for node in module.body
+                   if getattr(node, "name", None) == "cleanup_expired_events_task"]
+        calls = [node for node in ast.walk(worker) if isinstance(node, ast.Call)]
+        sweep, = [node for node in calls if ast.unparse(node.func) == "sweep"]
+        self.assertEqual([ast.unparse(arg) for arg in sweep.args[1:]],
+                         ["organization_id", "now", "days", "archive_days", "batch_size"])
+        body = ast.unparse(worker)
+        event_cap, = [node for node in calls if ast.unparse(node.func) == "effective_event_retention"]
+        self.assertEqual(
+            [ast.unparse(arg) for arg in event_cap.args],
+            ["policy.get('days', settings.retention_days)", "policy.get('archive_days', 0)", "cap"],
+        )
+        self.assertLess(event_cap.lineno, sweep.lineno)
+        for clause in ("counts = sweep(", "days, archive_days = effective",
+                       "effective = effective_event_retention(", "if effective is None:",
+                       "upload_retention_days = effective_upload_retention(",
+                       "if upload_retention_days is None:",
                        "retention.events_deleted", "retention.uploads_deleted",
                        "set_organization_context(db, organization_id)"):
-            self.assertIn(clause, worker)
+            self.assertIn(clause, body)
         lifecycle = Path("backend/app/core/lifecycle.py").read_text("utf8")
         for clause in ("cutoff=now - timedelta(days=days)",
                        "SELECT id FROM security_events WHERE organization_id=:org",
