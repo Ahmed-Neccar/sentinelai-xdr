@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.internal_plan_policy import InternalPlanPolicy, policy_for
 from app.core.packages import LIMITS
@@ -26,8 +27,18 @@ def _now() -> int:
     return int(time.time())
 
 
+def _verifier_key() -> str | None:
+    # Environment overrides also support verifier rotation; Settings covers .env loading.
+    return os.getenv("SENTINEL_LICENSE_PUBLIC_KEY", settings.license_public_key)
+
+
 def configured() -> bool:
-    return bool(os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"))
+    return bool(_verifier_key())
+
+
+def enforced() -> bool:
+    """Production never enters an unrestricted lab mode, even without a verifier."""
+    return not settings.is_development or configured()
 
 
 def verified_snapshot(
@@ -35,7 +46,7 @@ def verified_snapshot(
 ) -> dict[str, Any]:
     try:
         key = Ed25519PublicKey.from_public_bytes(
-            base64.b64decode(os.environ["SENTINEL_LICENSE_PUBLIC_KEY"], validate=True)
+            base64.b64decode(_verifier_key() or "", validate=True)
         )
         sig = base64.b64decode(signature, validate=True)
         try:
@@ -134,13 +145,13 @@ def status(db: Session, site: UUID) -> dict[str, Any]:
         or 0
     )
     result: dict[str, Any] = {
-        "enforced": configured(),
+        "enforced": enforced(),
         "phase": "unconfigured",
         "plan": None,
         "devices": count,
         "seats": None,
         "read": True,
-        "write": not configured(),
+        "write": not enforced(),
         "revision": 0,
         "expires_at": None,
     }
@@ -177,7 +188,7 @@ def status(db: Session, site: UUID) -> dict[str, Any]:
 
 
 def require_ingestion(db: Session, site: UUID, *, enroll: bool = False) -> None:
-    if not configured():
+    if not enforced():
         return
     entitlement = status(db, site)
     allowed = entitlement["write"] and (
@@ -209,7 +220,7 @@ def require_plan_feature(db: Session, site: UUID, feature: str) -> None:
     """Gate an existing authorized action without committing the caller transaction."""
     if feature not in ("ai", "webhook"):
         raise AppError(403, "plan_feature_denied", "Unknown plan feature")
-    if not configured():
+    if not enforced():
         # Explicit local lab mode, not a commercial Free entitlement.
         return
     policy = _active_policy(db, site, "plan_feature_denied")
@@ -221,7 +232,7 @@ def require_plan_retention(db: Session, site: UUID, days: int) -> None:
     """Validate requested total retention, not a directive to delete stored data."""
     if type(days) is not int or days < 1:
         raise AppError(403, "plan_retention_denied", "Invalid retention request")
-    if not configured():
+    if not enforced():
         # Explicit local lab mode, not a commercial Free entitlement.
         return
     policy = _active_policy(db, site, "plan_retention_denied")
@@ -237,7 +248,7 @@ def effective_plan_retention(db: Session, site: UUID, days: int) -> int | None:
     """
     if type(days) is not int or days < 1:
         return None
-    if not configured():
+    if not enforced():
         return days
     try:
         policy = _active_policy(db, site, "plan_retention_denied")

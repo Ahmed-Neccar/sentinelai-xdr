@@ -4,6 +4,7 @@ from pydantic import ValidationError
 
 BASE_PRODUCTION_SETTINGS = {
     "SENTINEL_ENV": "production",
+    "SENTINEL_LICENSE_PUBLIC_KEY": "Y2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2M=",
     "SECRET_KEY": "a" * 48,
     "MFA_ENCRYPTION_KEY": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
     "CLOUD_CONNECTOR_ENCRYPTION_KEY": "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI=",
@@ -183,3 +184,19 @@ def test_production_keeps_private_values_unchanged():
     settings = production_settings(SECRET_KEY=secret, SENTINEL_BOOTSTRAP_ADMIN_PASSWORD=password)
     assert settings.secret_key == secret
     assert settings.bootstrap_admin_password == password
+
+
+@pytest.mark.parametrize("component", ["api", "worker"])
+@pytest.mark.parametrize("key", [None, "", "  ", "not-valid-base64", "aW52YWxpZA=="])
+def test_production_runtime_requires_valid_license_verifier(component, key):
+    with pytest.raises(ValidationError, match="SENTINEL_LICENSE_PUBLIC_KEY"):
+        production_settings(SENTINEL_COMPONENT=component, SENTINEL_LICENSE_PUBLIC_KEY=key)
+
+
+def test_production_migration_does_not_require_runtime_license_verifier():
+    settings = production_settings(
+        SENTINEL_COMPONENT="migration",
+        MIGRATION_DATABASE_URL="postgresql+psycopg://sentinel_migrator:fixture-secret@db/sentinel",
+        SENTINEL_LICENSE_PUBLIC_KEY=None,
+    )
+    assert settings.service_component == "migration"

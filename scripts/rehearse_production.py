@@ -6,6 +6,8 @@ the environment. Prints findings; exits non-zero if a check fails.
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import sys
 import time
@@ -13,6 +15,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sensor"))
 
@@ -119,6 +122,36 @@ def check_carried(client: httpx.Client, admin: dict[str, str]) -> None:
         check("a cloud connector created before the switch is still listed", "carried-connector" in names)
 
 
+def activate_rehearsal_entitlement(
+    client: httpx.Client, admin: dict[str, str], organization_id: str
+) -> bool:
+    """Issue only the disposable rehearsal stack's short-lived fixture entitlement."""
+    # The launcher creates a fresh key for exactly this separate loopback project.
+    if BASE != "http://127.0.0.1:18002":
+        raise RuntimeError("Rehearsal entitlement is restricted to the disposable stack")
+    key = Ed25519PrivateKey.from_private_bytes(
+        base64.b64decode(os.environ.pop("REHEARSAL_LICENSE_SEED"), validate=True)
+    )
+    now = int(time.time())
+    body = json.dumps({
+        "site": organization_id,
+        "revision": 1,
+        "kind": "trial",
+        "plan": "Starter",
+        "seats": 2,
+        "start": now - 60,
+        "end": now + 7200,
+        "grace": 0,
+    })
+    response = client.post(
+        "/api/v1/commercial/license",
+        headers=admin,
+        json={"body": body, "signature": base64.b64encode(key.sign(body.encode())).decode()},
+    )
+    check("disposable signed entitlement is active", response.status_code == 200)
+    return response.status_code == 200
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "seed":
         return seed()
@@ -143,6 +176,8 @@ def main() -> int:
         check("refresh cookie is HttpOnly", "httponly" in cookie)
         admin = {"Authorization": f"Bearer {login.json()['access_token']}"}
         check_carried(client, admin)
+        if not activate_rehearsal_entitlement(client, admin, login.json()["user"]["organization_id"]):
+            return 1
 
         # A non-browser client over http:// never returns a Secure cookie.
         refreshed = client.post("/api/v1/auth/refresh")

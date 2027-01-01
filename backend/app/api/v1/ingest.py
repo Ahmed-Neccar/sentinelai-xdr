@@ -20,7 +20,7 @@ from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.licensing import configured as license_configured
+from app.core.licensing import enforced as license_configured
 from app.core.licensing import lock as license_lock
 from app.core.licensing import require_ingestion
 from app.core.permissions import ADMIN, ANALYST, INGESTION
@@ -990,6 +990,10 @@ def rotate_sensor_credential(
     actor: AdminUser,
     request: Request,
 ) -> dict:
+    # Match enrollment and ingestion lock order: tenant entitlement before the
+    # registration row. Reactivation consumes capacity just like a new sensor.
+    if license_configured():
+        license_lock(db, actor.organization_id)
     registration = db.scalar(
         select(SensorRegistration)
         .where(SensorRegistration.sensor_id == sensor_id)
@@ -1004,6 +1008,10 @@ def rotate_sensor_credential(
             "sensor_account_missing",
             "The sensor credential account no longer exists",
         )
+    # The licensing helper may commit its monotonic observation on denial.
+    # Check before changing credentials, registration, session or audit rows.
+    if registration.status != "active":
+        require_ingestion(db, actor.organization_id, enroll=True)
     user.hashed_password = hash_password(payload.password)
     user.token_version += 1
     user.is_active = True

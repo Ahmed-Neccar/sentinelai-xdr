@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import socket
 import subprocess
 import sys
 import threading
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from controller_auth import approve_windows_command, authorize_windows_peer, describe_command
 from live_sensor import ApiClient, SENSOR_VERSION, get_or_create_sensor_id, list_interfaces_data
 from network_discovery import ALLOWED_PORTS, MAX_HOSTS, scan_network, validate_scan_request
 
@@ -399,6 +401,30 @@ class ControllerHandler(BaseHTTPRequestHandler):
         host = self.headers.get("Host", "").lower()
         return origin == WEB_ORIGIN and host == f"{CONTROL_HOST}:{CONTROL_PORT}"
 
+    def _authorize_peer(self) -> bool:
+        # The production callback examines the accepted socket, not client-supplied headers.
+        # Missing callbacks and OS failures never authorize a request.
+        authorizer = getattr(self.server, "peer_authorizer", None)
+        if not callable(authorizer):
+            return False
+        try:
+            return authorizer(self.client_address, self.connection.getsockname()) is True
+        except Exception:  # noqa: BLE001 - fail closed at the trust boundary
+            return False
+
+    def _authorize_command(self, path: str, payload: dict[str, Any]) -> bool:
+        approver = getattr(self.server, "command_approver", None)
+        if not callable(approver):
+            return False
+        try:
+            if approver(path, payload) is not True:
+                return False
+            # A request waiting on consent may have disconnected. Re-evaluate ownership
+            # before passing the exact approved payload to the supervisor.
+            return self._authorize_peer()
+        except Exception:  # noqa: BLE001 - failure to obtain approval denies the action
+            return False
+
     def _send(self, status: int, data: dict[str, Any]) -> None:
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
@@ -414,6 +440,9 @@ class ControllerHandler(BaseHTTPRequestHandler):
         if not self._authorize_local_origin():
             self._send(403, {"error": "Local SentinelAI origin required."})
             return
+        if not self._authorize_peer():
+            self._send(403, {"error": "Local Windows user authorization required."})
+            return
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", WEB_ORIGIN)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -425,6 +454,9 @@ class ControllerHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._authorize_local_origin():
             self._send(403, {"error": "Local SentinelAI origin required."})
+            return
+        if not self._authorize_peer():
+            self._send(403, {"error": "Local Windows user authorization required."})
             return
         path = urlparse(self.path).path
         if path == "/status":
@@ -440,17 +472,21 @@ class ControllerHandler(BaseHTTPRequestHandler):
             self._send(404, {"error": "Not found."})
 
     def do_POST(self) -> None:
-        if not self._authorize_local_origin():
-            # Read (a bounded amount of) the body first: answering and closing with unread
-            # data makes the peer's connection reset before it can read the refusal.
+        origin_ok = self._authorize_local_origin()
+        if not origin_ok or not self._authorize_peer():
+            # Drain only a bounded amount; no unauthorized body reaches the supervisor.
             try:
-                self.rfile.read(min(int(self.headers.get("Content-Length", "0")), 4096))
+                self.rfile.read(max(0, min(int(self.headers.get("Content-Length", "0")), 4096)))
             except (ValueError, OSError):
                 pass
-            self._send(403, {"error": "Local SentinelAI origin required."})
+            error = "Local SentinelAI origin required." if not origin_ok else "Local Windows user authorization required."
+            self._send(403, {"error": error})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if length < 0:
+                self._send(400, {"error": "Invalid request size."})
+                return
             if length > 4096:
                 self._send(413, {"error": "Request is too large."})
                 return
@@ -458,6 +494,12 @@ class ControllerHandler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Invalid request.")
             path = urlparse(self.path).path
+            if describe_command(path, payload) is None:
+                self._send(404, {"error": "Not found."})
+                return
+            if not self._authorize_command(path, payload):
+                self._send(403, {"error": "Local administrator approval required."})
+                return
             if path == "/capture/start":
                 self._send(200, self.supervisor.start(payload))
             elif path == "/capture/stop":
@@ -479,11 +521,24 @@ class ControllerHandler(BaseHTTPRequestHandler):
         return
 
 
+class LocalControllerServer(HTTPServer):
+    allow_reuse_address = False
+    allow_reuse_port = False
+
+    def server_bind(self) -> None:
+        # Windows SO_REUSEADDR is not a security boundary; refuse competing binds.
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main() -> int:
     if sys.platform != "win32":
         print("The local sensor controller is intended for Windows.", file=sys.stderr)
         return 2
-    server = HTTPServer((CONTROL_HOST, CONTROL_PORT), ControllerHandler)
+    server = LocalControllerServer((CONTROL_HOST, CONTROL_PORT), ControllerHandler)
+    server.peer_authorizer = authorize_windows_peer  # type: ignore[attr-defined]
+    server.command_approver = approve_windows_command  # type: ignore[attr-defined]
     server.supervisor = SensorSupervisor()  # type: ignore[attr-defined]
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     with (RUNTIME_DIR / "controller.log").open("a", encoding="utf-8") as log:

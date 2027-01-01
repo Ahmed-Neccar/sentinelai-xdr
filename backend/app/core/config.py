@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     cloud_connector_encryption_key: str | None = Field(
         default=None, alias="CLOUD_CONNECTOR_ENCRYPTION_KEY"
     )
+    license_public_key: str | None = Field(default=None, alias="SENTINEL_LICENSE_PUBLIC_KEY")
     metrics_token: str | None = Field(default=None, alias="METRICS_TOKEN")
     oidc_issuer: str | None = Field(default=None, alias="OIDC_ISSUER")
     oidc_client_id: str | None = Field(default=None, alias="OIDC_CLIENT_ID")
@@ -135,6 +136,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "metrics_token",
+        "license_public_key",
         "mfa_encryption_key",
         "cloud_connector_encryption_key",
         "oidc_issuer",
@@ -200,6 +202,18 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Bootstrap admin password must be private and at least 12 characters"
                 )
+            # Migrations only update the schema; all entitlement-capable runtime services
+            # must have a well-formed verifier before starting.
+            if self.service_component != "migration":
+                try:
+                    verifier = base64.b64decode(self.license_public_key or "", validate=True)
+                except (ValueError, binascii.Error):
+                    verifier = b""
+                if len(verifier) != 32:
+                    raise ValueError(
+                        "SENTINEL_LICENSE_PUBLIC_KEY must be base64 for a "
+                        "32-byte Ed25519 public key"
+                    )
             if self.service_component == "api":
                 try:
                     key = base64.urlsafe_b64decode(self.mfa_encryption_key or "")
