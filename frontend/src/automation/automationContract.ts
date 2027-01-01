@@ -137,10 +137,6 @@ export function isCenter(v:unknown):v is Center {
   return true
 }
 
-export function isPreview(v:unknown):v is Version['runs'] {
-  return object(v)&&hasExactKeys(v,sampleIds)&&Object.entries(v).every(([sample,run])=>isRun(run,sample,true))
-}
-
 // A resolved HTTP response alone is not proof that a mutation was recorded.
 export function isAcknowledged(path:string,payload:object,result:unknown):boolean {
   if(!object(result)||!object(payload))return false
@@ -154,4 +150,66 @@ export function isAcknowledged(path:string,payload:object,result:unknown):boolea
       (action==='simulate'||result.status==='rolled_back')
   }
   return false
+}
+
+// Expected successful receipts from backend/app/automation/adapters.py.
+// A simulated failure never has a successful receipt.
+const effects = {
+  simulate_host_isolation: ['isolate', 'release'],
+  simulate_account_disable: ['disable', 'enable'],
+  simulate_source_ip_block: ['block', 'unblock'],
+  local_case: ['open', 'void'],
+  notification_draft: ['draft', 'void']
+} as const
+
+type DraftStep = Step & { action: typeof actions[number] }
+function isDraftStep(value: unknown): value is DraftStep {
+  // Only the submitted draft may omit unavailable. The server supplies false.
+  return object(value) && isStep({unavailable: false, ...value})
+}
+
+// A skipped sample or the first failure hides later steps. Check only observable outcomes.
+function matchesSteps(run: Run, steps: DraftStep[], budget: number, products: Center['products']) {
+  let elapsed = 0
+  for (const [i, step] of steps.entries()) {
+    elapsed += step.seconds
+    const product = products[step.action]
+    if (elapsed > budget || step.unavailable || step.action === 'simulate_failure') {
+      return run.status === (elapsed > budget ? 'timeout' : 'failed') &&
+        run.timeline.length === i && run.failure?.action === step.action && run.failure.product === product
+    }
+    const actual = run.timeline[i]
+    const [effect, compensation] = effects[step.action]
+    if (!actual || actual.unavailable || actual.action !== step.action ||
+        actual.seconds !== step.seconds || actual.product !== product ||
+        actual.effect !== effect || actual.compensation !== compensation) return false
+  }
+  return run.status === 'simulated' && run.timeline.length === steps.length
+}
+
+export function isPreview(value: unknown, draft: unknown, center: Center | undefined): value is Version['runs'] {
+  if (!center || !object(value) || !hasExactKeys(value, sampleIds) || !object(draft) ||
+      !member(draft.trigger, triggers) || !member(draft.scope, scopes) ||
+      !integer(draft.minimum, 0, 100) || !integer(draft.ttl_minutes, 1, 60) ||
+      !Array.isArray(draft.steps) || !integer(draft.steps.length, 1, 8) ||
+      !draft.steps.every(isDraftStep)) return false
+
+  for (const id of sampleIds) {
+    const run = value[id]
+    if (!isRun(run, id, true)) return false
+    const [trigger, scope, score] = center.samples[id]
+    const misses = {trigger: trigger !== draft.trigger, scope: scope !== draft.scope, minimum: score < draft.minimum}
+    if (reasonKeys.some(key => misses[key] !== run.reasons.includes(key))) return false
+    if (run.status !== 'skipped' && !matchesSteps(run, draft.steps, draft.ttl_minutes * 60, center.products)) return false
+  }
+  return true
+}
+
+export function previewTotals(runs: Version['runs']) {
+  const totals = {simulated: 0, skipped: 0, failed: 0, timeout: 0}
+  for (const {status} of Object.values(runs)) {
+    if (status === 'simulated' || status === 'skipped' || status === 'failed' || status === 'timeout') totals[status]++
+    else throw Error('Unexpected preview outcome')
+  }
+  return totals
 }

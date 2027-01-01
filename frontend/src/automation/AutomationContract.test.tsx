@@ -81,6 +81,9 @@ const badPreview: [string,unknown][] = [
  ['missing timeline',preview(without(run,'timeline'))], ['invalid reasons',preview({...run,reasons:null})],
  ['invalid seconds',preview({...run,timeline:[{...timelineStep(),seconds:NaN}]})],
  ['invalid failure',preview(without(failed(),'failure'))],
+ ['different action',preview(simulated([timelineStep('local_case')]))],
+ ['different compensation',preview(simulated([{...timelineStep(),compensation:'unblock'}]))],
+ ['different match reasons',preview(skipped())],
  ['invalid duration',preview({...run,duration_seconds:Infinity})],
  ['unexpected rolled back',preview({...run,status:'rolled_back',undo:['simulate_host_isolation'],artifacts:[]})]
 ]
@@ -240,6 +243,13 @@ for(const language of lang){
     expect(status().textContent).toContain(t.ready)
     expect(screen.getByText(/0–30.*simulate_host_isolation/)).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+    const tr = language === 'tr'
+    const summary = screen.getByText(tr ? 'Simülasyon özeti' : 'Simulation summary')
+    screen.getByText(tr ? 'Tamamlanan 1 · Atlanan 2 · Başarısız 0 · Zaman aşımı 0' : 'Completed 1 · Skipped 2 · Failed 0 · Timeout 0')
+    fireEvent.change(screen.getByLabelText(tr ? 'En düşük puan' : 'Minimum score'), {target: {value:'91'}})
+    expect(summary.isConnected).toBe(false)
+    expect(screen.queryByText(t.ready)).toBeNull()
+    expect(status().textContent).toBe(tr ? 'Taslak değişti. Önizlemeyi yenileyin.' : 'Draft changed. Preview again.')
     expect(methods(request)).toEqual(['GET','POST'])
   })
   it(language+' accepts backend case and draft artifacts, including the draft without sample',async()=>{

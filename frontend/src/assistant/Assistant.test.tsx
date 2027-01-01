@@ -67,6 +67,9 @@ it('links the returned event to its evidence', async () => {
   const link = await screen.findByRole('link')
   expect(document.getElementById(link.getAttribute('href')!.slice(1))?.textContent).toContain('0001 · 2026-01-01T00:00:00Z · login · high')
   expect(screen.getByText(/inconclusive/)).toBeTruthy()
+  fireEvent.click(screen.getByText('Visible evidence summary'))
+  screen.getByText('Critical 0 · High 1 · Distinct host IDs 0')
+  expect(screen.queryByText(/Rows cited|Uncited critical/)).toBeNull()
 })
 
 it('validates UUID and only requests review', async () => {
@@ -83,6 +86,7 @@ it('validates UUID and only requests review', async () => {
   }))
   expect(await screen.findByText(/Etki doğrulanmadı/)).toBeTruthy()
   expect(screen.getByText(/Model bulunamadı/)).toBeTruthy()
+  expect(screen.queryByText('Gösterilen kanıtların özeti')).toBeNull()
   expect(screen.getByText(/new · low/)).toBeTruthy()
 })
 
@@ -109,6 +113,7 @@ it('keeps failed input for retry and distinguishes empty results', async () => {
   expect((box as HTMLInputElement).value).toContain('List')
   fireEvent.click(screen.getByRole('button'))
   expect(await screen.findByText('No matching events.')).toBeTruthy()
+  expect(screen.queryByText('Visible evidence summary')).toBeNull()
 })
 
 it('renders reports as inert text with evidence', async () => {
@@ -418,4 +423,27 @@ it.each([
  expect(screen.getByText(warning)).toBeTruthy()
  expect(api).not.toHaveBeenCalled()
  expect(blocked).not.toHaveBeenCalled()
+})
+
+it.each(['en', 'tr'] as const)('summarizes distinct evidence and focuses the first critical row in %s', async language => {
+  const tr = language === 'tr'
+  const alert = '12345678-1234-1234-1234-123456789012'
+  const items = ['high', 'critical', 'low'].map((severity, i) => ({
+    ...event, id: '00000000-0000-4000-8000-00000000000' + i, severity, host_id: i === 1 ? null : 'A'
+  }))
+  const prompt = tr ? 'Riski değerlendir' : 'Assess risk'
+  const api = vi.fn().mockResolvedValue({
+    items, source_ids: items.map(row => row.id), report_type: tr ? 'riski değerlendir' : 'assess risk',
+    alert_id: alert, execution: 'disabled', answer: 'Risk [1, 3] [1]'
+  })
+  render(<Assistant language={language} apiRequest={api}/>)
+  enter(prompt + ' ' + alert)
+  fireEvent.click(await screen.findByText(tr ? 'Gösterilen kanıtların özeti' : 'Visible evidence summary'))
+  screen.getByText(tr ? 'Kritik 1 · Yüksek 1 · Farklı cihaz kimliği 1' : 'Critical 1 · High 1 · Distinct host IDs 1')
+  screen.getByText(tr ? 'Cihaz kimliği eksik kayıt · 1' : 'Rows missing a host ID · 1')
+  screen.getByText(tr ? 'Yanıtta atıf yapılan kayıt · 2/3' : 'Rows cited in answer · 2/3')
+  screen.getByText(tr ? 'Atıf yapılmayan kritik veya yüksek önem düzeyindeki kayıt · 1' : 'Uncited critical or high severity rows · 1')
+  fireEvent.click(screen.getByRole('button', { name: tr ? 'En yüksek öncelikli kayda git · 2' : 'Go to highest priority record · 2' }))
+  expect(document.activeElement?.textContent).toContain(items[1].id)
+  expect(api).toHaveBeenCalledTimes(1)
 })
