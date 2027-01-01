@@ -13,6 +13,7 @@ import { MitreBadge, SeverityPill } from '../../components/viz/badges'
 import { normalizeSeverity } from '../../design/severity'
 import { translate, type Language } from '../../i18n'
 import { detections, type DetectionDetail, type EvidenceEvent } from '../../services/detections'
+import { validFinding } from '../../services/evidence'
 
 const baseName = (path: unknown) => (typeof path === 'string' ? path.split(/[\\/]/).pop() || path : '')
 
@@ -27,20 +28,30 @@ export const riskPercent = (score: unknown, severity?: unknown): number => {
 const EVENT_ICON = (type: string) => (type.startsWith('auth.') ? KeyRound : type === 'process.start' ? Terminal : type.startsWith('net.') ? Globe : Activity)
 
 /** Slide-over investigation of one finding: summary and risk, timeline, process and network, raw record. */
-export default function ForensicDrawer({ finding, language, close, canWrite = false }: { canWrite?: boolean; finding: { id: string; title?: string }; language: Language; close: () => void }) {
+type DrawerProps = { canWrite?: boolean; finding: { id: string; title?: string }; language: Language; close: () => void }
+
+export default function ForensicDrawer(props: DrawerProps) {
+  return <FindingView key={props.finding.id} {...props} />
+}
+
+function FindingView({ finding, language, close, canWrite = false }: DrawerProps) {
   const t = (text: string) => translate(text, language)
   const locale = language === 'tr' ? 'tr-TR' : 'en-US'
   const [detail, setDetail] = useState<DetectionDetail | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('summary')
-  const [copied, setCopied] = useState(false)
+  const [copy, setCopy] = useState<'idle'|'pending'|'done'|'failed'>('idle')
   const reading = useRef<HTMLDivElement>(null)
   const readingInner = useRef<HTMLDivElement>(null)
   useScopedLenis(reading, readingInner)
 
   useEffect(() => {
     let alive = true
-    detections.get(finding.id).then(value => { if (alive) setDetail(value) }).catch(e => { if (alive) setError(e instanceof Error ? e.message : t('Unable to load this finding')) })
+    detections.get(finding.id).then(value => {
+      if (!alive) return
+      if (validFinding(value, finding.id)) setDetail(value)
+      else setError(t('Unable to load this finding'))
+    }).catch(() => { if (alive) setError(t('Unable to load this finding')) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finding.id])
@@ -114,9 +125,23 @@ export default function ForensicDrawer({ finding, language, close, canWrite = fa
     </div>
   )
 
+  async function copyJson() {
+    if (!detail || copy === 'pending') return
+    setCopy('pending')
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(detail, null, 2))
+      setCopy('done')
+    } catch {
+      setCopy('failed')
+    }
+  }
+
   const raw = (
     <div className="raw">
-      <button type="button" className="secondary" onClick={() => { void navigator.clipboard?.writeText(JSON.stringify(detail, null, 2)); setCopied(true) }}><Copy size={14} /> {copied ? t('Copied') : t('Copy JSON')}</button>
+      <button type="button" className="secondary" disabled={copy==='pending'} onClick={copyJson}>
+        <Copy size={14} /> {copy==='done' ? t('Copied') : t('Copy JSON')}
+      </button>
+      {copy==='failed' && <p role="alert">{language==='tr'?'Kopyalama başarısız.':'Copy failed.'}</p>}
       <pre>{JSON.stringify(detail, null, 2)}</pre>
     </div>
   )

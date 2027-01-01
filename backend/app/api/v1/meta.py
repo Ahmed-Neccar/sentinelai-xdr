@@ -232,12 +232,14 @@ def model_eval(model_id: UUID, db: DbDep, _: Reader) -> dict:
 
 
 @router.get("/audit-logs")
-def audit_logs(db: DbDep, _: Auditor, page: int = 1, page_size: int = 20) -> Page[dict]:
+def audit_logs(
+    db: DbDep, _: Auditor, page: Annotated[int, Query(ge=1)] = 1, page_size: int = 20
+) -> Page[dict]:
     page_size = min(max(page_size, 1), 100)
     total = db.scalar(select(func.count()).select_from(AuditLog)) or 0
     rows = db.scalars(
         select(AuditLog)
-        .order_by(AuditLog.created_at.desc())
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()

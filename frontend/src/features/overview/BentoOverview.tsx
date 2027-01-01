@@ -1,3 +1,4 @@
+import { consistentSummary, count } from '../../services/summary'
 import SummaryReports from '../../SummaryReports'
 import { useContext } from 'react'
 import { AlarmContext, AlarmStrip, useAlarmFeed } from './Alarms'
@@ -64,6 +65,11 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
     const health = AbortSignal.any([cycle, AbortSignal.timeout(5000)])
     void api<Row>('/dashboard/summary', { signal }).then(value => {
       if (cycle.aborted) return
+      if (!consistentSummary(value)) {
+        setStale(true)
+        setLoading(false)
+        return
+      }
       setSummary(value)
       setStale(false)
       setLoading(false)
@@ -104,8 +110,6 @@ export default function BentoOverview({ roles=[], storage='dashboard', language,
   const online = sessions.filter(row => row.state === 'online')
   const risk = riskIndex(findings)
   const when = (value?: string) => (value ? localDate(value, locale) : '—')
-  const count = (value: unknown): number | undefined =>
-    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
   const missingCount = tr ? 'Sayı alınamadı' : 'Count unavailable'
   const pastCount = tr ? 'Son doğrulanan sayı (güncel değil)' : 'Last confirmed count (not current)'
   const events = count(summary?.event_count)

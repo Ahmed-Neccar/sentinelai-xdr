@@ -205,7 +205,8 @@ def create_case(payload: CaseCreate, db: DbDep, actor: Writer, request: Request)
     db.add(case)
     db.flush()
     db.add(CaseStatusHistory(case_id=case.id, actor_id=actor.id, from_status=None, to_status="new"))
-    for det_id in payload.detection_ids:
+    # A case has one link per finding, even when selections overlap.
+    for det_id in dict.fromkeys(payload.detection_ids):
         if db.get(Detection, det_id) is None:
             raise AppError(400, "invalid_detection", "Detection not found")
         db.add(CaseDetection(case_id=case.id, detection_id=det_id))

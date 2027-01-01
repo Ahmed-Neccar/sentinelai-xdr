@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
@@ -32,7 +32,7 @@ class RulePatch(BaseModel):
 def list_detections(
     db: DbDep,
     _: Reader,
-    page: int = 1,
+    page: Annotated[int, Query(ge=1)] = 1,
     page_size: int = 20,
     severity: str | None = None,
     rule_id: str | None = None,
@@ -48,7 +48,9 @@ def list_detections(
         count_stmt = count_stmt.where(Detection.rule_id == rule_id)
     total = db.scalar(count_stmt) or 0
     rows = db.scalars(
-        stmt.order_by(Detection.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        stmt.order_by(Detection.created_at.desc(), Detection.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
     return Page(items=[_det(d) for d in rows], page=page, page_size=page_size, total=total)
 
