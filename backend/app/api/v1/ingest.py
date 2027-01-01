@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -138,10 +138,17 @@ class SensorCredentialRotate(BaseModel):
 
 
 @router.get("/data-sources")
-def list_sources(db: DbDep, _: AllowedList, page: int = 1, page_size: int = 20) -> Page[dict]:
+def list_sources(
+    db: DbDep, _: AllowedList, page: Annotated[int, Query(ge=1)] = 1, page_size: int = 20
+) -> Page[dict]:
     page_size = min(max(page_size, 1), 100)
     total = db.scalar(select(func.count()).select_from(DataSource)) or 0
-    rows = db.scalars(select(DataSource).offset((page - 1) * page_size).limit(page_size)).all()
+    rows = db.scalars(
+        select(DataSource)
+        .order_by(DataSource.created_at.desc(), DataSource.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
     return Page(items=[_source(s) for s in rows], page=page, page_size=page_size, total=total)
 
 
@@ -1174,12 +1181,14 @@ async def finish_live_capture(
 
 
 @router.get("/ingest/jobs")
-def list_jobs(db: DbDep, _: AllowedList, page: int = 1, page_size: int = 20) -> Page[dict]:
+def list_jobs(
+    db: DbDep, _: AllowedList, page: Annotated[int, Query(ge=1)] = 1, page_size: int = 20
+) -> Page[dict]:
     page_size = min(max(page_size, 1), 100)
     total = db.scalar(select(func.count()).select_from(IngestionJob)) or 0
     rows = db.scalars(
         select(IngestionJob)
-        .order_by(IngestionJob.created_at.desc())
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()

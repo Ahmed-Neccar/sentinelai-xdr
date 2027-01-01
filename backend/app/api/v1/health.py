@@ -23,18 +23,25 @@ def ready(db: DbDep) -> dict:
         db.execute(text("SELECT 1"))
     except Exception as exc:
         raise AppError(503, "not_ready", "Database is not ready") from exc
-    redis_ok = True
+    redis_ok: bool | None = None
     if settings.redis_url:
         try:
             import redis
 
-            client = redis.from_url(settings.redis_url, socket_connect_timeout=1)
-            client.ping()
+            with redis.from_url(
+                settings.redis_url, socket_connect_timeout=1, socket_timeout=1
+            ) as client:
+                redis_ok = client.ping() is True
         except Exception:
             redis_ok = False
     if settings.job_runner == "celery" and not redis_ok:
         raise AppError(503, "not_ready", "Redis is not ready")
-    return {"status": "ready", "database": True, "redis": redis_ok}
+    return {
+        "status": "ready",
+        "database": True,
+        "redis": redis_ok,
+        "redis_configured": bool(settings.redis_url),
+    }
 
 
 @router.get("/metrics", response_class=PlainTextResponse)

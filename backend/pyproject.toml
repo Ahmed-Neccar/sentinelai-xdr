@@ -11,7 +11,7 @@ testpaths = ["tests"]
 filterwarnings = [
   "ignore::DeprecationWarning",
 ]
-addopts = "-q"
+addopts = "-q -ra --durations=10"
 
 [tool.ruff]
 line-length = 100

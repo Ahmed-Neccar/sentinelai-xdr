@@ -1,0 +1,150 @@
+name: Isolated pilot acceptance
+
+# Long checks are opt-in outside changes to this harness or its gated tests.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/pilot-acceptance.yml
+      - backend/tests/test_automation_history_pg.py
+      - backend/tests/test_c4_chain.py
+      - backend/tests/test_c4_timed.py
+      - backend/tests/test_search_performance.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pilot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pilot:
+    name: Synthetic ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [history, replay-search, timed]
+    # Each job has its own network and database. No published ports, repo
+    # credentials, external data or persistent service volumes are needed.
+    container: python:3.12-bookworm
+    services:
+      v3-lab-pg:
+        image: postgres:16
+        env:
+          POSTGRES_DB: sentinel_v3_lab
+          POSTGRES_USER: bootstrap
+          POSTGRES_PASSWORD: disposable-pg-only
+        options: >-
+          --health-cmd "pg_isready -U bootstrap -d sentinel_v3_lab"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+      v3-lab-redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+        shell: bash
+    env:
+      SENTINEL_ENV: development
+      SENTINEL_JOB_RUNNER: inline
+      AI_ALLOW_CLOUD: 'false'
+      ASSISTANT_ENABLED: 'false'
+      ML_SCORING_ENABLED: 'false'
+      UPLOAD_DIR: /tmp/v3-lab/uploads
+      ML_ARTIFACT_DIR: /tmp/v3-lab/ml
+      DATABASE_URL: postgresql+psycopg://sentinel_runtime:disposable-app-only@v3-lab-pg:5432/sentinel_v3_lab
+      MFA_TEST_DATABASE_URL: postgresql+psycopg://sentinel_runtime:disposable-app-only@v3-lab-pg:5432/sentinel_v3_lab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install locked backend and PostgreSQL client
+        run: |
+          apt-get update -qq
+          apt-get install --no-install-recommends -y postgresql-client
+          python -m pip install --require-hashes -r requirements.lock
+          echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_hex(32))')" >> "$GITHUB_ENV"
+      - name: Migrate fresh database and provision the restricted test role
+        env:
+          MIGRATION_DATABASE_URL: postgresql+psycopg://bootstrap:disposable-pg-only@v3-lab-pg:5432/sentinel_v3_lab
+          PGHOST: v3-lab-pg
+          PGUSER: bootstrap
+          PGPASSWORD: disposable-pg-only
+          PGDATABASE: sentinel_v3_lab
+        run: |
+          alembic upgrade head
+          psql -X -v ON_ERROR_STOP=1 -v app_password=disposable-app-only \
+            -v migrator_password=disposable-migrator-only -f provision_runtime_role.sql
+          if [[ "${{ matrix.suite }}" == history ]]; then
+            python - <<'PY'
+          import os
+          import secrets
+          import psycopg
+          import redis
+
+          marker = secrets.token_hex(32)
+          with psycopg.connect() as db:
+              db.execute("CREATE SCHEMA v3_lab_guard")
+              db.execute("CREATE TABLE v3_lab_guard.identity (token text NOT NULL)")
+              db.execute("INSERT INTO v3_lab_guard.identity VALUES (%s)", (marker,))
+              db.execute("GRANT USAGE ON SCHEMA v3_lab_guard TO sentinel_runtime")
+              db.execute("GRANT SELECT ON v3_lab_guard.identity TO sentinel_runtime")
+          with redis.Redis(host="v3-lab-redis", socket_timeout=3) as cache:
+              if not cache.set("v3-lab-identity", marker, nx=True):
+                  raise RuntimeError("Expected a fresh broker")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              print("V3_LAB_IDENTITY_TOKEN=" + marker, file=env)
+          PY
+          fi
+      - name: Verify simulation history, concurrency and tenant scope
+        if: matrix.suite == 'history'
+        env:
+          V3_LAB_ISOLATED: '1'
+          SENTINEL_DEFAULT_ORGANIZATION_SLUG: v3-lab-default
+          SENTINEL_JOB_RUNNER: celery
+          REDIS_URL: redis://v3-lab-redis:6379/0
+        run: python -m pytest -v --junitxml=pilot.xml tests/test_automation_history_pg.py
+      - name: Exercise lost acknowledgements, tenant search and tied timestamps
+        if: matrix.suite == 'replay-search'
+        env:
+          SENTINEL_SEARCH_BENCH: '1'
+          SENTINEL_SEARCH_TIES: '1'
+        run: |
+          python -m pip install -r ../sensor/requirements.txt
+          python -m pytest -vs --junitxml=pilot.xml \
+            tests/test_c4_chain.py::test_replay_after_lost_ack tests/test_search_performance.py
+      - name: Run the full wall-clock test on an otherwise idle runner
+        if: matrix.suite == 'timed'
+        env:
+          C4_TIMED: '1'
+        run: python -m pytest -vs --junitxml=pilot.xml tests/test_c4_timed.py
+      - name: Reject missing, skipped or unsuccessful gate results
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          expected = {
+              "history": {"test_durable_simulation_history"},
+              "replay-search": {
+                  "test_replay_after_lost_ack", "test_keyset_query_plan",
+                  "test_equal_timestamp_pages", "test_event_search[1000]",
+                  "test_event_search[10000]",
+              },
+              "timed": {"test_timed_search"},
+          }[os.environ["SUITE"]]
+          rows = list(ET.parse("pilot.xml").iter("testcase"))
+          names = {row.get("name") for row in rows}
+          if names != expected or len(rows) != len(expected):
+              raise SystemExit(f"Expected {sorted(expected)}, got {sorted(names)}")
+          if any(row.find(tag) is not None for row in rows for tag in ("skipped", "failure", "error")):
+              raise SystemExit("All selected acceptance tests must pass")
+          print("Verified", sorted(names))
+          PY
