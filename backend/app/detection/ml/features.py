@@ -13,6 +13,16 @@ FEATURE_NAMES = [
 ]
 
 
+def _entity_label(items: list[dict[str, Any]]) -> int | None:
+    # No first-event precedence. Only unanimous, explicit binary labels are comparable.
+    first = items[0].get("label")
+    for item in items:
+        label = item.get("label")
+        if type(label) not in (int, bool) or label not in (0, 1) or label != first:
+            return None
+    return int(first) if first is not None else None
+
+
 def extract_entity_features(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for event in events:
@@ -52,7 +62,7 @@ def extract_entity_features(events: list[dict[str, Any]]) -> list[dict[str, Any]
                 "features": features,
                 "vector": [features[name] for name in FEATURE_NAMES],
                 "event_ids": [str(e["id"]) for e in items if e.get("id")][:50],
-                "label": items[0].get("label"),
+                "label": _entity_label(items),
             }
         )
     return rows
