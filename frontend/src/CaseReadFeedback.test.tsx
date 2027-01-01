@@ -352,6 +352,8 @@ for (const language of ['en', 'tr'] as const) {
 for (const language of ['en', 'tr'] as const) {
   it.each([
     ['title', {title:{}}],
+    ['missing title', {title:undefined}],
+    ['missing severity', {severity:undefined}],
     ['severity', {severity:null}],
     ['status', {status:[]}],
   ] as const)(language + ' retains the last case after a malformed %s and recovers', async (_, patch) => {

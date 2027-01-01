@@ -44,7 +44,7 @@ it('orders and opens evidence with a matching accessible relationship row',()=>{
  expect(document.querySelectorAll('svg path')).toHaveLength(2)
 })
 it('posts trimmed case notes and reloads',async()=>{
- vi.mocked(api).mockResolvedValue({id:'c',status:'open',priority:'p1',detections:[]})
+ vi.mocked(api).mockResolvedValue({id:'c',title:'Synthetic case',severity:'low',status:'new',priority:'p1',detections:[]})
  render(<CaseDetail caseRow={{id:'c'}} canMutate isAdmin={false} actorId="a" assignees={[]} close={()=>{}} setError={()=>{}}/>)
  const field=await waitFor(()=>{const el=document.querySelector('.case-note-form textarea');if(!el)throw Error();return el})
  f.change(field,{target:{value:' note '}})

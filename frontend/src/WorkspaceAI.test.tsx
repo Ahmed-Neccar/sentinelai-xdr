@@ -10,7 +10,7 @@ afterEach(()=>{
 })
 
 it('separates simulations and refreshes sensor progress without writing', async()=>{
-  const request=vi.fn(async()=>Response.json({id:'c',priority:'p1',status:'new',response_simulations:[
+  const request=vi.fn(async()=>Response.json({id:'c',title:'Synthetic case',severity:'low',priority:'p1',status:'new',response_simulations:[
     {id:'1',action_type:'simulate_host_isolation',status:'simulated'},
     {id:'2',action_type:'block_source_ip',status:'approved',enforcement_status:request.mock.calls.length===1?'pending':'applied'}
   ]}))
