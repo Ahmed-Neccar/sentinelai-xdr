@@ -13,6 +13,7 @@ import platform
 import queue
 import random
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -71,27 +72,260 @@ def get_or_create_sensor_id() -> str:
         return value
 
 
+def _open_windows_secret(path: Path, *, create: bool = False, harden: bool = False):
+    """Open a regular local file with a verified, protected DACL on the same handle.
+
+    Existing credentials may need their downloaded ACL replaced before reading. Existing
+    signing keys must already be private. New files receive the protected security descriptor
+    at creation, before any sensitive bytes can be written.
+    """
+    import ctypes as c
+    import msvcrt
+    from ctypes import wintypes as w
+
+    kernel = c.WinDLL("kernel32", use_last_error=True)
+    security = c.WinDLL("advapi32", use_last_error=True)
+    P = c.c_void_p
+    D = w.DWORD
+    H = w.HANDLE
+    B = w.BOOL
+
+    def api(dll, name, result, *args):
+        fn = getattr(dll, name)
+        fn.restype = result
+        fn.argtypes = args
+        return fn
+
+    close = api(kernel, "CloseHandle", B, H)
+    free = api(kernel, "LocalFree", P, P)
+    get_current_process = api(kernel, "GetCurrentProcess", H)
+    open_token = api(security, "OpenProcessToken", B, H, D, c.POINTER(H))
+    token_info = api(security, "GetTokenInformation", B, H, D, P, D, c.POINTER(D))
+    sid_text = api(security, "ConvertSidToStringSidW", B, P, c.POINTER(P))
+    get_security = api(
+        security, "GetSecurityInfo", D, H, D, D,
+        c.POINTER(P), c.POINTER(P), c.POINTER(P), c.POINTER(P), c.POINTER(P),
+    )
+    control_info = api(
+        security, "GetSecurityDescriptorControl", B, P, c.POINTER(w.WORD), c.POINTER(D)
+    )
+    get_ace = api(security, "GetAce", B, P, D, c.POINTER(P))
+    descriptor_from_text = api(
+        security, "ConvertStringSecurityDescriptorToSecurityDescriptorW",
+        B, w.LPCWSTR, D, c.POINTER(P), c.POINTER(D),
+    )
+    descriptor_dacl = api(
+        security, "GetSecurityDescriptorDacl", B, P, c.POINTER(B), c.POINTER(P), c.POINTER(B)
+    )
+    set_security = api(security, "SetSecurityInfo", D, H, D, D, P, P, P, P)
+
+    class SecurityAttributes(c.Structure):
+        _fields_ = [("nLength", D), ("lpSecurityDescriptor", P), ("bInheritHandle", B)]
+
+    class FileInfo(c.Structure):
+        _fields_ = [
+            ("attributes", D), ("created", w.FILETIME), ("accessed", w.FILETIME),
+            ("written", w.FILETIME), ("volume", D), ("size_high", D), ("size_low", D),
+            ("links", D), ("index_high", D), ("index_low", D),
+        ]
+
+    class Acl(c.Structure):
+        _fields_ = [
+            ("revision", c.c_ubyte), ("reserved", c.c_ubyte), ("size", w.WORD),
+            ("count", w.WORD), ("reserved2", w.WORD),
+        ]
+
+    class AceHeader(c.Structure):
+        _fields_ = [("type", c.c_ubyte), ("flags", c.c_ubyte), ("size", w.WORD)]
+
+    create_file = api(
+        kernel, "CreateFileW", H, w.LPCWSTR, D, D, c.POINTER(SecurityAttributes), D, D, H,
+    )
+    get_file_info = api(kernel, "GetFileInformationByHandle", B, H, c.POINTER(FileInfo))
+
+    def sid_string(sid):
+        out = P()
+        if not sid or not sid_text(sid, c.byref(out)):
+            raise PermissionError("Cannot verify file identity")
+        try:
+            return c.wstring_at(out.value)
+        finally:
+            free(out)
+
+    token = H()
+    if not open_token(get_current_process(), 0x0008, c.byref(token)):  # TOKEN_QUERY
+        raise c.WinError(c.get_last_error())
+    try:
+        size = D()
+        token_info(token, 1, None, 0, c.byref(size))  # TokenUser size query
+        if not size.value:
+            raise c.WinError(c.get_last_error())
+        buf = c.create_string_buffer(size.value)
+        if not token_info(token, 1, buf, size, c.byref(size)):
+            raise c.WinError(c.get_last_error())
+        current_sid = sid_string(c.cast(buf, c.POINTER(P))[0])
+    finally:
+        close(token)
+
+    system_sid = "S-1-5-18"
+    trusted = {current_sid, system_sid}
+    # Elevated processes can create files owned by the Administrators group, which is
+    # privileged anyway. Do not trust an unrelated local user's ownership.
+    owner_sids = trusted | {"S-1-5-32-544"}
+    sd = P()
+    attributes = None
+    if create or harden:
+        dacl_text = "".join(f"(A;;FA;;;{sid})" for sid in sorted(trusted))
+        if not descriptor_from_text(f"O:{current_sid}D:P{dacl_text}", 1, c.byref(sd), None):
+            raise c.WinError(c.get_last_error())
+        attributes = SecurityAttributes(c.sizeof(SecurityAttributes), sd, False)
+
+    def verify(handle, *, acl=True):
+        info = FileInfo()
+        if not get_file_info(handle, c.byref(info)):
+            raise c.WinError(c.get_last_error())
+        # Reject directories, reparse points and hard links on this very handle.
+        if info.attributes & (0x10 | 0x400) or info.links != 1:
+            raise PermissionError("Secret file must be a single regular file")
+        owner, dacl, existing = P(), P(), P()
+        result = get_security(
+            handle, 1, 0x1 | 0x4, c.byref(owner), None, c.byref(dacl), None,
+            c.byref(existing),
+        )
+        if result:
+            raise c.WinError(result)
+        try:
+            if sid_string(owner) not in owner_sids:
+                raise PermissionError("Secret file has an untrusted owner")
+            if not acl:
+                return
+            control, revision = w.WORD(), D()
+            if not control_info(existing, c.byref(control), c.byref(revision)):
+                raise c.WinError(c.get_last_error())
+            if not dacl or not control.value & 0x1000:  # SE_DACL_PROTECTED
+                raise PermissionError("Secret file DACL is not protected")
+            for i in range(c.cast(dacl, c.POINTER(Acl)).contents.count):
+                ace = P()
+                if not get_ace(dacl, i, c.byref(ace)):
+                    raise c.WinError(c.get_last_error())
+                header = c.cast(ace, c.POINTER(AceHeader)).contents
+                # Only plain, explicit ACCESS_ALLOWED_ACE entries for trusted SIDs.
+                if header.type != 0 or header.flags & 0x10 or header.size < 12:
+                    raise PermissionError("Secret file has unsupported permissions")
+                if sid_string(ace.value + 8) not in trusted:
+                    raise PermissionError("Secret file grants access to another identity")
+        finally:
+            free(existing)
+
+    handle = None
+    try:
+        access = (0x40000000 if create else 0x80000000) | 0x20000  # READ_CONTROL
+        if harden and not create:
+            access |= 0x40000  # WRITE_DAC
+        handle = create_file(
+            str(path), access, 0, c.byref(attributes) if create else None,
+            1 if create else 3, 0x80 | 0x00200000, None,  # OPEN_REPARSE_POINT
+        )
+        if handle == c.c_void_p(-1).value:
+            handle = None
+            raise c.WinError(c.get_last_error())
+        if harden and not create:
+            verify(handle, acl=False)
+            present, defaulted, dacl = B(), B(), P()
+            if not descriptor_dacl(sd, c.byref(present), c.byref(dacl), c.byref(defaulted)) or not present.value or not dacl:
+                raise PermissionError("Cannot prepare protected file permissions")
+            # Replace the entire DACL, not merely inherited entries or grants for one identity.
+            result = set_security(handle, 1, 0x4 | 0x80000000, None, None, dacl, None)
+            if result:
+                raise c.WinError(result)
+        verify(handle)
+        fd = msvcrt.open_osfhandle(handle, os.O_BINARY | (os.O_WRONLY if create else os.O_RDONLY))
+        handle = None  # the descriptor now owns the Windows handle
+        try:
+            return os.fdopen(fd, "wb" if create else "rb")
+        except BaseException:
+            os.close(fd)
+            raise
+    finally:
+        if handle is not None:
+            close(handle)
+        if sd:
+            free(sd)
+
+
+def _open_secret(path: Path, *, create: bool = False, harden_windows: bool = False):
+    if os.name == "nt":
+        return _open_windows_secret(path, create=create, harden=harden_windows)
+    return _open_posix_secret(path, create=create)
+
+
+def _open_posix_secret(path: Path, *, create: bool = False):
+    flags = (os.O_WRONLY | os.O_CREAT | os.O_EXCL if create else os.O_RDONLY)
+    flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(path, flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or info.st_uid != os.geteuid() or info.st_mode & 0o077
+        ):
+            raise PermissionError("Secret file must be private, regular and owned by the sensor user")
+        return os.fdopen(fd, "wb" if create else "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _publish_private_key(path: Path, pem: bytes) -> None:
+    """Write only to a protected temporary file, then atomically publish without overwrite."""
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    stream = _open_secret(temporary, create=True)
+    try:
+        with stream:
+            stream.write(pem)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name == "nt":
+            # On Windows rename refuses an existing destination.
+            temporary.rename(path)
+        else:
+            # POSIX rename overwrites; link instead to preserve concurrently created keys.
+            os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def get_or_create_sensor_key() -> tuple[Ed25519PrivateKey, str]:
     """Persist a per-installation Ed25519 key and return its base64 raw public key."""
     runtime_dir = Path(__file__).resolve().parent / "runtime"
     key_path = runtime_dir / "sensor-signing-key.pem"
     runtime_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        private_key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
-        if not isinstance(private_key, Ed25519PrivateKey):
+
+    def load():
+        with _open_secret(key_path) as stream:
+            private = serialization.load_pem_private_key(stream.read(), password=None)
+        if not isinstance(private, Ed25519PrivateKey):
             raise RuntimeError("Stored sensor signing key has an unsupported format.")
-    except FileNotFoundError:
-        private_key = Ed25519PrivateKey.generate()
-        pem = private_key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-        key_path.write_bytes(pem)
+        return private
+
+    try:
         try:
-            key_path.chmod(0o600)
-        except OSError:
-            pass
+            private_key = load()
+        except FileNotFoundError:
+            candidate = Ed25519PrivateKey.generate()
+            pem = candidate.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+            try:
+                _publish_private_key(key_path, pem)
+            except FileExistsError:
+                # Another starting sensor won; never overwrite its identity.
+                pass
+            private_key = load()
+    except OSError as exc:
+        raise RuntimeError("Cannot read or create sensor signing key with secure file permissions.") from exc
     public_key = private_key.public_key().public_bytes(
         serialization.Encoding.Raw, serialization.PublicFormat.Raw
     )
@@ -117,41 +351,13 @@ def next_sensor_request_counter() -> int:
         return current
 
 
-def restrict_credentials_file(path: Path) -> bool:
-    """Best effort: leave the file readable only by the current Windows user and SYSTEM.
-
-    The panel hands the file over with the sensor's password in clear text. A download
-    folder normally lets every local user read it; this removes inherited access. It never
-    raises: a sensor must still start where icacls is unavailable (returns False then).
-    """
-    if platform.system() != "Windows":
-        return False
-    import os
-
-    user = os.environ.get("USERNAME", "")
-    if not user:
-        return False
-    domain = os.environ.get("USERDOMAIN", "")
-    account = f"{domain}\\{user}" if domain else user
-    try:
-        result = subprocess.run(
-            ["icacls", str(path), "/inheritance:r", "/grant:r", f"{account}:(F)", "*S-1-5-18:(F)"],
-            capture_output=True,
-            timeout=15,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return result.returncode == 0
-
-
 def credentials_from_file(path: Path) -> tuple[str, str]:
-    """Read {"email": ..., "password": ...} written by the panel's enrollment form."""
-    restrict_credentials_file(path.expanduser())
+    """Read panel credentials only after verifying secure file permissions."""
     try:
-        data = json.loads(path.expanduser().read_text(encoding="utf-8-sig"))
+        with _open_secret(path.expanduser(), harden_windows=True) as stream:
+            data = json.loads(stream.read().decode("utf-8-sig"))
     except OSError as exc:
-        raise RuntimeError(f"cannot read {path.name}") from exc
+        raise RuntimeError(f"cannot read {path.name}: secure file permissions required") from exc
     except ValueError as exc:
         raise RuntimeError(f"{path.name} is not valid JSON") from exc
     email = data.get("email") if isinstance(data, dict) else None

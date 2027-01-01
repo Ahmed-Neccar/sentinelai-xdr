@@ -58,6 +58,7 @@ The first form is for passwords and `SECRET_KEY`. The second produces the 32-byt
 | `SECRET_KEY` | yes | Signs access and refresh tokens. At least 32 characters in production |
 | `MFA_ENCRYPTION_KEY` | production | Encrypts enrolled TOTP secrets. In development it is derived from `SECRET_KEY` if unset |
 | `CLOUD_CONNECTOR_ENCRYPTION_KEY` | production | Encrypts cloud connector credentials and notification destinations |
+| `SENTINEL_LICENSE_PUBLIC_KEY` | production API/worker | Trusted issuer's standard base64 raw 32-byte Ed25519 public verification key; private signing key stays offline |
 | `POSTGRES_PASSWORD` | yes | Bootstrap superuser, used only by provisioning and backup jobs |
 | `POSTGRES_APP_PASSWORD` | yes | `sentinel_runtime` role used by the API and worker |
 | `POSTGRES_MIGRATOR_PASSWORD` | yes | `sentinel_migrator` role used by migrations |
@@ -90,11 +91,13 @@ Setting `SENTINEL_ENV=production` makes the services refuse to start unless:
 - OIDC settings, if any are present, are complete, use HTTPS, and the client secret is at least 32 characters.
 - `METRICS_TOKEN`, if set, is at least 32 characters.
 
+Production API and worker processes require the same valid license verification key. Activate a signed tenant entitlement before ingestion, AI, webhook, or retention-management features are used. Missing entitlements do not permit unrestricted use; only the explicit development environment supports an unconfigured lab. A schema-only migration does not require the verifier.
+
 Production mode also disables the interactive API documentation page. It does not add TLS, change which ports are published, or enable alerting.
 
 ### Switching an existing installation to production mode
 
-An installation that was started in development mode (weak `SECRET_KEY`, the Compose default database passwords) can be switched in place:
+An installation that was started in development mode (weak `SECRET_KEY`, the Compose default database passwords) can be switched in place. First set the trusted issuer's `SENTINEL_LICENSE_PUBLIC_KEY` in `.env` (and arrange a signed tenant entitlement). The switch refuses a missing or invalid verifier before any backup or database change; it never creates or replaces an issuer key.
 
 ```text
 powershell -ExecutionPolicy Bypass -File .\scripts\switch_to_production.ps1
@@ -104,7 +107,7 @@ It takes a database backup, keeps a copy of the current `.env` under `.data\`, g
 
 Afterwards everyone must sign in again, sensors must be restarted, the API schema and documentation are no longer served, and the session cookie is marked Secure. Refresh the encrypted `.env` backup, and delete the kept copy of the old `.env` once satisfied: it holds the old secrets.
 
-Rehearse first. `scripts\rehearse_production.ps1 -FromDevelopment` builds a separate, throwaway stack shaped like an unhardened installation, adds data, runs the switch against it and checks that the data survived; without the switch it checks production mode on a fresh stack. Neither touches the live stack or `.env`.
+Rehearse first. `scripts\rehearse_production.ps1 -FromDevelopment` builds a separate, throwaway stack shaped like an unhardened installation, adds data, runs the switch against it and checks that the data survived; without the switch it checks production mode on a fresh stack. The rehearsal uses an ephemeral fixture-only signing key and a short-lived signed Starter entitlement on its disposable stack. Never use that fixture key for a real installation. Neither touches the live stack or `.env`.
 
 ## 5. Network exposure and TLS
 

@@ -25,6 +25,7 @@ def test_oidc_transaction_uses_state_nonce_and_pkce(monkeypatch) -> None:
 def test_oidc_production_settings_require_complete_https_configuration() -> None:
     base = {
         "SENTINEL_ENV": "production",
+        "SENTINEL_LICENSE_PUBLIC_KEY": "Y2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2M=",
         "SECRET_KEY": "s" * 48,
         "MFA_ENCRYPTION_KEY": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=",
         "CLOUD_CONNECTOR_ENCRYPTION_KEY": "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmI=",

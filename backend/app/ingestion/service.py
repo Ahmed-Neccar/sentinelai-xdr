@@ -1,4 +1,3 @@
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -61,6 +60,7 @@ def process_ingestion_job(
     job_id: str | UUID, organization_id: str | UUID | None = None, session_factory=None,
     *, retrying=False
 ) -> None:
+    from app.core.licensing import enforced
     from app.db.session import SessionLocal
     from app.models import Organization
 
@@ -77,7 +77,8 @@ def process_ingestion_job(
                 return
             organization_id = organization.id
         set_organization_context(db, UUID(str(organization_id)))
-        if os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"):
+        license_required = enforced()
+        if license_required:
             from app.core.licensing import lock
 
             # Match the replay API's lock order: tenant license, then job row.
@@ -85,7 +86,7 @@ def process_ingestion_job(
         job = db.get(IngestionJob, UUID(str(job_id)), with_for_update=True)
         if job is None or job.status != "queued":
             return
-        if os.getenv("SENTINEL_LICENSE_PUBLIC_KEY"):
+        if license_required:
             from app.core.errors import AppError
             from app.core.licensing import require_ingestion
 

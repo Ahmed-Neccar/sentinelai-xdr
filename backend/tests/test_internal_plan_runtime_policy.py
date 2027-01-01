@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 from app.core import licensing
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.packages import packages
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -232,3 +233,48 @@ def test_future_signed_start_never_reports_active(sign, monkeypatch):
     assert licensing.effective_plan_retention(db, SITE, 90) is None
     with pytest.raises(AppError):
         licensing.require_plan_feature(db, SITE, "ai")
+
+
+@pytest.mark.parametrize("key", [None, ""])
+def test_production_verifier_absence_never_enters_unrestricted_lab_mode(monkeypatch, key):
+    monkeypatch.setattr(settings, "sentinel_env", "production")
+    monkeypatch.setattr(settings, "license_public_key", None)
+    if key is None:
+        monkeypatch.delenv("SENTINEL_LICENSE_PUBLIC_KEY", raising=False)
+    else:
+        monkeypatch.setenv("SENTINEL_LICENSE_PUBLIC_KEY", key)
+    db = Mock()
+    db.scalar.return_value = 0
+    snapshot = licensing.status(db, SITE)
+    assert snapshot["enforced"] is True and snapshot["write"] is False
+    for enroll in (False, True):
+        with pytest.raises(AppError, match="Active license"):
+            licensing.require_ingestion(db, SITE, enroll=enroll)
+    for feature in ("ai", "webhook"):
+        with pytest.raises(AppError):
+            licensing.require_plan_feature(db, SITE, feature)
+    with pytest.raises(AppError):
+        licensing.require_plan_retention(db, SITE, 7)
+    assert licensing.effective_plan_retention(db, SITE, 90) is None
+
+def test_worker_rechecks_missing_production_verifier_before_import(monkeypatch):
+    from app.ingestion import service
+
+    monkeypatch.setattr(settings, "sentinel_env", "production")
+    monkeypatch.setattr(settings, "license_public_key", None)
+    monkeypatch.delenv("SENTINEL_LICENSE_PUBLIC_KEY", raising=False)
+    monkeypatch.setattr(service, "set_organization_context", Mock())
+    monkeypatch.setattr(service, "load_records", Mock())
+    monkeypatch.setattr(service, "run_detection_for_job", Mock())
+    job = SimpleNamespace(status="queued", error=None, completed_at=None)
+    db = Mock()
+    db.get.return_value = job
+    db.scalar.return_value = 0
+    service.process_ingestion_job(UUID(int=5), SITE, session_factory=lambda: db)
+    assert job.status == "failed"
+    assert job.error == "Active license and device capacity required"
+    assert [call[0] for call in db.mock_calls][:2] == ["execute", "get"]
+    db.flush.assert_not_called()
+    service.load_records.assert_not_called()
+    service.run_detection_for_job.assert_not_called()
+    db.close.assert_called_once()

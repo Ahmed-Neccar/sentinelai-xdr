@@ -48,6 +48,13 @@ function Show-BackendLog {
         ForEach-Object { "$_".Substring(0, [Math]::Min(200, "$_".Length)) }
 }
 
+# A fresh fixture signing key never enters the live environment or repository.
+$env:REHEARSAL_LICENSE_SEED = [Convert]::ToBase64String((New-Secret 32))
+$fixtureVerifier = & $Python -B -c "import base64, os; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey; key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(os.environ['REHEARSAL_LICENSE_SEED'], validate=True)); print(base64.b64encode(key.public_key().public_bytes_raw()).decode())"
+if ($LASTEXITCODE -ne 0 -or $fixtureVerifier -cnotmatch '^[A-Za-z0-9+/]{43}=$') {
+    Remove-Item Env:REHEARSAL_LICENSE_SEED -ErrorAction SilentlyContinue
+    throw "Could not create the disposable rehearsal verifier."
+}
 $adminPassword = "Rh-" + (New-Hex 12)
 # An unhardened installation typically still has the example file's placeholder
 # as its first administrator's password; the rehearsal starts from exactly that.
@@ -73,6 +80,7 @@ if ($FromDevelopment) {
 else {
     $lines = @(
         "SENTINEL_ENV=production",
+        "SENTINEL_LICENSE_PUBLIC_KEY=$fixtureVerifier",
         "SECRET_KEY=$(New-Hex 32)",
         "MFA_ENCRYPTION_KEY=$(New-UrlSafeKey)",
         "CLOUD_CONNECTOR_ENCRYPTION_KEY=$(New-UrlSafeKey)",
@@ -91,6 +99,8 @@ $env:REHEARSAL_ADMIN_PASSWORD = $adminPassword
 $env:REHEARSAL_BOOTSTRAP_PASSWORD = $bootstrapPassword
 $env:REHEARSAL_TOKEN_MINUTES = "1"
 $env:REHEARSAL_SCRATCH = $Scratch
+$previousVerifier = [Environment]::GetEnvironmentVariable("SENTINEL_LICENSE_PUBLIC_KEY", "Process")
+[Environment]::SetEnvironmentVariable("SENTINEL_LICENSE_PUBLIC_KEY", $null, "Process")
 Push-Location $ProjectRoot
 try {
     Invoke-Compose "down --volumes --remove-orphans" | Out-Null
@@ -102,6 +112,9 @@ try {
     if ($FromDevelopment) {
         & $Python (Join-Path $PSScriptRoot "rehearse_production.py") seed
         if ($LASTEXITCODE -ne 0) { throw "could not create the data to carry over" }
+        # The already-running development stack was used to seed data without a license.
+        # Prepare the verifier in this disposable file for the production switch.
+        Add-Content -LiteralPath $EnvFile -Encoding ascii "SENTINEL_LICENSE_PUBLIC_KEY=$fixtureVerifier"
         $switch = Join-Path $PSScriptRoot "switch_to_production.ps1"
         Write-Host "Running switch_to_production.ps1 while the administrator still has the placeholder password ..."
         $before = Get-Content -LiteralPath $EnvFile -Raw
@@ -135,7 +148,8 @@ catch { Write-Host "Error: $($_.Exception.Message)" }
 finally {
     if (-not $KeepStack) { Invoke-Compose "down --volumes --remove-orphans" | Out-Null }
     Pop-Location
-    foreach ($name in "REHEARSAL_API", "REHEARSAL_ADMIN_EMAIL", "REHEARSAL_ADMIN_PASSWORD", "REHEARSAL_BOOTSTRAP_PASSWORD", "REHEARSAL_TOKEN_MINUTES", "REHEARSAL_SCRATCH") {
+    [Environment]::SetEnvironmentVariable("SENTINEL_LICENSE_PUBLIC_KEY", $previousVerifier, "Process")
+    foreach ($name in "REHEARSAL_API", "REHEARSAL_ADMIN_EMAIL", "REHEARSAL_ADMIN_PASSWORD", "REHEARSAL_BOOTSTRAP_PASSWORD", "REHEARSAL_TOKEN_MINUTES", "REHEARSAL_SCRATCH", "REHEARSAL_LICENSE_SEED") {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $Scratch -Recurse -Force -ErrorAction SilentlyContinue

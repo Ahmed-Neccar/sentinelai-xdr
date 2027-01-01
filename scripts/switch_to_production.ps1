@@ -92,6 +92,15 @@ function Wait-Api([string]$Address, [int]$Seconds) {
 Push-Location $ProjectRoot
 try {
     $original = [IO.File]::ReadAllLines($EnvFile)
+    # Require the existing trusted issuer verifier before modifying any installation state.
+    $verifier = Get-EnvValue $original "SENTINEL_LICENSE_PUBLIC_KEY"
+    if ($verifier -cnotmatch '^[A-Za-z0-9+/]{43}=$' -or [Convert]::FromBase64String($verifier).Length -ne 32) {
+        throw "Set SENTINEL_LICENSE_PUBLIC_KEY to the trusted issuer base64 32-byte Ed25519 public key first. Nothing was changed."
+    }
+    $override = [Environment]::GetEnvironmentVariable("SENTINEL_LICENSE_PUBLIC_KEY", "Process")
+    if ($null -ne $override -and $override -cne $verifier) {
+        throw "Process SENTINEL_LICENSE_PUBLIC_KEY conflicts with the environment file. Nothing was changed."
+    }
     if ((Get-EnvValue $original "SENTINEL_ENV") -ceq "production") {
         Write-Host "This installation is already in production mode. Nothing was changed."
         exit 0
