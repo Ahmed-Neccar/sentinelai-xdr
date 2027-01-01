@@ -126,7 +126,7 @@ The remote Windows sensor posts to the API over the URL you give it. Once a prox
 
 - `backend/requirements.txt` lists the direct dependencies with exact versions.
 - `backend/requirements.lock` pins every direct and transitive package with SHA-256 hashes. The container image and CI install from it with `--require-hashes`, so a rebuild cannot silently pull a newer transitive release. It is resolved for Linux and Python 3.12; on a Windows development machine keep installing `requirements.txt`.
-- `sensor/requirements.lock` records the exact versions of the Windows sensor environment.
+- `sensor/requirements.lock` pins the Python 3.12 sensor packages and hashes. Verify binary wheels against this lock for Windows and Linux.
 - `frontend/package-lock.json` pins the console; the image build uses `npm ci`.
 - The image includes hash-pinned scikit-learn, joblib, NumPy, SciPy and threadpoolctl. Additional research dependencies in `backend/requirements-ml.txt` remain optional. Shadow scoring requires a trusted per-tenant manifest and model.
 
@@ -138,7 +138,7 @@ docker run --rm -v "${PWD}/backend:/work" -w /work python:3.12-slim sh -c "pip i
 
 This resolves every transitive package to its newest compatible release, so expect more changes than the one you made. The current lock was generated with the versions of the previously running image as constraints, which is why its entries are annotated `-c constraints.txt`. Review the diff, rebuild, run the test suite, and confirm the worker starts before deploying. An unpinned transitive dependency (`kombu`) once broke the worker on a routine rebuild; the lock exists to prevent a repeat.
 
-Base images (`python:3.12-slim`, `postgres:16-alpine`, `redis:7-alpine`, `node:22-alpine`, `nginx:1.27-alpine`) are referenced by tag, not digest, and will move with upstream patch releases.
+The Linux sensor pins the Python image digest and verifies Python wheels. Debian packages still come from current signed repositories with normal expiry checks. Record the resolved OS inventory and image digest for each build. Other base images (`python:3.12-slim`, `postgres:16-alpine`, `redis:7-alpine`, `node:22-alpine`, `nginx:1.27-alpine`) use mutable tags.
 
 ## 7. Installing and upgrading
 

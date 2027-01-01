@@ -10,7 +10,7 @@
 #
 # The state volume keeps the sensor's identity and signing key; without it every restart looks
 # like a new, unregistered sensor and the server refuses it.
-FROM python:3.12-slim
+FROM docker.io/library/python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update \
@@ -18,7 +18,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.lock ./requirements.lock
-RUN pip install -r requirements.lock
+RUN pip install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r requirements.lock
 COPY live_sensor.py response_actions.py windows_security.py ./
 RUN mkdir -p /app/runtime
 

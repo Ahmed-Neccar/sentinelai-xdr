@@ -71,7 +71,7 @@ def cluster():
 
 
 @pytest.fixture
-def lab(monkeypatch):
+def lab_with_tools(monkeypatch):
     with cluster() as (socket, run):
         def url(role):
             return f"postgresql+psycopg://{role}@/lab026?host={socket}"
@@ -90,7 +90,13 @@ def lab(monkeypatch):
             assert db.execute(text(
                 "SELECT current_database(),current_user,inet_server_addr()"
             )).one() == ("lab026", "sentinel_runtime", None)
-        yield cfg, engine
+        yield cfg, engine, run
+
+
+@pytest.fixture
+def lab(lab_with_tools):
+    cfg, engine, _ = lab_with_tools
+    return cfg, engine
 
 
 @contextmanager
@@ -254,3 +260,57 @@ def test_constraints_and_scope(lab):
         assert db.execute(text(
             "SELECT organization_id,id,requester,approver,approved_at FROM recovery_jobs"
         )).one() == (a, key, actor, reviewer, now)
+
+
+def test_restore_separate_cluster_and_reconcile_later_write(lab_with_tools, tmp_path, monkeypatch):
+    """Only local CI clusters. A consistent backup alone cannot include subsequent writes."""
+    cfg, source, dump = lab_with_tools
+    rows = seed(source)
+    command.upgrade(cfg, "026")
+    verify(source, rows, "026")
+    archive = str(tmp_path / "synthetic.dump")
+    dump("pg_dump", "-U", "bootstrap", "-Fc", "-f", archive, "lab026")
+
+    org, key, owner, old_name, criteria = rows[0]
+    changed = [*rows]
+    changed[0] = (org, key, owner, "after-backup", criteria)
+    update = text(
+        "UPDATE saved_event_searches SET name=:new WHERE id=:key AND name=:old"
+    )
+    params = {"new": changed[0][3], "key": key, "old": old_name}
+    with scoped(source, org) as db:
+        assert db.execute(update, params).rowcount == 1
+    verify(source, changed, "026")
+
+    started = time.monotonic()
+    with cluster() as (socket, restore):
+        assert socket != source.url.query["host"]
+        # Roles must exist before pg_restore replays object ownership and grants.
+        restore("psql", "-X", "-U", "bootstrap", "-d", "lab026", "-v", "ON_ERROR_STOP=1",
+                "-v", f"app_password={uuid4().hex}", "-v", f"migrator_password={uuid4().hex}",
+                "-f", "provision_runtime_role.sql")
+        restore("pg_restore", "-U", "bootstrap", "--exit-on-error", "--single-transaction",
+                "-d", "lab026", archive)
+        target_url = source.url.update_query_dict({"host": socket})
+        target = create_engine(target_url, poolclass=NullPool)
+        try:
+            verify(target, rows, "026")
+            # Row counts and identifiers match, but the post-backup edit is absent.
+            with scoped(target, org) as db:
+                assert db.scalar(text("SELECT name FROM saved_event_searches")) == old_name
+                assert db.execute(update, params).rowcount == 1
+                assert db.execute(update, params).rowcount == 0
+            verify(target, changed, "026")
+            elapsed = time.monotonic() - started
+            monkeypatch.setattr(
+                settings, "migration_database_url",
+                f"postgresql+psycopg://sentinel_migrator@/lab026?host={socket}",
+            )
+            command.downgrade(cfg, "025")
+            verify(target, changed, "025")
+            command.upgrade(cfg, "026")
+            verify(target, changed, "026")
+            verify(source, changed, "026")
+            print(f"Synthetic database restore and reconciliation: {elapsed:.2f}s")
+        finally:
+            target.dispose()

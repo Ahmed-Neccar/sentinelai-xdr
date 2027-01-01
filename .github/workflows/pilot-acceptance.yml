@@ -10,6 +10,10 @@ on:
       - backend/tests/test_c4_chain.py
       - backend/tests/test_c4_timed.py
       - backend/tests/test_search_performance.py
+      - sensor/tests/test_credentials_file.py
+      - sensor/tests/test_controller.py
+      - sensor/controller_auth.py
+      - sensor/requirements.lock
 
 permissions:
   contents: read
@@ -115,7 +119,7 @@ jobs:
           SENTINEL_SEARCH_BENCH: '1'
           SENTINEL_SEARCH_TIES: '1'
         run: |
-          python -m pip install -r ../sensor/requirements.txt
+          python -m pip install --only-binary=:all: --require-hashes -r ../sensor/requirements.lock
           python -m pytest -vs --junitxml=pilot.xml \
             tests/test_c4_chain.py::test_replay_after_lost_ack tests/test_search_performance.py
       - name: Run the full wall-clock test on an otherwise idle runner
@@ -147,4 +151,46 @@ jobs:
           if any(row.find(tag) is not None for row in rows for tag in ("skipped", "failure", "error")):
               raise SystemExit("All selected acceptance tests must pass")
           print("Verified", sorted(names))
+          PY
+
+  windows-files:
+    name: Windows temporary files and mocked controller
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install test harness and verified sensor wheels
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r sensor/requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --only-binary=:all: pytest==9.2.0
+      - name: Verify Windows file protection and mock decisions without a live endpoint
+        shell: bash
+        run: |
+          python -m pytest -v -ra --junitxml=win.xml \
+            sensor/tests/test_credentials_file.py \
+            sensor/tests/test_controller.py::test_windows_peer_identity_policy_mocked \
+            sensor/tests/test_controller.py::test_windows_owner_lookup_accepts_only_unique_established_peer \
+            sensor/tests/test_controller.py::test_operator_timeout_denies_and_late_approval_is_discarded \
+            sensor/tests/test_controller.py::test_explicit_operator_approval_is_bound_to_command
+          python - <<'PY'
+          from xml.etree import ElementTree
+          rows = list(ElementTree.parse("win.xml").iter("testcase"))
+          skips = [r.get("name") for r in rows if r.find("skipped") is not None]
+          if sorted(skips) != ["test_posix_overbroad_credentials_rejected",
+                               "test_posix_symlink_credentials_rejected"]:
+              raise SystemExit("Unexpected Windows skip set")
+          required = {"test_existing_insecure_key_is_refused_not_replaced",
+                      "test_atomic_publish_does_not_overwrite_existing_key",
+                      "test_windows_peer_identity_policy_mocked",
+                      "test_explicit_operator_approval_is_bound_to_command"}
+          passed = {r.get("name").split("[")[0] for r in rows
+                    if all(r.find(tag) is None for tag in ("skipped", "failure", "error"))}
+          if required - passed:
+              raise SystemExit("Missing Windows file or mock assertions")
           PY
