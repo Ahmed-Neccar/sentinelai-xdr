@@ -150,6 +150,9 @@ class AuditTest(unittest.TestCase):
         modules = {name: MagicMock() for name in ("httpx", "boto3", "botocore", "botocore.config")}
         now = datetime.fromisoformat(T)
         with patch.dict(sys.modules, modules):
+            # Execute against the doubles even if another test already imported this module.
+            # patch.dict restores the original module when this scope ends.
+            sys.modules.pop("app.connectors.cloud", None)
             poll = runpy.run_module("app.connectors.cloud")["poll_cloud_events"]
             aws = modules["boto3"].Session.return_value.client.return_value
             row = CASES["aws_cloudtrail"][0]["Records"][0]

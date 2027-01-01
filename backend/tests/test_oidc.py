@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 
 def test_oidc_transaction_uses_state_nonce_and_pkce(monkeypatch) -> None:
-    monkeypatch.setattr(settings, "secret_key", "test-oidc-state-signing-key")
+    monkeypatch.setattr(settings, "secret_key", "offline-oidc-fixture-" * 2)
     transaction, state, nonce, challenge = oidc.create_transaction("acme")
 
     claims = oidc.read_transaction(transaction, state)
