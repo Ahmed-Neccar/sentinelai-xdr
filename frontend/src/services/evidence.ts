@@ -26,6 +26,12 @@ function eventFields(row: Row) {
     ['src_port','dst_port'].every(key => text(row[key]) || typeof row[key] === 'number')
 }
 
+export function validCaseHeader(value: unknown, id: string): boolean {
+  return record(value) && value.id === id && named(value.title) && named(value.severity) &&
+    named(value.status) && named(value.priority) &&
+    fields(value, ['assigned_to', 'correlation_reason', 'updated_at'])
+}
+
 export function caseLists(data: Row | null) {
   const comments = rows(data?.comments, row => named(row.body) && text(row.created_at))
   const history = rows(data?.history, row => named(row.to_status) &&

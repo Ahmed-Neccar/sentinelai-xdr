@@ -1,4 +1,4 @@
-import { caseLists, validFinding } from './services/evidence'
+import { caseLists, validCaseHeader, validFinding } from './services/evidence'
 import {RecoveryJobs} from './RecoveryJobs'
 import UploadRetentionSettings from './UploadRetentionSettings'
 import { PanelLeft } from 'lucide-react'
@@ -597,7 +597,7 @@ export function CaseDetail({caseRow,canMutate,isAdmin,actorId,assignees,close,se
     try{
       const result=await api<Row>(`/cases/${owner.id}`)
       if(!current())return
-      if(!result||result.id!==owner.id)throw Error('Invalid case ID')
+      if(!validCaseHeader(result,owner.id))throw Error('Invalid case details')
       setData(result)
       setLoadFailed(false)
       // A fresh read reconciles the view, not the outcome of an older unconfirmed write.

@@ -348,3 +348,26 @@ for (const language of ['en', 'tr'] as const) {
     x.assertReads(2)
   })
 }
+
+for (const language of ['en', 'tr'] as const) {
+  it.each([
+    ['title', {title:{}}],
+    ['severity', {severity:null}],
+    ['status', {status:[]}],
+  ] as const)(language + ' retains the last case after a malformed %s and recovers', async (_, patch) => {
+    const first = hold(), broken = hold(), retry = hold()
+    const x = await open(language, first.result, broken.result, retry.result)
+    await first.respond(json(populated))
+    await x.click(x.t.progress)
+    await broken.respond(json({...detail, ...patch}))
+    expect(x.q.getByRole('alert').textContent).toContain(x.t.stale)
+    expect(x.q.getByText(retainedNote)).toBeTruthy()
+    expect(x.q.queryByText(x.t.notes)).toBeNull()
+    await x.click(x.t.refresh)
+    await retry.respond(json(detail))
+    expect(x.q.queryByRole('alert')).toBeNull()
+    expect(x.q.queryByText(retainedNote)).toBeNull()
+    x.empty()
+    x.assertReads(3)
+  })
+}
