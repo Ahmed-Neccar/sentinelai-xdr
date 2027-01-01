@@ -79,3 +79,24 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(rec["label"], "Copyright © fixture")
         self.assertEqual(rec["origin"], "source-review")
         self.assertEqual(rec["related"]["sha256"], n.digest(sdist))
+
+    def test_distinct_upstream_and_external_references(self):
+        related, texts = n.upstream("gsap", "3.15.1", b"")
+        self.assertIn("terms", related)
+        self.assertEqual(texts, {})
+        self.assertEqual(n.upstream("gsap", "2", b""), (None, {}))
+        with patch.object(n, "fetch", return_value=b"changed"):
+            with self.assertRaisesRegex(ValueError, "upstream notice"):
+                n.upstream("saxes", "6.0.0", b"")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("x.dist-info/METADATA", "generated from a different revision")
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            n.upstream("types-redis", "4.6.0.20241004", buf.getvalue())
+
+    def test_notice_pins_are_bound_to_current_missing_refs(self):
+        pins = json.loads(n.Path(n.__file__).with_name("notice_inputs.json").read_text())
+        original = json.loads((n.ROOT / "scripts/c4_compliance.json").read_text())["notices"]
+        self.assertEqual(set(pins), {x["component"] for x in original if x["status"] == "missing"})
+        for pin in pins.values():
+            self.assertRegex(pin, "^[a-f0-9]{64}$")

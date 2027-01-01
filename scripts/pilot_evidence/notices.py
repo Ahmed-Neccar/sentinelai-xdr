@@ -178,6 +178,43 @@ def source_texts(name, version, source):
     return dict(url=url, pin=pin, sha256=digest(data)), texts
 
 
+# Upstream text stays distinct from a licence actually included in the binary.
+# Commit references for the three stub wheels are published with their PyPI releases.
+STUBS = {
+    ("types-redis", "4.6.0.20241004"): "d16fe74e1f7a56ae05dfaa2fad595d5184c574d6",
+    ("types-pyyaml", "6.0.12.20240917"): "3266319a76057a531f2ec2c8d8725aee16586629",
+    ("types-pyopenssl", "24.1.0.20240722"): "964d1d73ae46b310c58de363ed687d15b9792793",
+}
+EXTERNAL_TERMS = {
+    ("gsap", "3.15.1"): {
+        "terms": "https://gsap.com/standard-license/",
+        "source": "https://github.com/greensock/GSAP/blob/5e6c35ff8eedea12d4f229129def635277d8b0f2/package.json#L66",
+    },
+    ("@napi-rs/lzma-linux-x64-gnu", "1.5.1"): {
+        "source": "https://github.com/Brooooooklyn/lzma/blob/f164df92d83e095f195d628b1a68a141ae2eb638/package.json",
+    },
+}
+
+
+def upstream(name, version, data):
+    ref = (name, version)
+    if ref in STUBS:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            path, = [p for p in z.namelist() if p.endswith(".dist-info/METADATA")]
+            require(STUBS[ref].encode() in z.read(path), "typeshed provenance mismatch")
+        location = "python/typeshed/" + STUBS[ref]
+        expected = "295f8538c94ae5c3043301cf7cff1c852dab6a786a8ddee471e061b40d5ecabe"
+    elif ref == ("saxes", "6.0.0"):
+        location = "lddubeau/saxes/211fa0ebec9b628affc09219199639887174bfc3"
+        expected = "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e"
+    else:
+        return EXTERNAL_TERMS.get(ref), {}
+    url = "https://raw.githubusercontent.com/" + location + "/LICENSE"
+    content = fetch(url, "raw.githubusercontent.com", MAX_FILE)
+    require(digest(content) == expected, "unexpected upstream notice")
+    return dict(url=url, sha256=expected), {"upstream/LICENSE": content.decode()}
+
+
 def resolve(component, lock, context):
     ref, name, version = (component[k] for k in ("bom-ref", "name", "version"))
     source = ref.split("#")[0]
@@ -203,7 +240,9 @@ def resolve(component, lock, context):
                 origin = "family-review"
                 related, texts = context[family]
     if not has_license(texts):
-        origin = "text-missing"
+        related, extra = upstream(name, version, data)
+        texts.update(extra)
+        origin = "upstream-review" if has_license(texts) else "text-missing"
     if not label:
         kind = "label-missing"
     info = dict(ref=ref, origin=origin, pin=pin, url=url, sha256=digest(data),
@@ -220,6 +259,8 @@ def collect():
     require(len(set(refs)) == len(refs) and refs == [r["component"] for r in compliance["notices"]],
             "SBOM mismatch")
     todo = [c for c, r in zip(components, compliance["notices"]) if r["status"] == "missing"]
+    pins = json.loads(Path(__file__).with_name("notice_inputs.json").read_text())
+    require(set(pins) == {c["bom-ref"] for c in todo}, "reconcile changed legal inventory")
     context = {}
     for family in ("esbuild", "rollup"):
         version = lock["node_modules/" + family]["version"]
@@ -230,7 +271,9 @@ def collect():
 
     def process(c):
         try:
-            return resolve(c, lock, context)
+            info, files = resolve(c, lock, context)
+            require(info["sha256"] == pins[c["bom-ref"]], "review archive changed")
+            return info, files
         except Exception as e:
             return dict(ref=c["bom-ref"], origin="unresolved", error=type(e).__name__), {}
 
@@ -241,6 +284,8 @@ def collect():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="New private directory outside the checkout")
+    parser.add_argument("--require-direct", action="store_true",
+                        help="Fail if a notice needs additional research or a different source")
     parser.add_argument("--collect", action="store_true", required=True)
     args = parser.parse_args()
     out = args.directory.resolve()
@@ -255,5 +300,23 @@ if __name__ == "__main__":
               r.get("pin", "-"), r.get("sha256", "-"), digest(json.dumps(r.get("files", {}), sort_keys=True).encode()))
     data = json.dumps(dict(status="HOLD", rows=rows), sort_keys=True, indent=2)
     (out / "receipts.json").write_text(data + "\n", encoding="utf8")
-    (out / "notice-review.private.json").write_text(json.dumps(results), encoding="utf8")
+    original = json.loads((ROOT / "scripts/c4_compliance.json").read_text())["notices"]
+    supplement = {entry["ref"]: (entry, files) for entry, files in results}
+    draft = ["PRIVATE DRAFT - HOLD - NOT FOR DISTRIBUTION"]
+    for row in original:
+        item, extra = supplement.get(row["component"], ({}, {}))
+        draft.extend(["", row["component"], item.get("origin", "previous review"),
+                      str(item.get("label") or row["license"])])
+        seen = set()
+        for source in (row["texts"], extra):
+            for name, body in source.items():
+                if body not in seen:
+                    draft.extend([name, body])
+                    seen.add(body)
+        if not seen:
+            draft.append("MISSING - consult publisher and legal reviewer")
+    (out / "NOTICE.private.txt").write_text("\n".join(draft), encoding="utf8")
     require(not counts["unresolved"], "missing registry data or identity mismatch")
+    if args.require_direct:
+        require(all(r["origin"] == "direct" and r["label_source"] == "metadata" for r in rows),
+                "direct publisher evidence incomplete")
