@@ -105,6 +105,8 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Verify optional release receipt CLI with disposable keys
+        run: node --test scripts/pilot_evidence/verify_release.test.cjs
       - name: Prepare synthetic inputs and restart a socket-only PostgreSQL 16 cluster three times
         run: python3 scripts/pilot_evidence/recovery.py source "$RUNNER_TEMP/fixture"
       - name: Sign the disposable bundle without exporting the test private key

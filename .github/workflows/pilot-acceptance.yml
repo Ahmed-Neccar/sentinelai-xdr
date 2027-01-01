@@ -12,6 +12,8 @@ on:
       - backend/tests/test_search_performance.py
       - sensor/tests/test_credentials_file.py
       - sensor/tests/test_controller.py
+      - sensor/tests/test_windows_security.py
+      - sensor/live_sensor.py
       - sensor/controller_auth.py
       - sensor/requirements.lock
 
@@ -174,10 +176,8 @@ jobs:
         run: |
           python -m pytest -v -ra --junitxml=win.xml \
             sensor/tests/test_credentials_file.py \
-            sensor/tests/test_controller.py::test_windows_peer_identity_policy_mocked \
-            sensor/tests/test_controller.py::test_windows_owner_lookup_accepts_only_unique_established_peer \
-            sensor/tests/test_controller.py::test_operator_timeout_denies_and_late_approval_is_discarded \
-            sensor/tests/test_controller.py::test_explicit_operator_approval_is_bound_to_command
+            sensor/tests/test_controller.py \
+            sensor/tests/test_windows_security.py
           python - <<'PY'
           from xml.etree import ElementTree
           rows = list(ElementTree.parse("win.xml").iter("testcase"))
@@ -188,9 +188,14 @@ jobs:
           required = {"test_existing_insecure_key_is_refused_not_replaced",
                       "test_atomic_publish_does_not_overwrite_existing_key",
                       "test_windows_peer_identity_policy_mocked",
-                      "test_explicit_operator_approval_is_bound_to_command"}
+                      "test_explicit_operator_approval_is_bound_to_command",
+                      "test_preflight_and_reads_for_the_panel",
+                      "test_missing_or_failed_os_check_fails_closed",
+                      "test_approval_not_reused_after_peer_disconnect",
+                      "test_endpoint_events_are_not_collected_without_opt_in"}
           passed = {r.get("name").split("[")[0] for r in rows
                     if all(r.find(tag) is None for tag in ("skipped", "failure", "error"))}
           if required - passed:
               raise SystemExit("Missing Windows file or mock assertions")
+          print("Verified Windows checks", len(rows) - len(skips), "POSIX exclusions", len(skips))
           PY

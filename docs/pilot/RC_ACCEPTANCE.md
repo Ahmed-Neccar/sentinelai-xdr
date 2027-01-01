@@ -7,6 +7,13 @@ Stop for any external effect, real data, cross-tenant visibility or unreconciled
 
 ## Evidence per build
 
+[TR operator drills, private evidence validation and release receipts](EVIDENCE_TR.md)
+cover the additional checks in [Pilot evidence](../../.github/workflows/pilot-evidence.yml).
+The paired runner jobs use a synthetic table, separate from the migrated 026 test.
+They exercise three database restarts, reconcile a late row and six deletion markers,
+and verify a disposable signature and four management modules. No private signing key,
+private register or deployable installer is published.
+
 PR #406 reported 19/19 in mixed lab scopes. The original owner ledger is private.
 Do not substitute the Node test count or the 28 [commercial checks](../COMMERCIAL_EVIDENCE.md).
 For each original ID require its requirement, full commit and tree SHA, fixture

@@ -9,6 +9,8 @@ on:
       - 'sensor/requirements*'
       - 'frontend/package*.json'
       - '.github/workflows/security.yml'
+      - 'scripts/pilot_evidence/notice_inputs.json'
+      - '.github/workflows/pilot-evidence.yml'
   push:
     branches: [main, master]
     paths:
@@ -16,6 +18,8 @@ on:
       - 'sensor/requirements*'
       - 'frontend/package*.json'
       - '.github/workflows/security.yml'
+      - 'scripts/pilot_evidence/notice_inputs.json'
+      - '.github/workflows/pilot-evidence.yml'
   schedule:
     - cron: '17 5 * * 1'
 
