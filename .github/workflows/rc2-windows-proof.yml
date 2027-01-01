@@ -1,0 +1,49 @@
+name: RC2 hosted Windows compatibility proof
+on:
+  push:
+    branches: [rc2-windows-hosted-proof]
+permissions:
+  contents: read
+jobs:
+  windows-proof:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install pinned test and sensor dependencies
+        run: python -m pip install -r sensor/requirements.lock pytest==9.2.0
+      - name: Run scoped synthetic tests on native Windows
+        run: python -m pytest -q sensor/tests/test_controller.py sensor/tests/test_credentials_file.py sensor/tests/test_windows_security.py
+      - name: Real Win32 loopback ownership and session decision
+        shell: pwsh
+        run: |
+          @'
+          import os
+          import socket
+          import sys
+          from sensor import controller_auth as auth
+          assert sys.platform == 'win32'
+          with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+              listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+              listener.bind(('127.0.0.1', 0))
+              listener.listen(1)
+              listener.settimeout(5)
+              with socket.create_connection(listener.getsockname(), timeout=5) as client:
+                  server, peer = listener.accept()
+                  with server:
+                      local = server.getsockname()
+                      assert auth._tcp_client_pid(peer, local) == os.getpid()
+                      identity = auth._windows_process_identity(os.getpid())
+                      assert identity is not None
+                      expected = identity[1] != 0
+                      assert auth.authorize_windows_peer(peer, local) == expected
+                      assert not auth.authorize_windows_peer(('192.0.2.1', peer[1]), local)
+                      print('PASS: Win32 TCP owner and query-only process identity; ' + ('interactive same-session allowed' if expected else 'noninteractive session denied'))
+          print('Scope: loopback only; no capture, real endpoint action, browser approval or 72-hour pilot.')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
