@@ -108,3 +108,34 @@ it('does not claim a copy when the clipboard is missing', async () => {
     else Reflect.deleteProperty(navigator,'clipboard')
   }
 })
+
+it.each(['en', 'tr'] as const)('distinguishes a retained link from zero links in %s', async language => {
+  vi.stubGlobal('matchMedia', () => ({matches:true}))
+  vi.spyOn(detections, 'get').mockResolvedValue({...sample, linked_events:['missing']})
+  render(<ForensicDrawer finding={{id:sample.id}} language={language} close={vi.fn()}/>)
+  fireEvent.click((await screen.findAllByRole('tab'))[1])
+  expect(screen.getByRole('status').textContent).toBe(language === 'tr'
+    ? 'Bazı bağlı olayların ayrıntıları alınamadı.' : 'Some linked event details are unavailable.')
+  expect(screen.queryByText(/No events are linked|Bu bulguya bağlı olay yok/)).toBeNull()
+})
+
+it('shows a rejected clipboard write and allows a successful retry', async () => {
+  vi.stubGlobal('matchMedia', () => ({matches:true}))
+  vi.spyOn(detections, 'get').mockResolvedValue(sample)
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce(undefined)
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}})
+  try {
+    render(<ForensicDrawer finding={{id:sample.id}} language="en" close={vi.fn()}/>)
+    fireEvent.click((await screen.findAllByRole('tab'))[5])
+    fireEvent.click(screen.getByRole('button',{name:'Copy JSON'}))
+    expect((await screen.findByRole('alert')).textContent).toContain('Copy failed')
+    fireEvent.click(screen.getByRole('button',{name:'Copy JSON'}))
+    expect(await screen.findByRole('button',{name:'Copied'})).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(writeText).toHaveBeenLastCalledWith(JSON.stringify(sample, null, 2))
+  } finally {
+    if (descriptor) Object.defineProperty(navigator,'clipboard',descriptor)
+    else Reflect.deleteProperty(navigator,'clipboard')
+  }
+})

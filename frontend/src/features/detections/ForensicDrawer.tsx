@@ -92,7 +92,12 @@ function FindingView({ finding, language, close, canWrite = false }: DrawerProps
     </div>
   )
 
-  const timeline = events.length
+  const incomplete = (detail?.linked_events?.length ?? 0) > events.length
+  const timeline = <>
+    {incomplete && <p role="status" className="muted-note">{language==='tr'
+      ? 'Bazı bağlı olayların ayrıntıları alınamadı.'
+      : 'Some linked event details are unavailable.'}</p>}
+    {events.length
     ? <ol className="timeline">{events.map(event => {
       const Icon = EVENT_ICON(event.event_type)
       return (
@@ -106,7 +111,8 @@ function FindingView({ finding, language, close, canWrite = false }: DrawerProps
         </li>
       )
     })}</ol>
-    : <p role="status" className="muted-note">{t('No events are linked to this finding.')}</p>
+    : !incomplete && <p role="status" className="muted-note">{t('No events are linked to this finding.')}</p>}
+  </>
 
   const flows = (
     <div className="flows">
