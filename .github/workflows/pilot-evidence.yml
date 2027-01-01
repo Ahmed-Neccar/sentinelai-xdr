@@ -1,0 +1,68 @@
+name: Pilot evidence
+
+on:
+  pull_request:
+    paths: &inputs
+      - '.github/workflows/pilot-evidence.yml'
+      - 'scripts/pilot_evidence/**'
+      - 'scripts/c4_compliance.json'
+      - 'scripts/c4_sbom.json'
+      - 'scripts/recovery.mjs'
+      - 'sensor/*_lab.ps1'
+      - 'sensor/tests/*.tests.ps1'
+      - 'frontend/package-lock.json'
+      - 'backend/requirements*'
+      - 'sensor/requirements.lock'
+  push:
+    branches: [master]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evidence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  notices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Confirm the inventory and inspect notice evidence without installing the archives
+        run: |
+          python -m unittest -v scripts.pilot_evidence.test_notices
+          node scripts/c4_notices.cjs "$RUNNER_TEMP/old-notices" --draft
+          python -m scripts.pilot_evidence.notices --collect "$RUNNER_TEMP/license-review"
+      - name: Retain metadata only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: license-receipts-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/license-review/receipts.json
+          retention-days: 7
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Offline lifecycle and signed-update simulations
+        shell: pwsh
+        run: |
+          & ./sensor/tests/windows_lab.tests.ps1
+          & ./sensor/tests/release.tests.ps1
+      - name: Verify inert MSI tables, cabinet and digests without running an installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path sensor/__pycache__ | Out-Null
+          & ./sensor/tests/package.tests.ps1
