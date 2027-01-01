@@ -15,6 +15,7 @@ on:
       - 'backend/requirements*'
       - 'sensor/requirements*'
       - 'frontend/package*.json'
+      - '.github/workflows/security.yml'
   schedule:
     - cron: '17 5 * * 1'
 
@@ -34,7 +35,25 @@ jobs:
       - name: Audit the backend lock
         run: pip-audit --requirement backend/requirements.lock --require-hashes --no-deps --progress-spinner off
       - name: Audit the sensor lock
-        run: pip-audit --requirement sensor/requirements.lock --progress-spinner off
+        run: pip-audit --requirement sensor/requirements.lock --require-hashes --no-deps --progress-spinner off
+
+  # Optional research extras have pinned direct requirements, but their complete graph
+  # depends on the platform. Resolve and audit it on each supported OS; do not omit transitives.
+  python-optional-ml:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Install the audit tool
+        run: python -m pip install pip-audit
+      - name: Resolve and audit optional ML extras
+        run: pip-audit --requirement backend/requirements-ml.txt --strict --progress-spinner off
 
   npm:
     runs-on: ubuntu-latest
@@ -49,3 +68,7 @@ jobs:
           package-manager-cache: false
       - name: Audit production packages
         run: npm audit --omit=dev
+      # Run even if the production audit fails, so development/build findings are not hidden.
+      - name: Audit complete frontend graph (including build and development)
+        if: ${{ !cancelled() }}
+        run: npm audit --include=dev
