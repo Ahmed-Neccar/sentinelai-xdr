@@ -8,6 +8,16 @@ on:
       - 'scripts/c4_compliance.json'
       - 'scripts/c4_sbom.json'
       - 'scripts/recovery.mjs'
+      - 'scripts/c4_pilot.py'
+      - 'scripts/c4_review.py'
+      - 'scripts/c4_release.cjs'
+      - 'scripts/distribution.mjs'
+      - 'scripts/management.mjs'
+      - 'scripts/commercial.mjs'
+      - 'scripts/candidate.mjs'
+      - 'sensor/live_sensor.py'
+      - 'install_sensor_*ps1'
+      - 'frontend/src/features/sensors/SensorContact.tsx'
       - 'sensor/*_lab.ps1'
       - 'sensor/tests/*.tests.ps1'
       - 'frontend/package-lock.json'
@@ -38,7 +48,7 @@ jobs:
           python-version: '3.12'
       - name: Confirm the inventory and inspect notice evidence without installing the archives
         run: |
-          python -m unittest -v scripts.pilot_evidence.test_notices
+          python -m unittest -v scripts.pilot_evidence.test_notices scripts.pilot_evidence.test_register scripts.pilot_evidence.test_queue scripts.test_c4_pilot
           node scripts/c4_notices.cjs "$RUNNER_TEMP/old-notices" --draft
           python -m scripts.pilot_evidence.notices --collect "$RUNNER_TEMP/license-review"
       - name: Retain metadata only
@@ -66,6 +76,19 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path sensor/__pycache__ | Out-Null
           & ./sensor/tests/package.tests.ps1
+
+      - name: Inspect boot and sign-in scripts without invoking them
+        shell: pwsh
+        run: ./scripts/pilot_evidence/task_contract.ps1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Prepare locked UI tooling
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Render a passive TR/EN component in an existing Windows browser
+        run: node scripts/pilot_evidence/browser.cjs
 
   source:
     runs-on: ubuntu-24.04

@@ -831,8 +831,15 @@ def _remove_stale_temporaries(spool: Path) -> None:
             pass
 
 
+def _require_batch_size(size: int) -> None:
+    # Match the CLI and policy limits before consuming pending data or touching a file.
+    if type(size) is not int or not 1 <= size <= 100:
+        raise ValueError("Batch size must be an integer between 1 and 100")
+
+
 def persist_pending(spool: Path, batch: list[dict], pending: queue.SimpleQueue, size: int) -> None:
     """Drain in order after capture has stopped and the current job has closed."""
+    _require_batch_size(size)
     while batch or not pending.empty():
         while len(batch) < size and not pending.empty():
             batch.append(pending.get())
@@ -848,6 +855,7 @@ def replay_spool(
     A file that is not a valid batch is set aside as `bad-*` and the next one is tried; a failed
     upload stops the pass (the server is not reachable, so the rest would fail too).
     """
+    _require_batch_size(batch_size)
     deadline = None if max_seconds is None else time.monotonic() + max_seconds
     recovered = 0
     if spool.exists():
@@ -859,7 +867,11 @@ def replay_spool(
             events = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(events, list) or not all(isinstance(event, dict) for event in events):
                 raise ValueError("spool file must contain a list of event objects")
-        except (OSError, ValueError) as exc:
+        except OSError:
+            # A transient read failure says nothing about the contents. Retry in order.
+            print(f"Cannot read queued batch {path.name}; retrying on the next pass.", file=sys.stderr)
+            break
+        except ValueError as exc:
             moved = _quarantine(path)
             print(
                 f"Queued batch {path.name} is unreadable and was set aside"
