@@ -139,3 +139,26 @@ it.each([
   await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
   expect(button('Findings to review', updated)).toBe(findings)
 })
+
+it('keeps the last consistent summary when the severity sum disagrees, then accepts zero', async () => {
+  vi.useFakeTimers()
+  let index = 0
+  vi.stubGlobal('fetch', vi.fn(async (url:string) => {
+    if (url.endsWith('/dashboard/summary')) {
+      const detection_count = [13, 77, 0][index++]
+      return Response.json({event_count:5, open_cases:1, detection_count,
+        severity_distribution:detection_count ? {low:13} : {}})
+    }
+    if (url.endsWith('/ready')) return Response.json({status:'ready', database:true, redis:true})
+    return Response.json(url.includes('/sessions') ? [] : {items:[]})
+  }))
+  render(<BentoOverview language="en" setSection={vi.fn()} setError={vi.fn()}/>)
+  await act(async () => {await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(/Findings · 13/)).toBeTruthy()
+  await act(async () => {await vi.advanceTimersByTimeAsync(15000)})
+  expect(screen.queryByText(/Findings · 77/)).toBeNull()
+  expect(screen.getByText('Current summary unavailable.')).toBeTruthy()
+  expect(screen.getByText('13')).toBeTruthy()
+  await act(async () => {await vi.advanceTimersByTimeAsync(15000)})
+  expect(screen.getByText(/Findings · 0/)).toBeTruthy()
+})

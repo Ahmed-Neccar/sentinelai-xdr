@@ -49,3 +49,62 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: close }))
   expect(document.activeElement).toBe(trigger)
 })
+
+const sample: DetectionDetail = {
+  id:'first', title:'Synthetic finding', severity:'low', status:'open',
+  created_at:'2026-01-01T00:00:00Z', evidence_events:[],
+}
+for (const language of ['en','tr'] as const) {
+  it.each([
+    ['wrong finding', {...sample, id:'other'}],
+    ['missing evidence list', {...sample, evidence_events:undefined}],
+    ['broken evidence row', {...sample, evidence_events:[{id:'one'}]}],
+    ['inconsistent event identities', {...sample, linked_events:['a'], evidence_events:[
+      {id:'b', event_type:'auth.success', event_time:sample.created_at, attributes:{}},
+    ]}],
+  ] as const)('%s is unavailable in ' + language, async (_, value) => {
+    vi.stubGlobal('matchMedia', () => ({matches:true}))
+    vi.spyOn(detections, 'get').mockResolvedValue(value as unknown as DetectionDetail)
+    render(<ForensicDrawer finding={{id:'first'}} language={language} close={vi.fn()}/>)
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      language === 'tr' ? 'Bu bulgu yüklenemedi' : 'Unable to load this finding')
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.queryByText(sample.title)).toBeNull()
+  })
+}
+
+it('resets the selected finding and ignores its late response', async () => {
+  vi.stubGlobal('matchMedia', () => ({matches:true}))
+  let finish!: (value: DetectionDetail) => void
+  const pending = new Promise<DetectionDetail>(resolve => {finish=resolve})
+  vi.spyOn(detections,'get').mockResolvedValueOnce(sample).mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({...sample, id:'third', title:'Third finding'})
+  const view = (id:string) => <ForensicDrawer finding={{id}} language="en" close={vi.fn()}/>
+  const {rerender} = render(view('first'))
+  expect(await screen.findByText(sample.title)).toBeTruthy()
+  rerender(view('second'))
+  expect(screen.queryByText(sample.title)).toBeNull()
+  rerender(view('third'))
+  expect(await screen.findByText('Third finding')).toBeTruthy()
+  finish({...sample,id:'second',title:'Late finding'})
+  await pending
+  expect(screen.queryByText('Late finding')).toBeNull()
+  expect(screen.getByText('Third finding')).toBeTruthy()
+})
+
+it('does not claim a copy when the clipboard is missing', async () => {
+  vi.stubGlobal('matchMedia', () => ({matches:true}))
+  vi.spyOn(detections,'get').mockResolvedValue(sample)
+  const descriptor = Object.getOwnPropertyDescriptor(navigator,'clipboard')
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})
+  try {
+    render(<ForensicDrawer finding={{id:'first'}} language="en" close={vi.fn()}/>)
+    fireEvent.click((await screen.findAllByRole('tab'))[5])
+    fireEvent.click(screen.getByRole('button',{name:'Copy JSON'}))
+    expect((await screen.findByRole('alert')).textContent).toContain('Copy failed')
+    expect(screen.queryByText('Copied')).toBeNull()
+  } finally {
+    if (descriptor) Object.defineProperty(navigator,'clipboard',descriptor)
+    else Reflect.deleteProperty(navigator,'clipboard')
+  }
+})

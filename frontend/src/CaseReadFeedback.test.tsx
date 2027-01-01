@@ -311,3 +311,40 @@ for(const language of ['en','tr'] as const){
   x.assertReads(1)
  })
 }
+
+for (const language of ['en', 'tr'] as const) {
+  it.each([
+    ['null note', [null]],
+    ['non-text note', [{id:'note', body:{}}]],
+    ['repeated note', [populated.comments[0], populated.comments[0]]],
+  ])('%s does not break the case or imply zero notes (' + language + ')', async (_, comments) => {
+    const first = hold(), recovery = hold()
+    const x = await open(language, first.result, recovery.result)
+    await first.respond(json({...detail, comments}))
+    const message = language === 'tr' ? 'Analist notları alınamadı.' : 'Analyst notes are unavailable.'
+    expect(x.q.getByText(message)).toBeTruthy()
+    expect(x.q.queryByText(x.t.notes)).toBeNull()
+    expect(x.q.getByText(x.t.history)).toBeTruthy()
+    await x.click(x.t.progress)
+    await recovery.respond(json(populated))
+    expect(x.q.getByText(retainedNote)).toBeTruthy()
+    expect(x.q.queryByText(message)).toBeNull()
+    x.assertReads(2)
+  })
+
+  it(language + ' distinguishes incomplete event lists from zero events', async () => {
+    const first = hold(), recovery = hold()
+    const x = await open(language, first.result, recovery.result)
+    const finding = {id:'f1', title:'Synthetic finding', severity:'low'}
+    await first.respond(json({...detail, detections:[finding]}))
+    const warning = language === 'tr' ? 'Bağlı olay listesi eksik.' : 'Linked event list incomplete.'
+    expect(x.q.getByText(warning)).toBeTruthy()
+    expect(x.q.getByText(finding.title)).toBeTruthy()
+    expect(x.q.queryByText(/(Unique events|Benzersiz olaylar) · 0/)).toBeNull()
+    await x.click(x.t.progress)
+    await recovery.respond(json({...detail, detections:[{...finding, events:[]}]}))
+    expect(x.q.queryByText(warning)).toBeNull()
+    expect(x.q.getByText(/(Unique events|Benzersiz olaylar) · 0/)).toBeTruthy()
+    x.assertReads(2)
+  })
+}
