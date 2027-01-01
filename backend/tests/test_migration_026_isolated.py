@@ -33,9 +33,15 @@ def cluster():
         Path(directory).mkdir(mode=0o700)
         name = f"pg026-{uuid4().hex}"
 
-        def run(tool, *args):
+        def run(tool, *args, stdin=None, stdout=None):
+            # Match archive tools to the server. Ubuntu's newer pg_restore can
+            # issue settings (transaction_timeout) unavailable in PostgreSQL 16.
+            if tool in {"pg_dump", "pg_restore"}:
+                args = ("exec", "-i", name, tool, *args)
+                tool = "docker"
             subprocess.run(  # noqa: S603
                 [Path("/usr/bin") / tool, *args], check=True, timeout=60,
+                stdin=stdin, stdout=stdout,
                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "PGHOST": directory},
             )
 
@@ -268,8 +274,10 @@ def test_restore_separate_cluster_and_reconcile_later_write(lab_with_tools, tmp_
     rows = seed(source)
     command.upgrade(cfg, "026")
     verify(source, rows, "026")
-    archive = str(tmp_path / "synthetic.dump")
-    dump("pg_dump", "-U", "bootstrap", "-Fc", "-f", archive, "lab026")
+    archive = tmp_path / "synthetic.dump"
+    with archive.open("xb") as out:
+        dump("pg_dump", "-U", "bootstrap", "-Fc", "lab026", stdout=out)
+    assert archive.stat().st_size > 0
 
     org, key, owner, old_name, criteria = rows[0]
     changed = [*rows]
@@ -289,8 +297,9 @@ def test_restore_separate_cluster_and_reconcile_later_write(lab_with_tools, tmp_
         restore("psql", "-X", "-U", "bootstrap", "-d", "lab026", "-v", "ON_ERROR_STOP=1",
                 "-v", f"app_password={uuid4().hex}", "-v", f"migrator_password={uuid4().hex}",
                 "-f", "provision_runtime_role.sql")
-        restore("pg_restore", "-U", "bootstrap", "--exit-on-error", "--single-transaction",
-                "-d", "lab026", archive)
+        with archive.open("rb") as stream:
+            restore("pg_restore", "-U", "bootstrap", "--exit-on-error", "--single-transaction",
+                    "-d", "lab026", stdin=stream)
         target_url = source.url.update_query_dict({"host": socket})
         target = create_engine(target_url, poolclass=NullPool)
         try:
