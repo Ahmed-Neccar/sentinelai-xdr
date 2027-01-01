@@ -126,7 +126,7 @@ The remote Windows sensor posts to the API over the URL you give it. Once a prox
 
 - `backend/requirements.txt` lists the direct dependencies with exact versions.
 - `backend/requirements.lock` pins every direct and transitive package with SHA-256 hashes. The container image and CI install from it with `--require-hashes`, so a rebuild cannot silently pull a newer transitive release. It is resolved for Linux and Python 3.12; on a Windows development machine keep installing `requirements.txt`.
-- `sensor/requirements.lock` records the exact versions of the Windows sensor environment.
+- `sensor/requirements.lock` pins exact versions and SHA-256 artifact hashes for the Python 3.12 sensor. The Linux image installs binary wheels only, with `--require-hashes`; Windows installations must verify hashes from the same lock. See [Linux sensor build inputs](sensor/linux/BUILD.md).
 - `frontend/package-lock.json` pins the console; the image build uses `npm ci`.
 - The image includes hash-pinned scikit-learn, joblib, NumPy, SciPy and threadpoolctl. Additional research dependencies in `backend/requirements-ml.txt` remain optional. Shadow scoring requires a trusted per-tenant manifest and model.
 
@@ -138,7 +138,7 @@ docker run --rm -v "${PWD}/backend:/work" -w /work python:3.12-slim sh -c "pip i
 
 This resolves every transitive package to its newest compatible release, so expect more changes than the one you made. The current lock was generated with the versions of the previously running image as constraints, which is why its entries are annotated `-c constraints.txt`. Review the diff, rebuild, run the test suite, and confirm the worker starts before deploying. An unpinned transitive dependency (`kombu`) once broke the worker on a routine rebuild; the lock exists to prevent a repeat.
 
-Base images (`python:3.12-slim`, `postgres:16-alpine`, `redis:7-alpine`, `node:22-alpine`, `nginx:1.27-alpine`) are referenced by tag, not digest, and will move with upstream patch releases.
+The Linux sensor image pins its Python base by digest and uses a signed, dated Debian snapshot. Other base images (`python:3.12-slim`, `postgres:16-alpine`, `redis:7-alpine`, `node:22-alpine`, `nginx:1.27-alpine`) remain referenced by tag and will move with upstream patch releases.
 
 ## 7. Installing and upgrading
 
