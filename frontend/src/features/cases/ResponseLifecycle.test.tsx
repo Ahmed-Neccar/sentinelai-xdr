@@ -45,3 +45,24 @@ it.each([
  render(<ResponseLifecycle language={language} action={{status:'approved',enforcement_status:'removed'}} />)
  expect(screen.getByText(expected)).toBeTruthy()
 })
+
+it.each(['en','tr'] as const)('distinguishes missing confirmation, non-delivery and reported failure in %s', language => {
+  const tr = language === 'tr'
+  const lifecycle = (code:string, enforcement_status='failed') =>
+    <ResponseLifecycle language={language} action={{status:'approved', enforcement_status, failure_code:code}}/>
+  const view = render(lifecycle('timeout'))
+  const stage = () => Array.from(screen.getByRole('list').children).map(el => el.textContent)
+  expect(stage()[3]).toContain(tr ? 'Sonuç teyidi' : 'Confirmation')
+  expect(screen.getByRole('status').textContent).toContain(tr ? 'bilinmiyor' : 'unknown whether')
+  expect(screen.queryByText('It failed on the sensor')).toBeNull()
+  view.rerender(lifecycle('not_delivered'))
+  expect(stage()[2]).toContain(tr ? 'Başarısız' : 'Failed')
+  expect(stage()[3]).toContain(tr ? 'Ulaşılmadı' : 'Not reached')
+  expect(screen.getByRole('status').textContent).toContain(tr ? 'iletilemedi' : 'not delivered')
+  view.rerender(lifecycle('reported_failure'))
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(stage()[3]).toContain(tr ? 'Başarısız' : 'Failed')
+  view.rerender(lifecycle('timeout', 'applied'))
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(stage()[3]).toContain(tr ? 'Uygulama' : 'Execution')
+})

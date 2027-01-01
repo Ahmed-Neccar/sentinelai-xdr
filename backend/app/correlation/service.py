@@ -37,12 +37,17 @@ def _family(rule_id: str | None) -> str:
 
 def _src(detection: dict[str, Any]) -> str | None:
     evidence = detection.get("evidence") or {}
-    if evidence.get("src_ip"):
-        return evidence["src_ip"]
-    group_key = evidence.get("group_key") or ""
+    if not isinstance(evidence, dict):
+        return None
+    source = evidence.get("src_ip")
+    if isinstance(source, str) and source.strip():
+        return source.strip()
+    group_key = evidence.get("group_key")
+    if not isinstance(group_key, str):
+        return None
     for part in group_key.split(","):
         if part.startswith("src_ip="):
-            return part.split("=", 1)[1]
+            return part.split("=", 1)[1].strip() or None
     return None
 
 
@@ -81,6 +86,14 @@ def _shared_entity(a: dict[str, Any], b: dict[str, Any]) -> str | None:
     return sorted(shared)[0] if shared else None
 
 
+def _timestamp(value: Any) -> datetime:
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not isinstance(value, datetime):
+        raise ValueError("Invalid finding timestamp")
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 def should_group(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, str]:
     """Group only related detections sharing a source IP or a stable scoped entity."""
     src_a, src_b = _src(a), _src(b)
@@ -95,25 +108,16 @@ def should_group(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, str]:
         return False, "unrelated_detection_families"
     ta = a.get("created_at")
     tb = b.get("created_at")
-    try:
-        if isinstance(ta, str):
-            ta = datetime.fromisoformat(ta.replace("Z", "+00:00"))
-        if isinstance(tb, str):
-            tb = datetime.fromisoformat(tb.replace("Z", "+00:00"))
-    except ValueError:
-        return False, "invalid_timestamp"
     if ta is None or tb is None:
         return False, "missing_timestamp"
-    if not isinstance(ta, datetime) or not isinstance(tb, datetime):
+    try:
+        ta, tb = _timestamp(ta), _timestamp(tb)
+    except ValueError:
         return False, "invalid_timestamp"
-    if ta.tzinfo is None:
-        ta = ta.replace(tzinfo=UTC)
-    if tb.tzinfo is None:
-        tb = tb.replace(tzinfo=UTC)
     if abs(ta - tb) > WINDOW:
         return False, "outside_time_window"
     entity_kind = entity.split(":", 1)[0] if entity else "entity"
-    relationship = "source IP" if shared_ip else f"shared {entity_kind} entity"
+    relationship = f"{entity_kind} entity" if entity else "source IP"
     if cross_tactic:
         reason = (
             f"Grouped related '{fam_a}' and '{fam_b}' findings because they share a {relationship} "
@@ -125,3 +129,18 @@ def should_group(a: dict[str, Any], b: dict[str, Any]) -> tuple[bool, str]:
             f"and timestamps are within {int(WINDOW.total_seconds())}s."
         )
     return True, reason
+
+
+MatchRank = tuple[bool, timedelta, str, str]
+
+
+def ranked_match(
+    finding: dict[str, Any], other: dict[str, Any], case_id: str, detection_id: str
+) -> tuple[MatchRank, str] | None:
+    """Rank only eligible matches. Prefer a scoped entity, then the closest timestamp."""
+    eligible, reason = should_group(finding, other)
+    if not eligible:
+        return None
+    distance = abs(_timestamp(finding["created_at"]) - _timestamp(other["created_at"]))
+    ip_only = _shared_entity(finding, other) is None
+    return (ip_only, distance, case_id, detection_id), reason

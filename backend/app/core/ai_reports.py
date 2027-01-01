@@ -65,6 +65,24 @@ def validate_events(rows):
             raise LookupError
 
 
+def _login_sequence(items):
+    """Cite the first observed sequence. A shared device does not identify an account."""
+    failures: dict[str, list[int]] = {}
+    for position, row in enumerate(items, 1):
+        host = row["host_id"]
+        if not host:
+            continue
+        if row["event_type"] == "auth.failure":
+            prior = failures.setdefault(host, [])
+            if not prior or items[prior[-1] - 1]["event_time"] < row["event_time"]:
+                prior.append(position)
+        elif row["event_type"] == "auth.success":
+            prior = failures.pop(host, [])
+            if len(prior) >= 2 and items[prior[-1] - 1]["event_time"] < row["event_time"]:
+                return f"[{prior[-2]}, {prior[-1]}, {position}]"
+    return None
+
+
 def report(question, org, fetch):
     prompt, _, key = question.strip().replace("İ", "i").lower().removesuffix("?").rpartition(" ")
     turkish = turkish_lower(question.strip())
@@ -88,7 +106,8 @@ def report(question, org, fetch):
         if (
             current["level"] != previous["level"]
             or current["detector_kind"] != previous["detector_kind"]
-            or current["event_time"] < previous["event_time"]
+            or (current["event_time"], str(current["id"]))
+            <= (previous["event_time"], str(previous["id"]))
         ):
             raise LookupError
     items = [
@@ -104,9 +123,14 @@ def report(question, org, fetch):
     hosts = Counter(r["host_id"] for r in items if r["host_id"] and str(r["host_id"]).strip())
     if index == 2 and not hosts:
         raise LookupError
-    kind, count = Counter(r["event_type"] for r in items).most_common(1)[0]
+    patterns = Counter(r["event_type"] for r in items).most_common(2)
+    kind, count = patterns[0]
+    tied = len(patterns) == 2 and count == patterns[1][1]
     level = first["level"]
-    urgent = level in ("high", "critical")
+    elevated = [
+        str(i) for i, row in enumerate(items, 1) if row["severity"] in ("high", "critical")
+    ]
+    urgent = level in ("high", "critical") or bool(elevated)
     priority = (
         phrase("Acil inceleme", "Urgent review")
         if urgent
@@ -136,7 +160,7 @@ def report(question, org, fetch):
     }.get(kind, phrase("aynı türde olay", "events of the same type"))
     pattern = f"{category} × {count} {citations('event_type', kind)}"
     cause = phrase("Neden belirlenemedi.", "Cause unknown.")
-    if count > 1:
+    if count > 1 and not tied:
         hypothesis = phrase(
             "Olası tetikleyici tekrarlanan olaylar", "Possible trigger is repeated activity"
         )
@@ -149,14 +173,33 @@ def report(question, org, fetch):
             "Nedensellik doğrulanmadı.", "Causality is unconfirmed."
         )
     references = [str(item["id"]) for item in items]
-    timeline = phrase("Kanıtlar eskiden yeniye sıralandı.", "Evidence is ordered earliest first.")
+    timeline = phrase("Kanıtlar eskiden yeniye sıralandı.", "Earliest evidence first.")
     start, end = items[0]["event_time"], items[-1]["event_time"]
     timeline += f" [1] {start.isoformat()} → [{len(items)}] {end.isoformat()}"
-    elevated = sum(row["severity"] in ("high", "critical") for row in items)
+    if sequence := _login_sequence(items):
+        observation = phrase(
+            "İki başarısız girişten sonra aynı cihazda başarılı giriş görüldü",
+            "Two failed sign-ins were followed by a successful sign-in on the same device",
+        )
+        caveat = phrase(
+            "Aynı hesap olduğu doğrulanmadı. Hesap ve zaman bilgilerini karşılaştırın.",
+            "The same account is not confirmed. Compare account details and timestamps.",
+        )
+        timeline += f". {observation} {sequence}. {caveat}"
+        cause = f"{observation} {sequence}. {caveat} " + phrase(
+            "Nedensellik doğrulanmadı.", "Causality is unconfirmed."
+        )
+    if not urgent and len(rows) > 50:
+        priority = phrase(
+            "Önceliği belirlemeden önce diğer olayları inceleyin",
+            "Review the remaining events before assigning priority",
+        )
     risk = phrase(
-        f"{len(items)} olayın {elevated} tanesi yüksek veya kritik düzeyde.",
-        f"{elevated} of {len(items)} events have high or critical severity.",
+        f"{len(items)} olayın {len(elevated)} tanesi yüksek veya kritik düzeyde.",
+        f"{len(elevated)} of {len(items)} events have high or critical severity.",
     )
+    if elevated:
+        risk += " [" + ", ".join(elevated) + "]"
     answer = (
         phrase(
             f"{detector}. Önem düzeyi {level}. Öne çıkan kanıt {pattern}.",

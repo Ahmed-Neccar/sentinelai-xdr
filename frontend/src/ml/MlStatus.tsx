@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
+import { comparableCounts, count, type Metric } from './benchmarkMetrics'
 
-type Metric = { precision: number; recall: number; f1: number; fpr: number; fp: number }
 type Benchmark = { methods: Record<string, Metric>; periods: { test: { entities: number; start?: unknown; end?: unknown } } }
 type Runtime = { status: string; version?: string | null }
 type Props = {
@@ -20,8 +20,6 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const runtimeStatuses = new Set(['disabled', 'loaded', 'missing', 'untrusted', 'invalid', 'error', 'unscoped'])
 const ratio = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
-const count = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 function runtimeFrom(value: unknown): Runtime | null {
   if (!record(value) || typeof value.status !== 'string' || !runtimeStatuses.has(value.status)
@@ -38,10 +36,15 @@ function benchmarkFrom(value: unknown): Benchmark | null {
   if (!record(value) || !record(value.periods) || !record(value.periods.test)
     || !count(value.periods.test.entities) || value.periods.test.entities === 0
     || !record(value.methods) || Object.keys(value.methods).length === 0) return null
+  if (('source' in value && value.source !== 'synthetic') ||
+    ('production_approved' in value && value.production_approved !== false)) return null
+  const methods: Record<string, unknown>[] = []
   for (const [name, row] of Object.entries(value.methods)) {
     if (!name.trim() || !record(row) || !count(row.fp) || row.fp > value.periods.test.entities
       || !ratio(row.precision) || !ratio(row.recall) || !ratio(row.f1) || !ratio(row.fpr)) return null
+    methods.push(row)
   }
+  if (!comparableCounts(methods, value.periods.test.entities)) return null
   const pending: unknown[] = [value]
   const seen = new Set<object>()
   while (pending.length) {
@@ -142,6 +145,10 @@ export default function MlStatus({ language, apiRequest }: Props) {
       {Object.entries(report.methods).map(([key, row]) => <p key={key}>
         <strong>{label(key)}</strong> · Precision {percent(row.precision)} · Recall {percent(row.recall)}
         {' · '}F1 {percent(row.f1)} · FPR {percent(row.fpr)} · {t('Yanlış alarm','False positives')} {row.fp}
+        {row.fn !== undefined && row.tp !== undefined && <span style={{display:'block'}}>
+          {t('Kaçırılan pozitifler', 'False negatives')} {row.fn} / {row.fn + row.tp}
+          {' · '}FNR {percent(row.fn / (row.tp + row.fn))}
+        </span>}
       </p>)}
       <p>{t('Isolation Forest olağandışı olay sayılarını işaretler. Recall yakalanan saldırganların, FPR yanlış işaretlenen normal varlıkların oranıdır.',
         'Isolation Forest flags unusual event counts. Recall measures the share of attackers detected. FPR measures the share of benign entities flagged.')}</p>

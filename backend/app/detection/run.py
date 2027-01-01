@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.audit.service import write_audit
 from app.core.config import settings
-from app.correlation.service import entity_keys_from_events, should_group
+from app.correlation.service import MatchRank, entity_keys_from_events, ranked_match
 from app.detection.builtin_rules import BUILTIN_RULES
 from app.detection.evaluate import EventIndex, evaluate_spec
 from app.detection.ml.infer import MAX_EVENTS, shadow
@@ -279,6 +279,7 @@ def correlate_new(db: Session, detection: Detection) -> None:
         )
         .where(Case.organization_id == tenant, Case.status.in_(("new", "investigating")))
     ).all()
+    best: tuple[MatchRank, Case, str] | None = None
     for case in open_cases:
         if not case.detections:
             continue
@@ -289,7 +290,7 @@ def correlate_new(db: Session, detection: Detection) -> None:
             other_entities = entity_keys_from_events(
                 [evidence.event for evidence in other.event_links if evidence.event is not None]
             )
-            ok, reason = should_group(
+            match = ranked_match(
                 payload,
                 {
                     "rule_id": other.rule_id,
@@ -297,19 +298,28 @@ def correlate_new(db: Session, detection: Detection) -> None:
                     "created_at": other.created_at,
                     "entities": other_entities,
                 },
+                str(case.id),
+                str(other.id),
             )
-            if ok:
-                case.correlation_reason = reason
-                case.updated_at = datetime.now(UTC)
-                link_case(case, "case.auto_link")
-                return
+            if match and (best is None or match[0] < best[0]):
+                best = match[0], case, match[1]
+    if best is not None:
+        _, matched_case, reason = best
+        matched_case.correlation_reason = reason
+        matched_case.updated_at = datetime.now(UTC)
+        link_case(matched_case, "case.auto_link")
+        return
     case = Case(
         organization_id=tenant,
         priority=priority,
         title=f"Investigation: {detection.title}"[:400],
         status="new",
         severity=detection.severity,
-        correlation_reason="Automatically opened for a high or critical detection.",
+        correlation_reason=(
+            "Automatically opened for a high or critical detection."
+            if detection.severity in {"high", "critical"}
+            else "Automatically opened by the case policy."
+        ),
         correlation_evidence={"seed_detection": str(detection.id)},
     )
     db.add(case)
