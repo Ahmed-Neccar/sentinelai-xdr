@@ -39,3 +39,21 @@ it.each([
   rerender(<Operations language={language} stale={false} readiness={{...missing,redis:false}}/>)
   expect(screen.getByText(language==='tr'?'Redis kullanılamıyor':'Redis unavailable')).toBeTruthy()
 })
+
+it.each([
+  ['en', 'Redis not configured', 'Ready', 'Redis unavailable'],
+  ['tr', 'Redis yapılandırılmadı', 'Hazır', 'Redis kullanılamıyor'],
+] as const)('distinguishes an unused broker from verified success or failure in %s',
+  (language, absent, ready, unavailable) => {
+    const initial = {status:'ready', database:true, redis:null, redis_configured:false}
+    const {rerender} = render(<Operations language={language} stale={false} readiness={initial}/>)
+    expect(screen.getByText(absent)).toBeTruthy()
+    expect(screen.queryByText(ready)).toBeNull()
+    expect(screen.queryByText(unavailable)).toBeNull()
+    rerender(<Operations language={language} stale={false}
+      readiness={{...initial,redis_configured:true,redis:false}}/>)
+    expect(screen.getByText(unavailable)).toBeTruthy()
+    rerender(<Operations language={language} stale={false}
+      readiness={{...initial,redis_configured:true,redis:true}}/>)
+    expect(screen.getByText(ready)).toBeTruthy()
+  })
