@@ -9,7 +9,7 @@ Interactive docs in Compose: `http://127.0.0.1:8001/docs` (OpenAPI). For a host-
 - JSON request/response; UTC ISO-8601 timestamps
 - Errors: `{ "error": { "code": "string", "message": "string", "details": {} } }`
 - Pagination: `page` (1-based), `page_size` (max 100), response `{ items, page, page_size, total }`
-- `GET /detections` and `GET /audit-logs` reject pages below 1 with HTTP 422. Rows are ordered by creation time descending, then ID descending for ties. Paging does not freeze a list across concurrent writes.
+- `GET /detections`, `GET /audit-logs`, `GET /ingest/jobs` and `GET /data-sources` reject pages below 1 with HTTP 422. Rows are ordered by creation time descending, then ID descending for ties. Paging does not freeze a list across concurrent writes.
 - `POST /cases` links each distinct `detection_ids` entry once per request. Separate requests may create separate cases.
 - On `GET /detections/{id}`, `linked_events` lists the links. `evidence_events` contains available details. A link without details still counts as a link.
 - Auth: `Authorization: Bearer <access_token>` and/or refresh cookie
@@ -41,7 +41,7 @@ Interactive docs in Compose: `http://127.0.0.1:8001/docs` (OpenAPI). For a host-
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | GET | `/health` | none | Liveness |
-| GET | `/ready` | none | DB (and Redis if configured) |
+| GET | `/ready` | none | A failed database probe returns 503. Celery also requires a confirmed Redis ping. For other runners the API can be ready with optional Redis down (`redis: false`) or absent (`redis: null`, `redis_configured: false`). Only an affirmative ping yields `redis: true`. This route does not verify worker or scheduler heartbeats. |
 | GET | `/metrics` | `Authorization: Bearer $METRICS_TOKEN` | Optional process-local Prometheus metrics; disabled when no token is configured |
 
 ### Auth

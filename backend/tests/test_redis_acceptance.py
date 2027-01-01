@@ -58,6 +58,11 @@ def test_shared_cloud_budget_real_redis(broker, monkeypatch):
 
 def test_redis_worker_retry_duplicate_and_watch(broker, tenant, tmp_path, monkeypatch):
     """One controlled transient failure, actual Celery retry and duplicate delivery."""
+    readiness = tenant.client.get("/api/v1/ready")
+    assert readiness.status_code == 200
+    assert readiness.json()["redis_configured"] is True
+    assert readiness.json()["redis"] is True
+
     folder = tmp_path / "watch"
     folder.mkdir()
     monkeypatch.setenv("SENTINEL_WATCH_DIR", str(folder))
