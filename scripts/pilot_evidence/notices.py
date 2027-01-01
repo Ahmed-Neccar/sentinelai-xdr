@@ -14,6 +14,7 @@ import zipfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from email.parser import BytesParser
+from email.policy import default
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, build_opener
@@ -96,7 +97,7 @@ def inspect(data, wheel, name, version):
     members = read_members(data, wheel)
     if wheel:
         path, = [k for k in members if k.endswith(".dist-info/METADATA")]
-        meta = BytesParser().parsebytes(members.pop(path))
+        meta = BytesParser(policy=default).parsebytes(members.pop(path))
         require(normalize(meta["Name"]) == normalize(name) and meta["Version"] == version,
                 "unexpected Python identity")
         label = meta.get("License-Expression") or meta.get("License")
@@ -127,7 +128,7 @@ def npm_package(name, version, lock):
     return data, url, "npm-lock"
 
 
-def wheel_package(name, version, source):
+def wheel_package(name, version, source, *, source_dist=False):
     require(re.fullmatch(r"[\w.-]+", name) and re.fullmatch(r"[\w.-]+", version), "unexpected name")
     meta = json.loads(fetch(f"https://pypi.org/pypi/{name}/{version}/json", "pypi.org", 8 << 20))
     locked = source == "backend/requirements.lock"
@@ -137,9 +138,11 @@ def wheel_package(name, version, source):
               and normalize(line.split("==")[0]) == normalize(name)
               and line.split("==")[1].split()[0] == version]
     pins = set(re.findall(r"--hash=sha256:([a-f0-9]{64})", entry))
-    allowed = [w for w in meta["urls"] if w["packagetype"] == "bdist_wheel" and not w["yanked"]
+    allowed = [w for w in meta["urls"] if w["packagetype"] == ("sdist" if source_dist else "bdist_wheel") and not w["yanked"]
                and (not locked or w["digests"]["sha256"] in pins) and w["size"] < 48 << 20]
-    require(allowed, "no eligible wheel")
+    if source_dist and not allowed:
+        return None
+    require(allowed, "no eligible archive")
     def priority(w):
         fn = w["filename"]
         return (not ("-any.whl" in fn or "-cp312-" in fn),
@@ -155,6 +158,26 @@ def has_license(files):
                and t.strip() and "\ufffd" not in t for k, t in files.items())
 
 
+def source_texts(name, version, source):
+    package = wheel_package(name, version, source, source_dist=True)
+    if not package:
+        return None, {}
+    data, url, pin = package
+    texts = {}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r|gz") as tar:
+        for i, item in enumerate(tar):
+            require(i < 30000 and item.offset + item.size < 192 << 20, "source archive limit")
+            path = PurePosixPath(item.name)
+            if not item.isfile() or len(path.parts) > 3 or not TEXT.match(path.name):
+                continue
+            if len(path.parts) == 3 and path.parts[1] not in ("licenses", name, "cpp_src"):
+                continue
+            require(0 < item.size <= MAX_FILE and len(texts) < 20, "source licence limit")
+            with tar.extractfile(item) as f:
+                texts[item.name] = decode(f.read(item.size))
+    return dict(url=url, pin=pin, sha256=digest(data)), texts
+
+
 def resolve(component, lock, context):
     ref, name, version = (component[k] for k in ("bom-ref", "name", "version"))
     source = ref.split("#")[0]
@@ -164,6 +187,11 @@ def resolve(component, lock, context):
     label, kind, texts = inspect(data, wheel, name, version)
     origin = "direct"
     related = None
+    if wheel and not has_license(texts):
+        related, other = source_texts(name, version, source)
+        if has_license(other):
+            origin = "source-review"
+            texts.update(other)
     if not wheel and not has_license(texts):
         # A family notice is useful context, never evidence of the child archive's rights.
         for family in ("rollup", "esbuild"):
@@ -224,7 +252,7 @@ if __name__ == "__main__":
     print("Notice evidence only", len(results), dict(counts), "DISTRIBUTION HOLD")
     for i, (r, texts) in enumerate(results):
         print("Receipt", i, r["origin"], r.get("label_source", r.get("error")),
-              r.get("pin", "-"), r.get("sha256", "-"))
+              r.get("pin", "-"), r.get("sha256", "-"), digest(json.dumps(r.get("files", {}), sort_keys=True).encode()))
     data = json.dumps(dict(status="HOLD", rows=rows), sort_keys=True, indent=2)
     (out / "receipts.json").write_text(data + "\n", encoding="utf8")
     (out / "notice-review.private.json").write_text(json.dumps(results), encoding="utf8")

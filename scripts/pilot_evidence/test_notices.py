@@ -64,3 +64,18 @@ class ArchiveTests(unittest.TestCase):
                 n.npm_package("a", "1", {"node_modules/a": pkg})
         with self.assertRaisesRegex(ValueError, "location"):
             n.fetch("https://example.invalid/", "pypi.org")
+
+    def test_encoded_metadata_and_versioned_source_fallback(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("demo.dist-info/METADATA",
+                       "Name: demo\nVersion: 1\nLicense: Copyright © fixture\n".encode())
+        pkg = {"bom-ref": "x#pkg:pypi/demo@1", "purl": "pkg:pypi/demo@1",
+               "name": "demo", "version": "1"}
+        sdist = archive({"demo-1/LICENSE": b"example"})
+        with patch.object(n, "wheel_package", side_effect=[
+                (buf.getvalue(), "w", "pip-lock"), (sdist, "s", "pip-lock")]):
+            rec, _ = n.resolve(pkg, {}, {})
+        self.assertEqual(rec["label"], "Copyright © fixture")
+        self.assertEqual(rec["origin"], "source-review")
+        self.assertEqual(rec["related"]["sha256"], n.digest(sdist))
