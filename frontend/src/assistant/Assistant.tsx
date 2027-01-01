@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../services/http'
+import { evidenceBrief } from './evidenceBrief'
 import './assistant.css'
 
 type Props = {
@@ -10,7 +11,7 @@ type Props = {
 type Evidence = { id: string, detail: string, hasHost?: boolean }
 const unsafeText = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u
 type Basis = { case_id: string, status: string, severity: string, policy: string }
-type Turn = { question: string, filters?: string[], answer?: string, sources: Evidence[], basis?: Basis, note?: string, alertId?: string, origin?: number }
+type Turn = { brief?: ReturnType<typeof evidenceBrief>, question: string, filters?: string[], answer?: string, sources: Evidence[], basis?: Basis, note?: string, alertId?: string, origin?: number }
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 
 // Python serializes microseconds. Date.parse alone rounds distinct evidence times to the same millisecond.
@@ -90,19 +91,16 @@ function parseReply(question: string, isCase: boolean, data: any, tr: boolean): 
   if (new Set(sources.map((s: Evidence) => s.id.toLowerCase())).size !== sources.length) throw Error()
   if (data.answer !== undefined || data.alert_id !== undefined || data.source_ids !== undefined) {
     if (data.execution !== 'disabled' || typeof data.answer !== 'string' ||
-        !data.answer.trim() || unsafeText.test(data.answer) || !/\[\d/.test(data.answer) || !sources.length || !Array.isArray(data.source_ids) ||
+        !data.answer.trim() || unsafeText.test(data.answer) || !sources.length || !Array.isArray(data.source_ids) ||
         data.source_ids.length !== sources.length ||
         sources.some((source: Evidence, i: number) => source.id !== data.source_ids[i]) ||
         typeof data.alert_id !== 'string' || !uuid.test(data.alert_id) ||
-        /[\[\]]/.test(data.answer.replace(/\[[\d, ]+\]/g, '')) ||
-        Array.from(data.answer.matchAll(/\[([\d, ]+)\]/g) as IterableIterator<RegExpMatchArray>)
-          .some(match => match[1].split(',').some(n => !/^[1-9]\d*$/.test(n.trim()) || Number(n) > sources.length ||
-            (devices && !sources[Number(n)-1].hasHost))) ||
         times.some((time, i) => i > 0 && time < times[i-1]) ||
         report?.[2] !== data.alert_id) throw Error()
-    return { question, sources, alertId: data.alert_id, answer: data.answer }
+    return { question, sources, brief: evidenceBrief(data.items, data.answer, !!devices),
+      alertId: data.alert_id, answer: data.answer }
   }
-  return { question, sources, filters }
+  return { question, sources, brief: evidenceBrief(data.items), filters }
 }
 
 export default function Assistant({ language, apiRequest = api, pageHeading = false }: Pick<Props, 'language'> & Partial<Props>) {
@@ -170,12 +168,23 @@ export default function Assistant({ language, apiRequest = api, pageHeading = fa
     <p>{tr ? 'Sonuçlar kesin kanıt değildir. Kaynakları doğrulayın. Otomatik işlem yapılmaz.'
       : 'Results are inconclusive. Verify the sources. No action runs automatically.'}</p>
     <div role="log" aria-label={tr ? 'Sohbet' : 'Conversation'}>
-      {turns.map(({question, filters, answer, sources, basis, note, alertId, origin}, i) => {
+      {turns.map(({brief, question, filters, answer, sources, basis, note, alertId, origin}, i) => {
         const target = (j: number) => prefix + '-source-' + i + '-' + j
         return <article key={i} id={prefix + '-turn-' + i} tabIndex={-1}>
           <strong>{question}</strong>
           <p>{answer ?? (sources.length ? (tr ? 'Dönen olay sayısı ' : 'Events returned ') + sources.length
             : (tr ? 'Eşleşen olay yok.' : 'No matching events.'))}</p>
+          {brief && <details>
+            <summary>{tr ? 'Gösterilen kanıtların özeti' : 'Visible evidence summary'}</summary>
+            <p>{tr ? 'Kritik' : 'Critical'} {brief.critical} · {tr ? 'Yüksek' : 'High'} {brief.high} · {tr ? 'Farklı cihaz kimliği' : 'Distinct host IDs'} {brief.hosts}</p>
+            {brief.missing > 0 && <p>{tr ? 'Cihaz kimliği eksik kayıt' : 'Rows missing a host ID'} · {brief.missing}</p>}
+            {brief.cited !== undefined && <p>{tr ? 'Yanıtta atıf yapılan kayıt' : 'Rows cited in answer'} · {brief.cited}/{sources.length}</p>}
+            {brief.uncitedPriority > 0 && <p>{tr ? 'Atıf yapılmayan kritik veya yüksek önem düzeyindeki kayıt' : 'Uncited critical or high severity rows'} · {brief.uncitedPriority}</p>}
+            {brief.priority >= 0 && <button type="button" onClick={() => document.getElementById(target(brief.priority))?.focus()}>
+              {tr ? 'En yüksek öncelikli kayda git' : 'Go to highest priority record'} · {brief.priority + 1}
+            </button>}
+            <p>{tr ? 'Yalnızca bu yanıttaki kayıtlar sayıldı. Atıflar, yorumun doğruluğunu kanıtlamaz.' : 'Counts cover only this response. Citations do not establish that the interpretation is correct.'}</p>
+          </details>}
           {note && <aside><bdi>{note}</bdi></aside>}
           {basis && <CaseActions basis={basis} apiRequest={apiRequest} language={language}
             onReview={() => {

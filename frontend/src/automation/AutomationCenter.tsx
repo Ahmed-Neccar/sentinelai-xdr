@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../services/http'
 
-import { actions, isAcknowledged, isCenter, isPreview, type Step, type Center, type Version } from './automationContract'
+import { actions, previewTotals, isAcknowledged, isCenter, isPreview, type Step, type Center, type Version } from './automationContract'
 import './automation.css'
 const reasons = {trigger:'Tetikleyici farklı', scope:'Kapsam dışı', minimum:'Puan eşik altında'}
 type Notice = {
@@ -65,7 +65,8 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
     loading:t('Yükleniyor…','Loading…'),
     saving:t('Kaydediliyor…','Saving…'),
     previewing:t('Önizleme hazırlanıyor…','Preparing preview…'),
-    previewReady:t('Önizleme hazır','Preview ready'),
+    previewReady:preview ? t('Önizleme hazır','Preview ready')
+      : t('Taslak değişti. Önizlemeyi yenileyin.','Draft changed. Preview again.'),
     previewFailed:t('Önizleme başarısız','Preview failed'),
     previewInvalid:t('Önizleme başarısız. İşlem yapmadan önce geçmişi yenileyin.','Preview failed. Refresh the history before taking action.'),
     savedRefreshing:t('Kaydedildi. Sürüm geçmişi yenileniyor…','Saved. Refreshing version history…'),
@@ -94,7 +95,7 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
         try {
           const result = await apiRequest('/automation' + path, {method:'POST', body: JSON.stringify(payload)})
           if (path==='/preview') {
-            if (!isPreview(result)) {
+            if (!isPreview(result, payload, data)) {
               syncReason.current = 'read'
               setNotice({kind:'previewInvalid',invalid:'preview'})
               return
@@ -154,10 +155,11 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
     }
   }
   useEffect(() => { void refresh() }, [])
+  const counts = preview && previewTotals(preview)
   const latest = (book: string) => data?.versions.filter(v => v.book === book).slice(-1)[0]
   return <section className="soar" style={{overflowWrap:'anywhere',maxWidth:'48rem'}}>
     <h2>{t('Otomasyon merkezi','Automation center')}</h2>
-    <p>{t('Yalnızca sentetik simülasyon. Cihazlara komut gönderilmez. Geçmiş sunucu yeniden başladığında silinir.','Synthetic simulation only. No device commands. History clears on server restart.')}</p>
+    <p>{t('Yalnızca sentetik simülasyon. Cihazlara komut gönderilmez. Sürüm geçmişi kuruluşunuza özel olarak saklanır.','Synthetic simulation only. No device commands. Version history is stored for your organization.')}</p>
     <button disabled={busy} onClick={() => refresh()}>{t('Yenile','Refresh')}</button> <output role="status" aria-live="polite" aria-atomic="true"><span>{messages[notice.kind]}</span>{notice.detail && <> {notice.kind==='position'?'':'· '}<span>{notice.detail}</span></>}</output>
     {notice.invalid && <p role="alert">{notice.invalid==='history'
       ?t('Geçersiz sürüm geçmişi yanıtı.','Invalid version history response.')
@@ -217,6 +219,14 @@ export default function AutomationCenter({language='tr', apiRequest=api}: {
         </div>)}
         <button type="button" disabled={steps.length>=8} onClick={()=>{setPreview(undefined); setIds([...ids,next.current++]); setSteps([...steps,{action:actions[1],seconds:10}])}}>{t('Adım ekle','Add step')}</button>
         <button id="soar-preview">{t('Önizle','Preview')}</button>
+        {counts && <aside aria-live="polite">
+          <strong>{t("Simülasyon özeti","Simulation summary")}</strong>
+          <p>{t("Tamamlanan","Completed")} {counts.simulated} · {t("Atlanan","Skipped")} {counts.skipped} · {t("Başarısız","Failed")} {counts.failed} · {t("Zaman aşımı","Timeout")} {counts.timeout}</p>
+          {counts.simulated + counts.timeout + counts.failed === 0 ? t("Hiçbir örnek eşleşmedi. Tetikleyiciyi, kapsamı ve eşiği kontrol edin.","No samples matched. Check the trigger, scope and threshold.")
+            : counts.timeout ? t("Toplam adım süresini geçerlilik süresiyle karşılaştırın.","Compare cumulative step time with the validity period.")
+            : counts.failed ? t("Başarısız adımı ve geri alma sırasını inceleyin.","Review the failed step and compensation order.")
+            : t("Yalnızca örnekler değerlendirildi.","Only samples were evaluated.")}
+        </aside>}
         {preview && Object.entries(preview).map(([sample,run])=><div key={sample}>{sample}{evidence(run,true)}</div>)}
         <button>{t('Sürüm öner','Propose version')}</button>
       </fieldset>
