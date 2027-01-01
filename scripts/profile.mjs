@@ -1,4 +1,4 @@
-import { coversSeats } from './commercial.mjs'
+import { coversSeats, coversRetention } from './commercial.mjs'
 
 // Homogeneous nodes with pooled usable storage. All amounts in the same currency.
 // EPS is fleet-wide. Stored bytes include index and replication overhead.
@@ -11,6 +11,7 @@ export function assessProfile(p) {
   }
   if (p.averageEps > p.peakEps) throw new RangeError('peakEps')
   if (!coversSeats(p.plan, p.devices)) throw new RangeError('plan')
+  if (!coversRetention(p.plan,p.days)) throw new RangeError('days')
   const bytes = p.averageEps * 86400 * p.days * p.storedBytesPerEvent
   const nodeBytes = p.usableGBPerNode * 1e9
   const storageNodes = Math.ceil(bytes / nodeBytes)

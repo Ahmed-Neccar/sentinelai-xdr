@@ -11,6 +11,31 @@ FIELDS = (
 # SQL fragments below contain only fixed columns, lock clauses and generated bind names.
 # All event and tenant values are passed separately as bound parameters.
 
+def effective_event_retention(days, archive_days, cap):
+    """Resolve a total retention cap without changing data or stored settings."""
+    if any(type(n) is not int or not lo <= n <= 3650 for n, lo in ((days, 1), (archive_days, 0))):
+        raise ValueError("Invalid retention policy")
+    total = cap(days + archive_days)
+    if total is None:
+        return None
+    if type(total) is not int or not 1 <= total <= days + archive_days:
+        raise ValueError("Invalid effective retention cap")
+    active = min(days, total)
+    return active, total - active
+
+
+def effective_upload_retention(days, cap):
+    """Cap source-file lifetime independently; None disables cleanup."""
+    if type(days) is not int or not 1 <= days <= 3650:
+        raise ValueError("Stored upload_retention_days is outside the supported range")
+    total = cap(days)
+    if total is None:
+        return None
+    if type(total) is not int or not 1 <= total <= days:
+        raise ValueError("Invalid effective retention cap")
+    return total
+
+
 def sweep(run, org, now, days, archive_days, batch, *, lock=True):
     if any(type(n) is not int or not lo <= n <= 3650 for n, lo in ((days, 1), (archive_days, 0))):
         raise ValueError("Invalid retention policy")

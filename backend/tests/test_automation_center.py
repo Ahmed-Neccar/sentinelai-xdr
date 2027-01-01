@@ -1,15 +1,39 @@
-from datetime import UTC, datetime
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from app.api.deps import get_current_user
-from app.automation import history
+from app.automation import decode_history, get_history_store
 from app.core.contract import API_PREFIX
 from app.main import app
 from app.schemas.common import TokenUser
+from fastapi.encoders import jsonable_encoder
 from fastapi.testclient import TestClient
 
 
-def test_center():
+class MemoryHistory:
+    def __init__(self):
+        self.history = {}
+
+    def read(self, site):
+        return decode_history(jsonable_encoder({"schema": 1, "rows": self.history.get(site, [])}))
+
+    @contextmanager
+    def edit(self, site):
+        rows = self.read(site)
+        yield rows
+        self.history[site] = decode_history(jsonable_encoder({"schema": 1, "rows": rows}))
+
+
+@pytest.fixture(autouse=True)
+def history(monkeypatch):
+    store = MemoryHistory()
+    monkeypatch.setitem(app.dependency_overrides, get_history_store, lambda: store)
+    return store.history
+
+
+def test_center(history):
     actor = TokenUser(
         id=uuid4(),
         organization_id=uuid4(),
@@ -20,13 +44,13 @@ def test_center():
     )
     app.dependency_overrides[get_current_user] = lambda: actor
     try:
-        exercise(TestClient(app), actor)
+        exercise(TestClient(app), actor, history)
     finally:
         app.dependency_overrides.pop(get_current_user)
         history.pop(actor.organization_id, None)
 
 
-def exercise(client, actor):
+def exercise(client, actor, history):
     url = API_PREFIX + "/automation"
     path = url + "/triage/1/"
     plan = dict(
@@ -105,13 +129,14 @@ def exercise(client, actor):
     assert row["audit"][-1]["action"] == "revoked"
     assert client.post(url, json=plan | {"base": 1}).json()["version"] == 2
     assert run().status_code == 409
-    history[org][-1]["expires"] = datetime.now(UTC)
+    history[org][-1]["expires"] = datetime.now(UTC) - timedelta(seconds=1)
+    history[org][-1]["audit"][0]["at"] = history[org][-1]["expires"] - timedelta(minutes=5)
     actor.roles = ["administrator"]
     actor.id = uuid4()
     assert client.post(url + "/triage/2/approve").status_code == 409
 
 
-def test_model_recommendations(monkeypatch):
+def test_model_recommendations(monkeypatch, history):
     actor = TokenUser(
         id=uuid4(),
         organization_id=uuid4(),
@@ -191,7 +216,7 @@ def test_model_recommendations(monkeypatch):
     assert call("rollback").json()["status"] == "rolled_back"
 
 
-def test_product_boundary(monkeypatch):
+def test_product_boundary(monkeypatch, history):
     actor = TokenUser(
         id=uuid4(),
         organization_id=uuid4(),
@@ -257,3 +282,66 @@ def test_product_boundary(monkeypatch):
             assert [a["action"] for a in audit[-1]["attempts"]] == ["unblock", "enable", "release"]
     actor.organization_id = tenants[0]
     assert client.post(path + "simulate", json=event).json()["failure"]["product"] == products[0]
+
+
+def test_bad_persisted_documents_fail_closed(history):
+    from app.core.errors import AppError
+
+    actor = TokenUser(
+        id=uuid4(),
+        organization_id=uuid4(),
+        roles=["analyst"],
+        email="",
+        full_name="",
+        is_active=True,
+    )
+    from app.automation import Plan, propose
+    from app.automation.store import HistoryStore
+
+    plan = Plan(
+        book="triage",
+        base=0,
+        trigger="alert",
+        scope="lab-a",
+        minimum=1,
+        steps=[{"action": "simulate_failure", "seconds": 1}],
+        ttl_minutes=5,
+    )
+    store = MemoryHistory()
+    propose(plan, actor, store)
+    baseline = jsonable_encoder({"schema": 1, "rows": store.history[actor.organization_id]})
+    from copy import deepcopy
+
+    for key, value in (
+        ("version", 2),
+        ("expires", "2027-01-01T12:00:00"),
+        ("requires_approval", False),
+        ("approved_by", str(actor.id)),
+        ("audit", []),
+        ("runs", {"demo-1": {"status": "simulated"}}),
+    ):
+        bad = deepcopy(baseline)
+        bad["rows"][0][key] = value
+        with pytest.raises(AppError) as error:
+            decode_history(bad)
+        assert error.value.status_code == 503
+    with pytest.raises(AppError):
+        decode_history({"schema": 2, "rows": []})
+    from unittest.mock import MagicMock
+
+    db = MagicMock()
+    db.info = {"organization_id": actor.organization_id}
+    db.scalar.return_value = None
+    persisted = HistoryStore(db)
+    assert persisted.read(actor.organization_id) == []
+    propose(plan, actor, persisted)
+    db.execute.assert_called_once()
+    assert db.add.call_args.args[0].organization_id == actor.organization_id
+    db.commit.assert_called_once()
+    with pytest.raises(AppError):
+        persisted.read(uuid4())
+    with pytest.raises(RuntimeError):
+        with persisted.edit(actor.organization_id):
+            raise RuntimeError("synthetic rollback")
+    db.rollback.assert_called_once()
+    db.commit.assert_called_once()

@@ -23,11 +23,23 @@ it('limits narrow controls to two flexible columns and gates staggered motion on
    }
    const narrow='(max-width:480px)'
    const group=view.getByRole('group',{name:'Görünüm'})
-   expect(declarations(narrow,group).getPropertyValue('grid-template-columns')).toBe('repeat(2,minmax(0,1fr))')
+   expect(declarations(narrow,group).getPropertyValue('grid-template-columns')).toMatch(/^repeat\(\s*2\s*,\s*minmax\(\s*0(?:px)?\s*,\s*1fr\s*\)\s*\)$/)
    expect(declarations(narrow,group.querySelector('button')!).getPropertyValue('min-height')).toBe('44px')
    expect(declarations('(prefers-reduced-motion:no-preference)',items[9]).getPropertyValue('animation')).toContain('event-enter')
-   expect(rules.filter(r=>r.cssText.includes('animation: event-enter'))).toHaveLength(1)
-   items[9].querySelector('button')!.focus()
-   expect(getComputedStyle(items[9]).animation).toBe('none')
+   const eventEnterRules=(source:CSSRule[]):CSSStyleRule[]=>source.flatMap(rule=>{
+     if(rule.type===1){
+       const styleRule=rule as CSSStyleRule
+       const animation=[styleRule.style.getPropertyValue('animation'),styleRule.style.getPropertyValue('animation-name')].join(' ')
+       return animation.split(/[\s,]+/).includes('event-enter')?[styleRule]:[]
+     }
+     return 'cssRules' in rule?eventEnterRules(Array.from((rule as CSSGroupingRule).cssRules)):[]
+   })
+   expect(eventEnterRules(rules)).toHaveLength(1)
+   const focused=items[9].querySelector('button')!
+   focused.focus()
+   expect(document.activeElement).toBe(focused)
+   expect(items[9].matches(':focus-within')).toBe(true)
+   const focusedAnimation=getComputedStyle(items[9])
+   expect(focusedAnimation.animationName||focusedAnimation.animation).toBe('none')
  }finally{view.unmount();style.remove()}
 })

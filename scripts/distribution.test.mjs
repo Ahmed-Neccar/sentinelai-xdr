@@ -69,8 +69,8 @@ test('C1-22 multi-customer API',t=>{
     assert.equal(call('organizations/o')[1].customer,'a')
     assert.equal(call('support/b',{tier:'priority'})[0],200)
     assert.equal(call('support/a')[0],404)
-    assert.equal(call('entitlements/o',{plan:'Starter',seats:51})[0],422)
-    assert.equal(call('entitlements/o',{plan:'Starter',seats:50})[0],200)
+    assert.equal(call('entitlements/o',{plan:'Starter',seats:3})[0],422)
+    assert.equal(call('entitlements/o',{plan:'Starter',seats:2})[0],200)
     assert.equal(call('customers/a',null)[0],409)
     assert.equal(call('support/b',null)[0],204)
   } finally {db.close()}

@@ -8,9 +8,10 @@ afterEach(() => {
 })
 
 const healthy = {
+  generated_at: '2026-11-14T10:01:00Z',
   sensors: { online: 2, silent: [] },
   connectors: [
-    { name: 'azure-prod', provider: 'azure_activity', status: 'idle', healthy: true, enabled: true, last_success_at: null, last_error: null },
+    { name: 'azure-prod', provider: 'azure_activity', status: 'healthy', healthy: true, enabled: true, last_success_at: '2026-11-14T10:00:00Z', last_error: null },
   ],
   notifications: { enabled_channels: 1, pending: 0, failed_24h: 0 },
 }
@@ -22,6 +23,16 @@ describe('SystemHealth', () => {
     await waitFor(() => expect(screen.getByText('Everything reports normally.')).toBeTruthy())
     expect(screen.getByText('azure-prod')).toBeTruthy()
     expect(api).toHaveBeenCalledWith('/system/health')
+  })
+
+  it.each([
+    ['en', 'No issues reported in the last snapshot. Measurement time unknown.'],
+    ['tr', 'Son raporda sorun görünmüyor. Ölçüm zamanı bilinmiyor.'],
+  ] as const)('does not claim current normal health without a measurement time in %s', async (language, expected) => {
+    const { generated_at, ...undated } = healthy
+    render(<SystemHealth language={language} apiRequest={vi.fn().mockResolvedValue(undated)} />)
+    expect(await screen.findByText(expected)).toBeTruthy()
+    expect(screen.queryByText(language==='tr'?'Her şey normal görünüyor.':'Everything reports normally.')).toBeNull()
   })
 
   it('counts a silent sensor, a failing connector and failed messages as problems', async () => {
@@ -71,4 +82,71 @@ describe('SystemHealth', () => {
     expect(await screen.findByText('Paused')).toBeTruthy()
     expect(screen.getByText('Everything reports normally.')).toBeTruthy()
   })
+})
+
+it.each([
+  ['en', 'An older health snapshot was received. Current status could not be verified.', 'Everything reports normally.'],
+  ['tr', 'Daha eski bir sağlık raporu alındı. Güncel durum doğrulanamadı.', 'Her şey normal görünüyor.'],
+] as const)('retains newer health evidence instead of displaying an older healthy result in %s', async (language, oldWarning, normal) => {
+  vi.useFakeTimers()
+  const newer = {...healthy, generated_at:'2026-11-14T10:05:00Z', sensors:{online:0,silent:[{name:'synthetic-sensor',last_heartbeat_at:'2026-11-14T10:00:00Z'}]}}
+  const api = vi.fn().mockResolvedValueOnce(newer).mockResolvedValueOnce(healthy).mockResolvedValueOnce({...healthy,generated_at:'2026-11-14T10:10:00Z'})
+  render(<SystemHealth language={language} apiRequest={api}/>)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(oldWarning)
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  expect(screen.queryByText(normal)).toBeNull()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(normal)
+  expect(screen.queryByText(/synthetic-sensor/)).toBeNull()
+})
+
+it.each([
+  ['en','Polling normally','Last known status was normal. Current status unverified.'],
+  ['tr','Normal sorgulanıyor','Son bilinen durum normaldi. Güncellik doğrulanamadı.'],
+] as const)('qualifies retained healthy connector rows after refresh failure in %s', async (language, normal, stale) => {
+  vi.useFakeTimers()
+  const api = vi.fn().mockResolvedValueOnce(healthy).mockRejectedValueOnce(new Error('synthetic')).mockResolvedValue(healthy)
+  render(<SystemHealth language={language} apiRequest={api}/>)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(new RegExp(normal))).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByText(new RegExp(stale))).toBeTruthy()
+  expect(screen.queryByText(new RegExp(normal))).toBeNull()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByText(new RegExp(normal))).toBeTruthy()
+})
+
+it.each([
+  ['en','Health snapshot time missing. Showing the last verified snapshot.','An older health snapshot was received. Current status could not be verified.','Everything reports normally.'],
+  ['tr','Sağlık raporu zamanı eksik. Son doğrulanmış rapor gösteriliyor.','Daha eski bir sağlık raporu alındı. Güncel durum doğrulanamadı.','Her şey normal görünüyor.'],
+] as const)('does not let an undated healthy snapshot overwrite a dated problem in %s',async(language,undatedWarning,oldWarning,normal)=>{
+  vi.useFakeTimers()
+  const newer={...healthy,generated_at:'2026-11-14T10:05:00Z',sensors:{online:0,silent:[{name:'synthetic-sensor',last_heartbeat_at:'2026-11-14T10:00:00Z'}]}}
+  const {generated_at,...undated}=healthy
+  const api=vi.fn().mockResolvedValueOnce(newer).mockResolvedValueOnce(undated).mockResolvedValueOnce(healthy).mockResolvedValueOnce({...healthy,generated_at:'2026-11-14T10:10:00Z'})
+  render(<SystemHealth language={language} apiRequest={api}/>)
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0)})
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(undatedWarning)
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(oldWarning)
+  expect(screen.getByText(/synthetic-sensor/)).toBeTruthy()
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30000)})
+  expect(screen.getByRole('status').textContent).toBe(normal)
+  expect(screen.queryByText(/synthetic-sensor/)).toBeNull()
+})
+
+it.each([
+ ['en','Notification channel enabled. No active reporting source verified.','Everything reports normally.'],
+ ['tr','Bildirim kanalı etkin. Aktif raporlama kaynağı doğrulanmadı.','Her şey normal görünüyor.']
+] as const)('does not claim general normal health from an enabled channel alone in %s',async(language,message,normal)=>{
+ const api=vi.fn().mockResolvedValue({...healthy,sensors:{online:0,silent:[]},connectors:[]})
+ render(<SystemHealth language={language} apiRequest={api}/>)
+ expect(await screen.findByText(message)).toBeTruthy()
+ expect(screen.queryByText(normal)).toBeNull()
 })

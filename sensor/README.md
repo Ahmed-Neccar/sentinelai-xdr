@@ -1,4 +1,4 @@
-# SentinelAI live host sensor (Windows)
+# SentinelAI host sensor (Windows walkthrough; Linux network-only lab)
 
 The passive sensor captures real traffic visible to **one Windows computer**, forwards selected connection metadata to the local SentinelAI API, and applies the project's enabled detections. Passive capture does not generate traffic, inject packets, or record packet payloads. SentinelAI also provides a separate, manually started network discovery check described below.
 
@@ -99,7 +99,7 @@ This is a real passive host sensor integrated with the existing event and rule p
 
 The same program runs on Linux and records the same connection headers (no payloads). Windows Security events, response actions (IP block, host isolation, account disable) and the local controller are Windows-only, so a Linux sensor shows no response capabilities and is managed from its service, not from the Sensors page buttons.
 
-It was tried end to end in a Docker Linux container against a test server: it registered, kept its identity, and forwarded 14 flows that appeared as `net.conn` events. The Docker image in `sensor/linux/` was also run with every capability dropped except `NET_RAW` and `NET_ADMIN`, kept its identity across a restart through the state volume, and a restart within 30 seconds of a stop is refused by the server ("recent live session") until the old session goes stale, so use a restart policy that retries (`--restart unless-stopped`). Not tried: a physical Linux host, macOS, IPv6-only networks, very high packet rates, or the systemd unit file.
+It was tried end to end in a Docker Linux container against a test server: it registered, kept its identity, and forwarded 14 flows that appeared as `net.conn` events. The Docker image in `sensor/linux/` was also run with every capability dropped except `NET_RAW` and `NET_ADMIN`, kept its identity across a restart through the state volume, and a restart within 30 seconds of a stop is refused by the server ("recent live session") until the old session goes stale, so use a restart policy that retries (`--restart unless-stopped`). Not tried: a physical Linux host, macOS, IPv6-only networks, very high packet rates, or the systemd unit file. The offline Linux and macOS package staging/rollback fixtures use simulated service managers; they do not verify systemd, launchd, BPF permissions or supported installations. See the [support/evidence matrix](../docs/XDR_CAPABILITY_READINESS.md#sensor-and-connector-support-evidence-matrix).
 
 Requirements: `tcpdump` (libpcap), and root or the `CAP_NET_RAW` capability. Without tcpdump the sniffer used to start and see nothing, so the sensor now refuses to start and says what to install. Keep `sensor/runtime/` (a volume in Docker): it holds the sensor identity and signing key, and the server refuses a sensor that lost them.
 

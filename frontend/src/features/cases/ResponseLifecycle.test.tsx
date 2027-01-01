@@ -37,3 +37,11 @@ it.each([['proposed','cancel'],['approved','cancel'],['simulated','rollback']])(
   expect(transition).toHaveBeenCalledWith(step)
  }finally{confirm.mockRestore()}
 })
+
+it.each([
+ ['en', 'Reported as lifted. Current state has not been independently verified.'],
+ ['tr', 'Kaldırıldığı bildirildi. Güncel durum ayrıca doğrulanmadı.'],
+] as const)('describes recorded lifted status without claiming current state in %s', (language, expected) => {
+ render(<ResponseLifecycle language={language} action={{status:'approved',enforcement_status:'removed'}} />)
+ expect(screen.getByText(expected)).toBeTruthy()
+})

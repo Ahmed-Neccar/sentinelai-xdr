@@ -2,11 +2,11 @@ import json
 import os
 from pathlib import Path
 
-LIMITS = {"Starter": (1, 50), "Professional": (51, 500), "Enterprise": (500, None)}
+LIMITS = {"Starter": (1, 2), "Professional": (3, 25), "Enterprise": (26, None)}
 DEFAULT = {
     "Starter": ["events", "alerts"],
-    "Professional": ["events", "alerts", "cases", "connectors"],
-    "Enterprise": ["events", "alerts", "cases", "connectors", "audit_export"],
+    "Professional": ["events", "alerts", "cases", "connectors", "ai", "webhook"],
+    "Enterprise": ["events", "alerts", "cases", "connectors", "audit_export", "ai", "webhook"],
 }
 
 
@@ -27,8 +27,7 @@ def packages(devices, *, recommended_only=False):
         for name, (low, high) in LIMITS.items()
         if low <= devices and (high is None or devices <= high)
     }
-    # Both plans are valid at 500; recommend the lower tier unless the caller
-    # explicitly needs Enterprise features. Preserve the existing eligibility API.
+    # Recommend the capacity band while preserving the existing wire names.
     if recommended_only:
         name = next(iter(eligible))
         return {name: eligible[name]}

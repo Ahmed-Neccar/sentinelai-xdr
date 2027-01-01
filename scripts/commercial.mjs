@@ -1,8 +1,22 @@
 import { DatabaseSync } from 'node:sqlite'
 import { verify, createHmac, timingSafeEqual } from 'node:crypto'
 
-// Upper bounds from backend/app/core/packages.py. A subscription may use fewer seats.
-const capacity = new Map([['Starter',50],['Professional',500],['Enterprise',Infinity]])
+// Keep signed wire names stable; labels are presentation metadata only.
+const policies = Object.freeze({
+  Starter:Object.freeze({label:'Demo/Free',seatLimit:2,retentionDefault:7,retentionLimit:7,ai:false,webhook:false}),
+  Professional:Object.freeze({label:'Pro',seatLimit:25,retentionDefault:30,retentionLimit:30,ai:true,webhook:true}),
+  Enterprise:Object.freeze({label:'Enterprise',seatLimit:null,retentionDefault:90,retentionLimit:null,ai:true,webhook:true}),
+})
+export function planPolicy(plan) {
+  return typeof plan==='string' && Object.hasOwn(policies,plan) ? policies[plan] : undefined
+}
+export function validSeatAllocation(plan,seats) {
+  return seats===null ? plan==='Enterprise' : coversSeats(plan,seats) && seats<=2147483647
+}
+export function coversRetention(plan,days) {
+  const p=planPolicy(plan)
+  return !!p && positive(days) && (p.retentionLimit===null || days<=p.retentionLimit)
+}
 const day = 86400
 const id = x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(x)
 const positive = x => Number.isSafeInteger(x) && x > 0
@@ -63,7 +77,7 @@ export class Commercial {
         s.license = null
       } else {
         requireValid(['trial','paid'].includes(x.kind) && positive(x.start) && x.start <= now &&
-          positive(x.end) && now < x.end && positive(x.seats) && x.seats <= capacity.get(x.plan) &&
+          positive(x.end) && now < x.end && validSeatAllocation(x.plan,x.seats) &&
           Number.isInteger(x.grace) && x.grace >= 0 && x.grace <= 3*day)
         if (x.kind === 'trial') requireValid(!s.revision && !x.grace && x.end-x.start <= 14*day)
         s.license = x
@@ -76,9 +90,11 @@ export class Commercial {
   #access(s, now) {
     const l = s.license
     const phase = !l ? (s.revision ? 'revoked' : 'inactive') :
+      !positive(l.start) || now < l.start ? 'not_yet_valid' :
       now < l.end ? l.kind : now < l.end+l.grace ? 'grace' : 'expired'
-    return {phase, plan:l?.plan, count:s.devices.length, read:true,
-      write:['paid','trial','grace'].includes(phase) && s.devices.length <= l.seats,
+    return {phase, plan:phase==='not_yet_valid' ? undefined : l?.plan, count:s.devices.length, read:true,
+      write:['paid','trial','grace'].includes(phase) && validSeatAllocation(l.plan,l.seats) &&
+        (l.seats===null || s.devices.length<=l.seats),
       subscription:s.subscription}
   }
   status() { return this.#update((s,t) => this.#access(s,t)) }
@@ -104,7 +120,7 @@ export class Commercial {
         const access = this.#access(s,t)
         requireValid(access.write)
         if (!s.devices.includes(name)) {
-          requireValid(access.phase !== 'grace' && s.devices.length < s.license.seats)
+          requireValid(access.phase !== 'grace' && (s.license.seats===null || s.devices.length < s.license.seats))
           s.devices.push(name)
         }
       }
@@ -127,7 +143,7 @@ export class Commercial {
         return 'duplicate'
       }
       requireValid(e.sequence===s.sequence+1 && id(e.subscription) &&
-        capacity.has(e.plan) && ['paid','failed','cancelled'].includes(e.type))
+        !!planPolicy(e.plan) && ['paid','failed','cancelled'].includes(e.type))
       const old = s.subscription
       if (old && old.status !== 'cancelled') requireValid(old.id===e.subscription)
       else requireValid(e.type==='paid' && old?.id !== e.subscription)
@@ -154,5 +170,6 @@ export class Commercial {
 }
 
 export function coversSeats(plan, seats) {
-  return positive(seats) && seats <= capacity.get(plan)
+  const p=planPolicy(plan)
+  return !!p && positive(seats) && (p.seatLimit===null || seats<=p.seatLimit)
 }

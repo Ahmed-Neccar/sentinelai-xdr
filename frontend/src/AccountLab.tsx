@@ -1,8 +1,13 @@
 import {useState} from 'react'
 
 export function safeCell(value:unknown){
-  const s=String(value??'').replace(/[\u0000-\u001f]/g,' ')
-  return /^[\s\u200b]*[=+@-]/.test(s)?"'"+s:s
+  let text:string
+  try { text=value!=null && typeof value==='object' ? JSON.stringify(value)??'' : String(value??'') }
+  catch { text='[Unserializable value]' }
+  const s=text.replace(/[\u0000-\u001f]/g,' ')
+  // Classify compatibility characters and invisible prefixes without rewriting evidence text.
+  const classified=s.normalize('NFKC').replace(/^[\s\p{Cf}]*/u,'')
+  return /^[=+@-]/.test(classified)?"'"+s:s
 }
 
 export function sheet(rows:string[][],excel:boolean){
@@ -51,11 +56,14 @@ export function AccountLab({tr,roles}:{tr:boolean,roles:string[]}){
   const devices=paid?['LAB-A','LAB-B','LAB-C']:['LAB-A']
   const rows=[
     [l('Customer','Müşteri'),paid?'Lab B':'Lab A'],
-    [l('Package','Paket'),paid?'Pro':'Starter'],
+    [l('Package','Paket'),paid?'Pro':'Demo/Free'],
     [l('License','Lisans'),paid?'LAB-02':'LAB-01'],
     [l('Trial','Deneme'),paid?l('Ended','Bitti'):l('7 days left','7 gün kaldı')],
     [l('Subscription','Abonelik'),paid?l('Monthly','Aylık'):l('Trial','Deneme')],
-    [l('Device usage','Cihaz kullanımı'),devices.length+' / '+(paid?10:2),devices.join(', ')]
+    [l('Device usage','Cihaz kullanımı'),devices.length+' / '+(paid?25:2),devices.join(', ')],
+    [l('Retention policy','Saklama politikası'),(paid?30:7)+' '+l('days','gün')],
+    [l('AI policy','AI politikası'),paid?l('Enabled','Etkin'):l('Disabled','Kapalı')],
+    [l('Webhook policy','Webhook politikası'),paid?l('Enabled','Etkin'):l('Disabled','Kapalı')]
   ]
   const index=/device|cihaz/i.test(question)?5:/trial|deneme/i.test(question)?3:/plan|paket/i.test(question)?1:-1
   if(!roles.includes('administrator'))return null
@@ -67,7 +75,7 @@ export function AccountLab({tr,roles}:{tr:boolean,roles:string[]}){
     </select>
     {rows.map(([label,...values],i)=><p key={label} id={'account-row-'+i} tabIndex={-1}><b>{label}</b> · {values.join(' · ')}</p>)}
     {['CSV','Excel','PDF'].map(f=><button className="secondary" key={f} onClick={()=>report([[l('Simulation only','Yalnızca simülasyon')],...rows],f)}>{f==='PDF'?l('Print / Save PDF','Yazdır / PDF kaydet'):f}</button>)}
-    <h3>{l('AI analyst · local simulation','AI analisti · yerel simülasyon')}</h3>
+    <h3>{l('Account lookup · local simulation','Hesap sorgusu · yerel simülasyon')}</h3>
     <form onSubmit={e=>{e.preventDefault();reset(String(new FormData(e.currentTarget).get('q')).trim())}}>
       <label>{l('Ask about devices, trial or plan','Cihaz, deneme veya paket hakkında sor')} <input name="q" required maxLength={200}/></label>
       <button className="secondary">{l('Ask','Sor')}</button>

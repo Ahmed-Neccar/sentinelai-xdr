@@ -28,6 +28,7 @@ export default function Notifications({
   const t = (value: string) => translate(value, language)
   const [items, setItems] = useState<Row[]>([])
   const revision=useRef(0)
+  const activePoll=useRef<{controller:AbortController;timer:number}|null>(null)
   const [snapshot,setSnapshot]=useState<'loading'|'ready'|'failed'>('loading')
   const [kind, setKind] = useState('slack')
   const [name, setName] = useState('')
@@ -40,23 +41,46 @@ export default function Notifications({
   const tr = language === 'tr'
   const canManage = user.roles.includes('administrator')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = true) => {
+    if (!force && (document.hidden || activePoll.current)) return
     const id=++revision.current
+    if (activePoll.current) {
+      window.clearTimeout(activePoll.current.timer)
+      activePoll.current.controller.abort()
+    }
+    const controller=new AbortController()
+    const timer=window.setTimeout(()=>controller.abort(),12_000)
+    activePoll.current={controller,timer}
     try {
-      const rows=await apiRequest('/notification-channels')
+      const rows=await apiRequest('/notification-channels',{signal:controller.signal})
       if(id!==revision.current)return
+      controller.signal.throwIfAborted()
       if(!Array.isArray(rows))throw Error()
       setItems(rows)
       setSnapshot('ready')
     } catch {
       if(id===revision.current)setSnapshot('failed')
+    } finally {
+      window.clearTimeout(timer)
+      if(activePoll.current?.controller===controller)activePoll.current=null
     }
   }, [apiRequest])
 
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => void load(), 15000)
-    return () => { revision.current++; window.clearInterval(timer) }
+    const poll=()=>{void load(false)}
+    poll()
+    const timer=window.setInterval(poll,15000)
+    document.addEventListener('visibilitychange',poll)
+    return () => {
+      revision.current++
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange',poll)
+      if(activePoll.current){
+        window.clearTimeout(activePoll.current.timer)
+        activePoll.current.controller.abort()
+        activePoll.current=null
+      }
+    }
   }, [load])
 
   const targetFields = kind === 'email'
@@ -126,13 +150,17 @@ export default function Notifications({
   const date = (value?: string) => value
     ? localDate(value, language)
     : '—'
-  const state = (item: Row) => !item.enabled
-    ? ['disabled', 'Paused']
-    : item.last_error
-      ? ['processing', 'Delivery problem']
-      : item.last_success_at
-        ? ['completed', 'Delivering']
-        : ['disabled', 'Not tested yet']
+  const knownCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  const shownCount = (value: unknown) => knownCount(value) ? value : '—'
+  const state = (item: Row) => {
+    if (!item.enabled) return ['disabled', 'Paused']
+    if (item.last_error) return ['processing', 'Delivery problem']
+    if (typeof item.last_success_at === 'string' && Number.isFinite(Date.parse(item.last_success_at))) return ['completed', 'Previous successful send recorded']
+    if (knownCount(item.failed) && item.failed > 0 || knownCount(item.pending) && item.pending > 0) return ['processing', 'Last delivery outcome unknown.']
+    if (knownCount(item.sent) && item.sent > 0) return ['disabled', 'Send history exists. Last success time unknown.']
+    if (![item.sent,item.pending,item.failed].every(knownCount)) return ['disabled','Delivery history could not be verified.']
+    return ['disabled', 'Not tested yet']
+  }
 
   return (
     <div className="content">
@@ -184,7 +212,7 @@ export default function Notifications({
       </form>}
 
       <section className="panel data-panel">
-        <div className="panel-head"><div><h2>{t('Configured channels')}</h2><p>{t('Status reflects the most recent delivery attempt.')}</p></div><button className="icon-button" aria-label={t('Refresh')} onClick={() => void load()}><RefreshCw size={16} /></button></div>
+        <div className="panel-head"><div><h2>{t('Configured channels')}</h2><p>{t('Status reflects recorded delivery history; not a live delivery check.')}</p></div><button className="icon-button" aria-label={t('Refresh')} onClick={() => void load()}><RefreshCw size={16} /></button></div>
         {snapshot==='failed' && <p role="alert">{items.length
           ? (tr?'Yenileme başarısız. Önceki kanal bilgileri gösteriliyor.':'Refresh failed. Showing the previous channel snapshot.')
           : (tr?'Kanallar alınamadı. Yeniden deneyin.':'Channels unavailable. Retry.')}</p>}
@@ -199,7 +227,7 @@ export default function Notifications({
               {['low', 'medium', 'high', 'critical'].map(value => <option key={value} value={value}>{t(value)}</option>)}
             </select> : t(item.min_severity)}</td>
             <td>{date(item.last_success_at)}</td>
-            <td>{item.sent} {t('sent')} · {item.pending} {t('waiting')} · {item.failed} {t('failed')}</td>
+            <td>{shownCount(item.sent)} {t('sent')} · {shownCount(item.pending)} {t('waiting')} · {shownCount(item.failed)} {t('failed')}</td>
             {canManage && <td><div className="sensor-registry-actions"><button className="secondary" disabled={busy || snapshot!=='ready' || !item.enabled} onClick={() => void test(item)}>{t('Send test')}</button><button className="secondary" disabled={busy || snapshot!=='ready'} onClick={() => void patch(item, { enabled: !item.enabled })}>{item.enabled ? t('Pause') : t('Enable')}</button><button className="secondary" disabled={busy || snapshot!=='ready'} onClick={() => remove(item)}>{t('Delete')}</button></div></td>}
           </tr> })}
         </tbody></table></div> : snapshot==='ready' && <p>{t('No notification channels configured yet.')}</p>}

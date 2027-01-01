@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models import CloudConnector, IngestionJob, NotificationChannel, NotificationDelivery
 from app.notifications.delivery import build_message
+from app.notifications.service import webhook_channel_allowed
 
 SENSOR_SILENT_AFTER = timedelta(minutes=5)
 # A live session that stopped long ago is an abandoned record, not a news item.
@@ -94,6 +95,7 @@ def queue_health_alerts(db: Session, now: datetime | None = None) -> int:
     channels = list(
         db.scalars(select(NotificationChannel).where(NotificationChannel.enabled.is_(True)))
     )
+    channels = [channel for channel in channels if webhook_channel_allowed(db, channel)]
     if not channels:
         return 0
     reported = 0
@@ -151,6 +153,7 @@ def health_snapshot(db: Session, now: datetime | None = None) -> dict[str, Any]:
             live,
             IngestionJob.status == "running",
             IngestionJob.last_heartbeat_at > current - SENSOR_ONLINE_WITHIN,
+            IngestionJob.last_heartbeat_at <= current,
         )
     )
     silent = [
@@ -166,7 +169,13 @@ def health_snapshot(db: Session, now: datetime | None = None) -> dict[str, Any]:
             "name": connector.name,
             "provider": connector.provider,
             "status": connector.status,
-            "healthy": connector.enabled and connector.id not in problem_ids,
+            "healthy": (
+                connector.enabled
+                and connector.id not in problem_ids
+                and connector.status in {"healthy", "queued", "polling", "idle"}
+                and connector.last_success_at is not None
+                and current - CONNECTOR_STALE_AFTER <= connector.last_success_at <= current
+            ),
             "enabled": connector.enabled,
             "last_success_at": connector.last_success_at,
             "last_error": connector.last_error,

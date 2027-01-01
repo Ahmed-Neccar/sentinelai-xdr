@@ -216,8 +216,9 @@ export default function CloudConnectors({
           </div>
           <Cloud size={18} />
         </div>
-        <p>{t('AWS needs CloudTrail LookupEvents. Azure Activity needs a subscription role that can read the Activity Log; built-in Monitoring Reader has broader permissions. Entra sign-ins need the AuditLog.Read.All application permission and a P1 or P2 license.')}</p>
+        <p>{t('AWS needs CloudTrail LookupEvents. Azure Activity needs a subscription role that can read the Activity Log; built-in Monitoring Reader has broader permissions. Entra sign-ins need the AuditLog.Read.All application permission and a P1 or P2 license. The Google Cloud lab poller uses project-scoped Logging read access; actual provider permissions must be verified separately.')}</p>
         <small>{t('Cloud account credentials are encrypted in this installation. Use separate credentials for each provider and grant only the listed read permissions.')}</small>
+        <p>{t('A saved connector, sample, or recorded successful poll is not proof of continuous collection or production support.')}</p>
       </section>
 
       {canManage && <form className="panel preferences" onSubmit={create}>
@@ -274,11 +275,11 @@ export default function CloudConnectors({
         <div className="panel-head"><div><h2>{t('Configured cloud sources')}</h2><p>{t('Health updates after scheduled polling, every five minutes.')}</p></div><button className="icon-button" aria-label={t('Refresh')} onClick={() => void load()}><RefreshCw size={16} /></button></div>
         {items.length ? <div className="table-wrap" role="region" aria-label={t('Configured cloud sources')} tabIndex={0} style={{overflowX:'auto'}}><table><thead><tr><th>{t('SOURCE')}</th><th>{t('STATUS')}</th><th>{t('LAST SUCCESS')}</th><th>{tr?'SON AKTARIM':'LATEST IMPORT'}</th><th>{t('DETAILS')}</th>{canManage && <th>{t('ACTIONS')}</th>}</tr></thead><tbody>
           {items.map(item => <tr key={item.id}>
-            <td><b>{item.name}</b><small>{item.provider === 'aws_cloudtrail' ? 'AWS CloudTrail' : item.provider === 'azure_activity' ? 'Azure Activity Log' : 'Microsoft Entra sign-ins'}</small><small>{Object.entries(item.config || {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</small></td>
+            <td><b>{item.name}</b><small>{item.provider === 'aws_cloudtrail' ? 'AWS CloudTrail' : item.provider === 'azure_activity' ? 'Azure Activity Log' : item.provider === 'gcp_audit' ? 'Google Cloud Audit Logs' : item.provider === 'entra_signin' ? 'Microsoft Entra sign-ins' : t('Unknown provider')}</small><small>{Object.entries(item.config || {}).map(([key, value]) => `${key}: ${value}`).join(' · ')}</small></td>
             <td><span className={`status ${statusClass(item.status)}`}>{!item.enabled && item.status!=='revoked' ? t('Paused') : t(item.status)}</span></td>
             <td>{date(item.last_success_at)}</td>
-            <td>{jobs ? <JobSummary language={language} job={jobs.get('Cloud: '+item.name)}/> : (tr?'Sayaçlar kullanılamıyor':'Counts unavailable')}</td>
-            <td>{item.last_error ? t(item.last_error) : item.last_success_at ? t('Events are being collected from this source.') : t('No successful poll yet.')}</td>
+            <td>{jobs ? <JobSummary language={language} job={jobs.get(item.data_source_id)?.adapter === item.provider ? jobs.get(item.data_source_id) : undefined}/> : (tr?'Sayaçlar kullanılamıyor':'Counts unavailable')}</td>
+            <td>{item.last_error ? t(item.last_error) : item.last_success_at ? t('Last successful poll recorded.') : t('No successful poll yet.')}</td>
             {canManage && <td>{item.status === 'revoked' ? t('Revoked') : <div className="sensor-registry-actions"><button className="secondary" disabled={busy || !item.enabled || ['queued', 'polling'].includes(item.status)} onClick={() => void poll(item.id)}>{t('Poll now')}</button><button className="secondary" disabled={busy} onClick={() => void toggle(item)}>{item.enabled ? t('Pause') : t('Enable')}</button><button className="secondary" disabled={busy || ['queued', 'polling'].includes(item.status)} onClick={() => edit(item)}>{t('Rotate credentials')}</button><button className="secondary" disabled={busy} onClick={() => void revoke(item)}>{t('Revoke')}</button></div>}</td>}
           </tr>)}
         </tbody></table></div> : state==='ok' && <p>{t('No cloud connectors configured yet.')}</p>}

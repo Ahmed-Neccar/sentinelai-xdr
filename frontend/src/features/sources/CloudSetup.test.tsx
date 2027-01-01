@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import CloudConnectors from '../../CloudConnectors'
 import { recentJobs } from './Flow'
@@ -44,7 +44,7 @@ it('matches only managed cloud imports for the same source and provider',()=>{
   const sources=[{id:'a',name:'Cloud: A',source_type:'entra_signin',config:{connector_managed:true}}]
   const job={data_source_id:'a',adapter:'entra_signin',original_filename:'cloud-connector-entra_signin.json',created_at:'2026-01-01',stats:{duplicates:2}}
   const result=recentJobs(sources,[{...job,data_source_id:'b'},{...job,adapter:'other'},job])
-  expect(result.get('Cloud: A')).toBe(job)
+  expect(result.get('a')).toBe(job)
 })
 
 it('keeps the read-only list visible when job counts are unavailable',async()=>{
@@ -61,4 +61,30 @@ it('shows a failure instead of an empty registry and recovers on refresh',async(
   await screen.findByRole('alert')
   click('Refresh')
   await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull())
+})
+
+// A list entry reports its provider and last poll, not live-support acceptance.
+it.each(['en','tr'] as const)('labels the actual provider and historical poll honestly in %s', async lang => {
+  const providers = [
+    ['aws_cloudtrail', 'AWS CloudTrail'],
+    ['azure_activity', 'Azure Activity Log'],
+    ['gcp_audit', 'Google Cloud Audit Logs'],
+    ['entra_signin', 'Microsoft Entra sign-ins'],
+    ['unknown', lang === 'tr' ? 'Bilinmeyen sağlayıcı' : 'Unknown provider'],
+  ]
+  const api = vi.fn(async (path: string) => {
+    if (path === '/cloud-connectors') return providers.map(([provider], index) => ({
+      id: 'fixture-' + index, name: 'Fixture ' + index, provider, enabled: false,
+      status: 'healthy', last_success_at: '2026-01-01T00:00:00Z',
+    }))
+    return {items: []}
+  })
+  mount(api, lang, 'analyst')
+  for (const [index, [, label]] of providers.entries()) {
+    const row = (await screen.findByText('Fixture ' + index)).closest('tr')!
+    expect(within(row).getByText(label)).toBeTruthy()
+    expect(within(row).getByText(lang === 'tr' ? 'Son başarılı sorgu kaydedildi.' : 'Last successful poll recorded.')).toBeTruthy()
+    expect(within(row).queryByText(lang === 'tr' ? 'Bu kaynaktan olaylar alınıyor.' : 'Events are being collected from this source.')).toBeNull()
+  }
+  expect(api.mock.calls.every(call => call.length === 1)).toBe(true)
 })

@@ -21,6 +21,21 @@ it('reports degraded readiness separately from stale queue data', () => {
   expect(screen.getByText('Redis unavailable')).toBeTruthy()
   expect(screen.getByText(/Oldest wait/).textContent).toContain('3 min')
   rerender(<Operations language="tr" stale={false} readiness={null}/>)
-  expect(screen.getByText('Ulaşılamıyor')).toBeTruthy()
+  expect(screen.getByText('Hizmet durumu henüz doğrulanmadı.')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it.each([
+  ['en', 'Service readiness partially verified. Redis status missing.'],
+  ['tr', 'Hizmet durumu kısmen doğrulandı. Redis bilgisi eksik.'],
+] as const)('does not claim ready for missing or null Redis status in %s', (language, expected) => {
+  const missing = {status:'ready',database:true} as import('./Operations').Readiness
+  const {rerender} = render(<Operations language={language} stale={false} readiness={missing}/>)
+  expect(screen.getByText(expected)).toBeTruthy()
+  rerender(<Operations language={language} stale={false} readiness={{...missing, redis:null} as unknown as import('./Operations').Readiness}/>)
+  expect(screen.getByText(expected)).toBeTruthy()
+  rerender(<Operations language={language} stale={false} readiness={{...missing,redis:true}}/>)
+  expect(screen.getByText(language==='tr'?'Hazır':'Ready')).toBeTruthy()
+  rerender(<Operations language={language} stale={false} readiness={{...missing,redis:false}}/>)
+  expect(screen.getByText(language==='tr'?'Redis kullanılamıyor':'Redis unavailable')).toBeTruthy()
 })

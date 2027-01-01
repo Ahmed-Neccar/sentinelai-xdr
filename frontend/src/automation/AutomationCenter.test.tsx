@@ -2,12 +2,17 @@ import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../services/http'
 import AutomationCenter from './AutomationCenter'
+import { audit, center, version as fixtureVersion, step, timelineStep, simulated, skipped, failed, preview } from './automationTestFixtures'
+
+const skipAudit = (sample:string) => audit('skipped',{sample,attempts:[]})
+const skippedAudit = [skipAudit('demo-2'),skipAudit('demo-3')]
 
 vi.mock('../services/http', () => ({api: vi.fn()}))
-afterEach(cleanup)
+afterEach(()=>{cleanup();vi.mocked(api).mockReset()})
 
 it('submits ordered synthetic steps against the displayed version', async () => {
-  vi.mocked(api).mockResolvedValue({write:true, versions:[], samples:{}})
+  vi.mocked(api).mockResolvedValueOnce(center()).mockResolvedValueOnce({version:1})
+    .mockResolvedValue(center({versions:[fixtureVersion({steps:[step(),step('simulate_account_disable',10)]})]}))
   render(<AutomationCenter/>)
   fireEvent.click(await screen.findByText('Adım ekle'))
   fireEvent.click(screen.getByText('Sürüm öner'))
@@ -21,29 +26,26 @@ it('submits ordered synthetic steps against the displayed version', async () => 
 })
 
 it('keeps audit access read only', async () => {
-  vi.mocked(api).mockResolvedValue({write:false,approve:false,versions:[{
-    book:'triage',version:1,steps:[],audit:[],runs:{},expires:'2099-01-01'
-  }],samples:{}})
+  vi.mocked(api).mockResolvedValue(center({write:false,versions:[fixtureVersion()]}))
   render(<AutomationCenter/>)
   await screen.findByText('Denetim')
   expect(screen.getAllByRole('button').map(b=>b.textContent)).toEqual(['Yenile'])
 })
 
 it('shows synthetic evidence and disables further runs after revocation', async () => {
-  const version = {
-    book:'triage',version:1,approved_by:'admin',expires:'2099-01-01',steps:[],audit:[],
-    runs:{
-      a:{status:'simulated',duration_seconds:4,reasons:[],timeline:[
-        {offset_seconds:0,seconds:4,action:'simulate_host_isolation'}]},
-      b:{status:'skipped',duration_seconds:0,reasons:['minimum'],timeline:[]}
-    }
-  }
-  const state = {write:true,approve:true,versions:[version],samples:{a:[],b:[],c:[]}}
-  vi.mocked(api).mockResolvedValueOnce(state).mockResolvedValueOnce({})
+  const version = fixtureVersion({
+    approved_by:'admin',steps:[step('simulate_host_isolation',4)],
+    audit:[audit(),audit('approved',{actor:'admin'}),audit('simulated',{sample:'demo-1',attempts:[
+      {product:'Lab EDR',action:'simulate_host_isolation',status:'simulated'}
+    ]}),skipAudit('demo-2')],
+    runs:{'demo-1':simulated([timelineStep('simulate_host_isolation',4)]),'demo-2':skipped()}
+  })
+  const state = center({approve:true,versions:[version]})
+  vi.mocked(api).mockResolvedValueOnce(state).mockResolvedValueOnce({status:'revoked'})
     .mockResolvedValue({...state,versions:[{...version,revoked_by:'admin'}]})
   render(<AutomationCenter/>)
   fireEvent.click(await screen.findByText('Simüle edildi · 4 sn'))
-  screen.getByText('0–4 sn · simulate_host_isolation')
+  screen.getByText('0–4 sn · Lab EDR · simulate_host_isolation')
   fireEvent.click(screen.getByText('Atlandı · 0 sn'))
   screen.getByText('Puan eşik altında')
   screen.getByText('Simüle et')
@@ -55,12 +57,10 @@ it('shows synthetic evidence and disables further runs after revocation', async 
 })
 
 it('previews keyboard order, invalidates it on drop and saves the new order', async () => {
-  const state = {write:true,versions:[],samples:{}}
-  const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce({
-    demo:{status:'simulated',duration_seconds:40,reasons:[],timeline:[
-      {offset_seconds:0,seconds:10,action:'simulate_account_disable'},
-      {offset_seconds:10,seconds:30,action:'simulate_host_isolation'}]}
-  }).mockResolvedValue(state)
+  const state = center()
+  const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(preview(simulated([
+    timelineStep('simulate_account_disable',10),timelineStep('simulate_host_isolation',30,10)
+  ]))).mockResolvedValueOnce({version:1}).mockResolvedValue(center({versions:[fixtureVersion({steps:[step(),step('simulate_account_disable',10)]})]}))
   render(<AutomationCenter language="en" apiRequest={request}/>)
   fireEvent.click(await screen.findByText('Add step'))
   fireEvent.keyDown(screen.getByLabelText('Up 2'),{altKey:true,key:'ArrowUp'})
@@ -68,7 +68,7 @@ it('previews keyboard order, invalidates it on drop and saves the new order', as
   await screen.findByText('Preview ready')
   expect(request.mock.calls[1][0]).toBe('/automation/preview')
   expect(JSON.parse(request.mock.calls[1][1].body).steps[0].seconds).toBe(10)
-  const last = screen.getByText('10–40 s · simulate_host_isolation')
+  const last = screen.getByText('10–40 s · Lab EDR · simulate_host_isolation')
   expect(last.style.animationDelay).toBe('450ms')
   const handles = screen.getAllByText(/Drag/)
   fireEvent.dragStart(handles[0],{dataTransfer:{setData:vi.fn()}})
@@ -80,9 +80,7 @@ it('previews keyboard order, invalidates it on drop and saves the new order', as
 })
 
 it('requires a different approver and shows conflict feedback', async () => {
-  const state = {actor:'a',approve:true,samples:{},versions:[{
-    author:'a',book:'triage',version:2,steps:[],audit:[],runs:{},expires:'2099-01-01'
-  }]}
+  const state = center({actor:'a',approve:true,versions:[fixtureVersion({author:'a',version:2})]})
   const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce({...state,actor:'b'})
     .mockRejectedValueOnce(new Error('Version expired'))
   render(<AutomationCenter language="en" apiRequest={request}/>)
@@ -95,13 +93,15 @@ it('requires a different approver and shows conflict feedback', async () => {
 })
 
 it('requests only the approved sample and renders its history', async () => {
-  const version = {book:'triage',version:3,approved_by:'b',author:'a',
-    steps:[],audit:[],runs:{},expires:'2099-01-01'}
-  const state = {write:true,samples:{'demo-1':['alert','lab-a',90]},versions:[version]}
-  const runs = {'demo-1':{status:'simulated',duration_seconds:5,reasons:[],
-    timeline:[{action:'simulate_host_isolation',offset_seconds:0,seconds:5}]}}
+  const otherRuns={'demo-2':skipped(['trigger','scope','minimum']),'demo-3':skipped()}
+  const version = fixtureVersion({version:3,approved_by:'b',author:'a',
+    steps:[step('simulate_host_isolation',5)],runs:otherRuns,audit:[audit(),audit('approved',{actor:'b'}),...skippedAudit]})
+  const state = center({versions:[version]})
+  const runs = {...otherRuns,'demo-1':simulated([timelineStep('simulate_host_isolation',5)])}
   const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(runs['demo-1'])
-    .mockResolvedValueOnce({...state,versions:[{...version,runs}]})
+    .mockResolvedValueOnce({...state,versions:[{...version,runs,audit:[...version.audit,audit('simulated',{sample:'demo-1',attempts:[
+      {product:'Lab EDR',action:'simulate_host_isolation',status:'simulated'}
+    ]})]}]})
   render(<AutomationCenter language="en" apiRequest={request}/>)
   fireEvent.click(await screen.findByText('Simulate'))
   await screen.findByText('Simulated · 5 s')
@@ -111,17 +111,23 @@ it('requests only the approved sample and renders its history', async () => {
 })
 
 it('shows local drafts and allows compensation after cancellation', async () => {
-  const row = {book:'triage',version:1,author:'a',requires_approval:false,source:'ml',
-    steps:[],audit:[],expires:'2099-01-01',runs:{}}
-  const state = {write:true,actor:'a',samples:{'demo-1':[]},versions:[row]}
-  const run = {status:'simulated',duration_seconds:2,reasons:[],timeline:[],
-    artifacts:[{id:'d',kind:'draft',state:'unsent'}]}
-  const saved = {...row,runs:{'demo-1':run}}
-  const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce({})
-    .mockResolvedValueOnce({...state,versions:[saved]}).mockResolvedValueOnce({})
+  const otherRuns={'demo-2':skipped(['trigger','scope','minimum']),'demo-3':skipped()}
+  const row = fixtureVersion({author:'a',requires_approval:false,source:'ml',
+    steps:[step('notification_draft',2)],runs:otherRuns,audit:[audit(),...skippedAudit]})
+  const state = center({actor:'a',versions:[row]})
+  const run = {...simulated([timelineStep('notification_draft',2)]),
+    artifacts:[{id:'d',kind:'draft',state:'unsent',body:'Synthetic review'}]}
+  const saved = {...row,audit:[...row.audit,audit('simulated',{sample:'demo-1',attempts:[
+    {product:'Local',action:'notification_draft',status:'simulated'}
+  ]})],runs:{...otherRuns,'demo-1':run}}
+  const rolledBack={...run,status:'rolled_back',artifacts:[{...run.artifacts[0],state:'void'}],undo:['notification_draft']}
+  const request = vi.fn().mockResolvedValueOnce(state).mockResolvedValueOnce(run)
+    .mockResolvedValueOnce({...state,versions:[saved]}).mockResolvedValueOnce({status:'cancelled'})
     .mockResolvedValueOnce({...state,versions:[{...saved,cancelled_by:'a'}]})
-    .mockResolvedValueOnce({}).mockResolvedValue({...state,versions:[{...saved,cancelled_by:'a',
-      runs:{'demo-1':{...run,status:'rolled_back',artifacts:[],undo:['notification_draft']}}}]})
+    .mockResolvedValueOnce(rolledBack).mockResolvedValue({...state,versions:[{...saved,cancelled_by:'a',
+      audit:[...saved.audit,audit('cancelled'),audit('rolled_back',{sample:'demo-1',attempts:[
+        {product:'Local',action:'void',status:'rolled_back'}
+      ]})],runs:{...otherRuns,'demo-1':rolledBack}}]})
   render(<AutomationCenter language="en" apiRequest={request}/>)
   fireEvent.click(await screen.findByText('Simulate'))
   await screen.findByText(/unsent/)
@@ -135,12 +141,7 @@ it('shows local drafts and allows compensation after cancellation', async () => 
 
 it('previews an unavailable product using the offline step contract', async () => {
   const action = 'simulate_host_isolation'
-  const request = vi.fn().mockResolvedValueOnce({
-    write:true, versions:[], samples:{}, products:{[action]:'Lab EDR'}
-  }).mockResolvedValueOnce({'demo-1':{
-    status:'failed', timeline:[], reasons:[], duration_seconds:0,
-    failure:{product:'Lab EDR',action,status:'failed'}
-  }})
+  const request = vi.fn().mockResolvedValueOnce(center()).mockResolvedValueOnce(preview(failed(action)))
   render(<AutomationCenter apiRequest={request}/>)
   fireEvent.click(await screen.findByLabelText(/Lab EDR/))
   fireEvent.click(screen.getByText('Önizle'))

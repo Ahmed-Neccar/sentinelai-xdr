@@ -79,7 +79,7 @@ export default function AuditSinks({ language, setError }: { language: Language;
                 <tr key={item.id}>
                   <td><b>{item.name}</b></td>
                   <td>
-                    <span className={`status ${!item.enabled ? 'disabled' : item.last_error ? 'failed' : 'completed'}`}>{!item.enabled ? t('Off') : item.last_error ? t('Failing') : t('Sending')}</span>
+                    <span className={`status${!item.enabled ? ' disabled' : item.last_error ? ' failed' : ''}`}>{!item.enabled ? t('Off') : item.last_error ? t('Failing') : t('Enabled')}</span>
                     {item.behind > 0 && <small>{item.behind} {t('records waiting')}</small>}
                     {item.last_error && <small>{item.last_error}</small>}
                     {testResult[item.id] && <small>{testResult[item.id]}</small>}

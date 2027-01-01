@@ -21,6 +21,8 @@ from urllib.parse import urlsplit
 import httpx
 
 KINDS = ("webhook", "slack", "telegram", "teams", "email")
+# These three channel kinds send to configured webhook URLs.
+WEBHOOK_KINDS = frozenset({"webhook", "slack", "teams"})
 SEVERITY_RANK = {"informational": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 HTTP_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 _TELEGRAM_TOKEN = re.compile(r"^\d{5,16}:[A-Za-z0-9_-]{30,64}$")

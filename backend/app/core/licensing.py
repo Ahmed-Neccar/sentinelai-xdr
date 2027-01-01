@@ -14,6 +14,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.core.internal_plan_policy import InternalPlanPolicy, policy_for
 from app.core.packages import LIMITS
 from app.models import SensorRegistration, SystemSetting
 
@@ -64,14 +65,17 @@ def verified_snapshot(
         or value["kind"] not in ("trial", "paid")
         or not isinstance(value["plan"], str)
         or value["plan"] not in LIMITS
-        or any(type(value[k]) is not int for k in ("seats", "start", "end", "grace"))
+        or any(type(value[k]) is not int for k in ("start", "end", "grace"))
         or not 0 < value["start"] < value["end"] <= 2**53 - 1
-        or not 0 < value["seats"] <= 2**31 - 1
+        or not (
+            (value["plan"] == "Enterprise" and value["seats"] is None)
+            or (type(value["seats"]) is int and 0 < value["seats"] <= 2**31 - 1)
+        )
         or not 0 <= value["grace"] <= 3 * DAY
     ):
         raise AppError(422, "invalid_license", "Invalid license entitlement")
     cap = LIMITS[value["plan"]][1]
-    if (cap is not None and value["seats"] > cap) or (
+    if (cap is not None and (value["seats"] is None or value["seats"] > cap)) or (
         value["kind"] == "trial" and (value["grace"] or value["end"] - value["start"] > 14 * DAY)
     ):
         raise AppError(422, "invalid_license", "License exceeds package or trial limits")
@@ -153,6 +157,8 @@ def status(db: Session, site: UUID) -> dict[str, Any]:
     row.value = {**state, "observed_at": now}
     if license["kind"] == "revoke":
         return {**result, "phase": "revoked", "revision": license["revision"]}
+    if now < license["start"]:
+        return {**result, "phase": "not_yet_valid", "revision": license["revision"]}
     phase = (
         license["kind"]
         if now < license["end"]
@@ -165,7 +171,8 @@ def status(db: Session, site: UUID) -> dict[str, Any]:
         "seats": license["seats"],
         "revision": license["revision"],
         "expires_at": license["end"],
-        "write": phase in ("paid", "trial", "grace") and count <= license["seats"],
+        "write": phase in ("paid", "trial", "grace")
+        and (license["seats"] is None or count <= license["seats"]),
     }
 
 
@@ -175,10 +182,66 @@ def require_ingestion(db: Session, site: UUID, *, enroll: bool = False) -> None:
     entitlement = status(db, site)
     allowed = entitlement["write"] and (
         not enroll
-        or (entitlement["phase"] != "grace" and entitlement["devices"] < entitlement["seats"])
+        or (
+            entitlement["phase"] != "grace"
+            and (entitlement["seats"] is None or entitlement["devices"] < entitlement["seats"])
+        )
     )
     if not allowed:
         # Persist the monotonic observation even when a write is refused, while
         # leaving caller data changes uncommitted (call before any mutations).
         db.commit()
         raise AppError(403, "license_required", "Active license and device capacity required")
+
+
+def _active_policy(db: Session, site: UUID, denial: str) -> InternalPlanPolicy:
+    """Resolve a configured, valid entitlement; caller controls the transaction."""
+    try:
+        entitlement = status(db, site)
+        if entitlement.get("write") is not True:
+            raise ValueError("Inactive entitlement")
+        return policy_for(entitlement["plan"])
+    except (AppError, KeyError, TypeError, ValueError):
+        raise AppError(403, denial, "Active plan entitlement required") from None
+
+
+def require_plan_feature(db: Session, site: UUID, feature: str) -> None:
+    """Gate an existing authorized action without committing the caller transaction."""
+    if feature not in ("ai", "webhook"):
+        raise AppError(403, "plan_feature_denied", "Unknown plan feature")
+    if not configured():
+        # Explicit local lab mode, not a commercial Free entitlement.
+        return
+    policy = _active_policy(db, site, "plan_feature_denied")
+    if not getattr(policy, feature):
+        raise AppError(403, "plan_feature_denied", "Feature unavailable on this plan")
+
+
+def require_plan_retention(db: Session, site: UUID, days: int) -> None:
+    """Validate requested total retention, not a directive to delete stored data."""
+    if type(days) is not int or days < 1:
+        raise AppError(403, "plan_retention_denied", "Invalid retention request")
+    if not configured():
+        # Explicit local lab mode, not a commercial Free entitlement.
+        return
+    policy = _active_policy(db, site, "plan_retention_denied")
+    if policy.retention_limit_days is not None and days > policy.retention_limit_days:
+        raise AppError(403, "plan_retention_denied", "Retention exceeds plan limit")
+
+
+def effective_plan_retention(db: Session, site: UUID, days: int) -> int | None:
+    """Cap configured active retention; None means no destructive sweep is authorized.
+
+    Unconfigured local lab behavior is preserved. Caller owns the transaction,
+    and must keep active/archive durations within the returned total.
+    """
+    if type(days) is not int or days < 1:
+        return None
+    if not configured():
+        return days
+    try:
+        policy = _active_policy(db, site, "plan_retention_denied")
+    except AppError:
+        return None
+    limit = policy.retention_limit_days
+    return days if limit is None else min(days, limit)

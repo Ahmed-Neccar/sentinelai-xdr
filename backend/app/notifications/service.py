@@ -9,6 +9,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.connectors.secrets import decrypt_credentials
+from app.core.errors import AppError
+from app.core.licensing import require_plan_feature
 from app.models import (
     AuditLog,
     CaseDetection,
@@ -16,12 +18,31 @@ from app.models import (
     NotificationChannel,
     NotificationDelivery,
 )
-from app.notifications.delivery import DeliveryError, build_message, send, severity_rank
+from app.notifications.delivery import (
+    WEBHOOK_KINDS,
+    DeliveryError,
+    build_message,
+    send,
+    severity_rank,
+)
 
 MAX_ATTEMPTS = 5
 PENDING_TTL = timedelta(hours=24)
 HISTORY_TTL = timedelta(days=30)
 Sender = Callable[[str, dict[str, str], dict[str, Any]], None]
+
+
+def webhook_channel_allowed(db: Session, channel: NotificationChannel) -> bool:
+    """Check the tenant plan without committing the caller's transaction."""
+    if channel.kind not in WEBHOOK_KINDS:
+        return True
+    try:
+        require_plan_feature(db, channel.organization_id, "webhook")
+    except AppError as exc:
+        if exc.status_code == 403 and exc.code == "plan_feature_denied":
+            return False
+        raise
+    return True
 
 
 def enqueue_detection_notifications(db: Session, detection: Detection) -> int:
@@ -36,6 +57,8 @@ def enqueue_detection_notifications(db: Session, detection: Detection) -> int:
     queued = 0
     for channel in channels:
         if severity_rank(detection.severity) < severity_rank(channel.min_severity):
+            continue
+        if not webhook_channel_allowed(db, channel):
             continue
         inserted = db.scalar(
             pg_insert(NotificationDelivery)
@@ -106,9 +129,13 @@ def enqueue_response_notifications(db: Session, message: dict[str, Any]) -> int:
     channels = db.scalars(
         select(NotificationChannel).where(NotificationChannel.enabled.is_(True))
     ).all()
+    queued = 0
     for channel in channels:
+        if not webhook_channel_allowed(db, channel):
+            continue
         db.add(NotificationDelivery(channel_id=channel.id, kind="response", payload=message))
-    return len(channels)
+        queued += 1
+    return queued
 
 
 def _message_for(db: Session, delivery: NotificationDelivery, channel: NotificationChannel) -> dict:
@@ -177,6 +204,9 @@ def deliver_pending(
             counts["dropped"] += 1
         elif delivery.created_at and current - delivery.created_at > PENDING_TTL:
             delivery.status, delivery.last_error = "dropped", "Expired before delivery"
+            counts["dropped"] += 1
+        elif not webhook_channel_allowed(db, channel):
+            delivery.status, delivery.last_error = "dropped", "Webhook disabled by plan"
             counts["dropped"] += 1
         else:
             try:

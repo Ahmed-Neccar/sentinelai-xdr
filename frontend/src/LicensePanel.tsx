@@ -13,11 +13,28 @@ type License = {phase:keyof typeof phases,plan:string|null,enforced:boolean,devi
 type Props={roles:string[],tr:boolean,request:(path:string,init?:RequestInit)=>Promise<unknown>}
 function valid(data:unknown):data is License{
   const value=data as License
-  return !!value && Object.prototype.hasOwnProperty.call(phases,value.phase) &&
+  return !!value && typeof value.phase==='string' && Object.prototype.hasOwnProperty.call(phases,value.phase) &&
     [value.enforced,value.read,value.write].every(v=>typeof v==='boolean') &&
     [value.devices,value.revision].every(v=>Number.isSafeInteger(v)&&v>=0) &&
     (value.seats===null||Number.isSafeInteger(value.seats)) &&
     [value.plan,value.expires_at].every(v=>v===null||typeof v==='string')
+}
+function licenseForDisplay(data:unknown):License{
+  if(!data||typeof data!=='object'||!('expires_at' in data))throw Error()
+  const expiry=data.expires_at
+  if(typeof expiry==='number'){
+    // GET returns Unix seconds. toISOString rejects instants outside the Date range.
+    if(!Number.isSafeInteger(expiry)||expiry<=0)throw Error()
+    data={...data,expires_at:new Date(expiry*1000).toISOString()}
+  }else if(typeof expiry==='string'){
+    // Keep zoned ISO timestamps, but reject calendar dates that Date would roll forward.
+    const iso=/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+    const day=expiry.slice(0,10)
+    if(!iso.test(expiry)||!Number.isFinite(Date.parse(expiry))||
+       new Date(day).toISOString().slice(0,10)!==day)throw Error()
+  }
+  if(!valid(data))throw Error()
+  return data
 }
 export default function LicensePanel(props:Props){
   return props.roles.includes('administrator')?<AdminLicense {...props}/>:null
@@ -32,8 +49,7 @@ function AdminLicense({tr,request}:Props){
     const controller=new AbortController()
     request('/commercial/license',{signal:controller.signal}).then(data=>{
       if(controller.signal.aborted)return
-      if(!valid(data))throw Error()
-      setLicense(data)
+      setLicense(licenseForDisplay(data))
       setState('ready')
     }).catch(()=>{if(!controller.signal.aborted)setState('failed')})
     return ()=>controller.abort()
@@ -46,9 +62,9 @@ function AdminLicense({tr,request}:Props){
       const data=await request('/commercial/license',{method:'POST',body:JSON.stringify({
         body:values.get('body'),signature:values.get('signature')
       })})
-      if(!valid(data))throw Error()
+      const displayed=licenseForDisplay(data)
       form.reset()
-      setLicense(data)
+      setLicense(displayed)
       setState('saved')
     }catch{
       setLicense(undefined)
@@ -56,11 +72,14 @@ function AdminLicense({tr,request}:Props){
     }
   }
   const yes=(v:boolean)=>v?t('Yes','Evet'):t('No','Hayır')
+  const planLabel=license?.plan==='Starter'?'Demo/Free':license?.plan==='Professional'?'Pro':license?.plan??'—'
+  const seatsLabel=license?.seats===null && license.enforced && license.plan==='Enterprise' &&
+    ['trial','paid','grace','expired','clock_rollback'].includes(license.phase)?t('Unlimited','Sınırsız'):license?.seats??'—'
   const rows=license?[
     [t('License status','Lisans durumu'),phases[license.phase][tr?1:0]],
     [t('Enforced','Denetim etkin'),yes(license.enforced)],
-    [t('Plan','Paket'),license.plan??'—'],
-    [t('Active devices / seats','Etkin cihaz / kapasite'),license.devices+' / '+(license.seats??'—')],
+    [t('Plan','Paket'),planLabel],
+    [t('Active devices / seats','Etkin cihaz / kapasite'),license.devices+' / '+seatsLabel],
     [t('Read','Okuma'),yes(license.read)],[t('Ingestion','Veri alımı'),yes(license.write)],
     [t('Revision','Sürüm'),String(license.revision)],
     [t('Expires','Bitiş'),license.expires_at?localDate(license.expires_at,tr?'tr':'en'):'—']

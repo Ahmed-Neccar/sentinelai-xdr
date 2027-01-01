@@ -7,13 +7,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, true
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import DbDep, client_ip, require_roles
 from app.audit.service import write_audit
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.licensing import effective_plan_retention, require_plan_retention
+from app.core.lifecycle import effective_event_retention, effective_upload_retention
 from app.core.permissions import ADMIN, ANALYST, AUDITOR, MANAGE_SETTINGS, READ_AUDIT, READ_EVENTS
 from app.models import (
     AuditLog,
@@ -48,48 +50,82 @@ class SettingsPatch(BaseModel):
 
 @router.get("/dashboard/summary")
 def dashboard(db: DbDep, _: Reader) -> dict:
-    events = db.scalar(select(func.count()).select_from(SecurityEvent)) or 0
-    detections = db.scalar(select(func.count()).select_from(Detection)) or 0
-    open_cases = (
-        db.scalar(
-            select(func.count()).select_from(Case).where(Case.status.in_(("new", "investigating")))
-        )
-        or 0
-    )
-    sev_rows = db.execute(
-        select(Detection.severity, func.count()).group_by(Detection.severity)
-    ).all()
-    queued, oldest = db.execute(
-        select(func.count(), func.min(IngestionJob.created_at)).where(
-            IngestionJob.status == "queued"
-        )
-    ).one()
-    newest = db.execute(
+    # Under READ COMMITTED, separate statements can see different ingest commits.
+    # Use one statement for the entire summary. generated_at is its start
+    # time, not the newest event, receipt or HTTP response time.
+    totals = select(
+        select(func.count()).select_from(SecurityEvent).scalar_subquery().label("events"),
+        select(func.count())
+        .select_from(Case)
+        .where(Case.status.in_(("new", "investigating")))
+        .scalar_subquery()
+        .label("open_cases"),
+    ).subquery()
+    newest = (
         select(SecurityEvent.event_time, SecurityEvent.ingested_at)
         .order_by(SecurityEvent.event_time.desc(), SecurityEvent.ingested_at.desc())
         .limit(1)
-    ).first()
-    jobs = db.scalars(select(IngestionJob).order_by(IngestionJob.created_at.desc()).limit(8)).all()
+        .subquery()
+    )
+    buckets = (
+        select(Detection.severity, func.count().label("amount"))
+        .group_by(Detection.severity)
+        .subquery()
+    )
+    queue = (
+        select(func.count().label("queued"), func.min(IngestionJob.created_at).label("oldest"))
+        .where(IngestionJob.status == "queued")
+        .subquery()
+    )
+    recent = (
+        select(
+            IngestionJob.id.label("job_id"),
+            IngestionJob.status.label("job_status"),
+            IngestionJob.original_filename.label("filename"),
+            IngestionJob.created_at.label("job_created_at"),
+        )
+        .order_by(IngestionJob.created_at.desc(), IngestionJob.id.desc())
+        .limit(8)
+        .subquery()
+    )
+    # Both aggregates always yield one row. Preserve empty feeds and join
+    # only the bounded job page to the grouped severities, never raw events.
+    rows = db.execute(
+        select(
+            totals, newest, buckets, queue, recent, func.statement_timestamp().label("snapshot_at")
+        )
+        .select_from(
+            totals.join(queue, true())
+            .outerjoin(newest, true())
+            .outerjoin(buckets, true())
+            .outerjoin(recent, true())
+        )
+        .order_by(recent.c.job_created_at.desc(), recent.c.job_id.desc())
+    ).all()
+    snapshot = rows[0]
+    # Each severity and job can repeat across the other dimension.
+    distribution = {row.severity: row.amount for row in rows if row.severity is not None}
+    jobs = {row.job_id: row for row in rows if row.job_id is not None}
     return {
-        "generated_at": datetime.now(UTC),
-        "event_count": events,
+        "generated_at": snapshot.snapshot_at.astimezone(UTC),
+        "event_count": snapshot.events,
         "ingestion": {
-            "queued": queued,
-            "oldest_queued_at": oldest,
-            "latest_event_at": newest.event_time if newest else None,
-            "latest_ingested_at": newest.ingested_at if newest else None,
+            "queued": snapshot.queued,
+            "oldest_queued_at": snapshot.oldest,
+            "latest_event_at": snapshot.event_time,
+            "latest_ingested_at": snapshot.ingested_at,
         },
-        "detection_count": detections,
-        "open_cases": open_cases,
-        "severity_distribution": {row[0]: row[1] for row in sev_rows},
+        "detection_count": sum(distribution.values()),
+        "open_cases": snapshot.open_cases,
+        "severity_distribution": distribution,
         "recent_jobs": [
             {
-                "id": j.id,
-                "status": j.status,
-                "filename": j.original_filename,
-                "created_at": j.created_at,
+                "id": j.job_id,
+                "status": j.job_status,
+                "filename": j.filename,
+                "created_at": j.job_created_at,
             }
-            for j in jobs
+            for j in jobs.values()
         ],
         "disclaimer": (
             "Figures are computed from persisted lab data. They are not live sensor health "
@@ -345,16 +381,32 @@ def get_settings(
 ) -> dict:
     row = db.scalar(select(SystemSetting).where(SystemSetting.key == "retention"))
     upload_row = db.scalar(select(SystemSetting).where(SystemSetting.key == "upload_retention"))
+    days = (
+        (row.value or {}).get("days", settings.retention_days) if row else settings.retention_days
+    )
+    archive = (row.value or {}).get("archive_days", 0) if row else 0
+    upload_days = (
+        (upload_row.value or {}).get("days", settings.upload_retention_days)
+        if upload_row else settings.upload_retention_days
+    )
+
+    def cap(total: int) -> int | None:
+        return effective_plan_retention(db, user.organization_id, total)
+
+    try:
+        effective = effective_event_retention(days, archive, cap)
+        effective_upload = effective_upload_retention(upload_days, cap)
+    except ValueError:
+        # Keep the stored values visible without pretending a corrupt policy is usable.
+        effective, effective_upload = None, None
     return {
-        "retention_days": (row.value or {}).get("days", settings.retention_days)
-        if row
-        else settings.retention_days,
-        "archive_days": (row.value or {}).get("archive_days", 0) if row else 0,
-        "upload_retention_days": (upload_row.value or {}).get(
-            "days", settings.upload_retention_days
-        )
-        if upload_row
-        else settings.upload_retention_days,
+        "retention_days": days,
+        "archive_days": archive,
+        "upload_retention_days": upload_days,
+        "effective_retention_days": effective[0] if effective else None,
+        "effective_archive_days": effective[1] if effective else None,
+        "effective_upload_retention_days": effective_upload,
+        "retention_cleanup_enabled": effective is not None and effective_upload is not None,
         "max_upload_bytes": settings.max_upload_bytes,
         "max_upload_rows": settings.max_upload_rows,
         "job_runner": settings.job_runner,
@@ -365,6 +417,12 @@ def get_settings(
 
 @router.patch("/settings")
 def patch_settings(payload: SettingsPatch, db: DbDep, actor: Admin) -> dict:
+    # Validate upload retention before any other setting can be mutated.
+    # Acquire the license transaction lock before the retention policy lock.
+    if payload.upload_retention_days is not None:
+        require_plan_retention(db, actor.organization_id, payload.upload_retention_days)
+    elif payload.retention_days is not None or payload.archive_days is not None:
+        require_plan_retention(db, actor.organization_id, payload.retention_days or 1)
     if payload.retention_days is not None or payload.archive_days is not None:
         # Serialise policy creation; the row lock coordinates existing policies with cleanup.
         db.execute(
@@ -379,6 +437,10 @@ def patch_settings(payload: SettingsPatch, db: DbDep, actor: Admin) -> dict:
             policy["days"] = payload.retention_days
         if payload.archive_days is not None:
             policy["archive_days"] = payload.archive_days
+        require_plan_retention(
+            db, actor.organization_id,
+            policy.get("days", settings.retention_days) + policy.get("archive_days", 0),
+        )
         if row is None:
             db.add(SystemSetting(key="retention", value=policy))
         else:

@@ -19,7 +19,7 @@ node scripts/distribution.mjs pack ../release.gz ../build.json ../manifest.json
 ~~~
 
 The pack command now requires both JSON files. It verifies compatibility,
-schema 025, the image set and four dependency file hashes before creating the
+schema 026, the image set and four dependency file hashes before creating the
 archive. The packaged modules come from the verified Git commit. Save the
 printed archive digest through an independent trusted channel. Verification
 checks consistency only. It cannot establish registry provenance or sign off
@@ -79,3 +79,28 @@ Compare the baseline and redundant worker estimates with dated hardware quotes,
 measured sustained throughput and an approved price schedule. Record the
 reviewer, date and residual gaps in the private evidence store. The CLI cannot
 grant approval. Only a sanitized attestation belongs on GitHub.
+
+## Current internal plan policy (V3)
+
+| Display name | Signed wire name | Sensor cap | Retention default / cap | AI | Webhook |
+| --- | --- | ---: | --- | --- | --- |
+| Demo/Free | Starter | 2 | 7 / 7 days | Off | Off |
+| Pro | Professional | 25 | 30 / 30 days | On | On |
+| Enterprise | Enterprise | Unlimited | 90 days / no plan cap | On | On |
+
+The wire names remain stable and are not aliases for newly signed payloads. Enterprise unlimited capacity is an explicitly supplied signed `seats: null`; a stated positive finite seat allocation (up to 2,147,483,647) remains its contractual cap, and missing or invalid allocations never mean unlimited. This is internal policy metadata, not a customer license, pricing commitment, live activation, production approval or a data-deletion instruction. Historical eligibility, capacity estimates and test records at earlier revisions remain dated evidence, not the current policy.
+
+Effective worker retention for a configured active entitlement uses the lower of the
+stored duration and the plan cap: 7 days for Demo/Free, 30 for Pro, and no
+additional plan cap for Enterprise. Event hot and archive durations share that
+total (hot duration takes priority); source-file upload retention is capped
+separately. The worker rechecks the entitlement between committed batches and
+skips cleanup if an effective entitlement is unavailable, invalid or over its
+seat cap. The existing stored settings are not rewritten. The settings API
+reports the effective hot/archive/upload durations and cleanup-enabled state
+separately from stored values, with unavailable effective durations represented
+as null. Explicit unconfigured local lab mode preserves existing local settings
+and is not a commercial Demo/Free entitlement. The Enterprise 90-day figure is
+the declared standard, not a mandatory configured duration. This scope does not
+establish real deletion, restore, or production validation and does not change
+snapshot, detection, case or audit-log retention.

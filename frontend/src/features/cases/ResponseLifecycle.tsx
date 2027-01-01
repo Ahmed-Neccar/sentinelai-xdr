@@ -10,7 +10,7 @@ const END_TEXT: Record<string, string> = {
   refused: 'The sensor refused it',
   failed: 'It failed on the sensor',
   cancelled: 'Cancelled before it reached the sensor',
-  lifted: 'Lifted: the action is no longer in effect',
+  lifted: 'Reported as lifted. Current state has not been independently verified.',
 }
 
 /** proposed, approved, dispatched, executed or failed: where a real response action stands. */
@@ -18,7 +18,10 @@ export default function ResponseLifecycle({ action, language }: { action: Pick<R
   const t = (text: string) => translate(text, language)
   const { index, failedAt, ended } = lifecycleOf(action)
   const tr=language==='tr'
-  const steps = LIFECYCLE_STEPS.map(key => ({ key, label: t(({ proposed: 'Proposed', approved: 'Approved', dispatched: 'Dispatched', executed: 'Executed' })[key]) }))
+  const stageLabels = tr
+    ? { proposed: 'Öneri', approved: 'Onay', dispatched: 'Gönderim', executed: 'Uygulama' }
+    : { proposed: 'Proposal', approved: 'Approval', dispatched: 'Dispatch', executed: 'Execution' }
+  const steps = LIFECYCLE_STEPS.map(key => ({ key, label: stageLabels[key] }))
   return (
     <div className="lifecycle">
       {action.target && <p style={{overflowWrap:'anywhere'}}>
@@ -28,7 +31,7 @@ export default function ResponseLifecycle({ action, language }: { action: Pick<R
         {action.block_until && <> · {tr?'Bitiş':'Ends'} · {localDate(action.block_until,language)}</>}
       </p>}
       {action.enforcement_status==='removal_pending' && <p role="status">{tr?'Kaldırma istendi. Sensör onayı bekleniyor.':'Removal requested. Waiting for sensor confirmation.'}</p>}
-      <Stepper steps={steps} currentIndex={failedAt ?? index} failedAt={failedAt} label={t('Response action progress')} />
+      <Stepper steps={steps} currentIndex={failedAt ?? index} failedAt={failedAt} label={t('Response action progress')} language={language} />
       {ended && <p className={failedAt !== undefined ? 'lifecycle-end bad' : 'lifecycle-end'}>{t(END_TEXT[ended] ?? ended)}{action.enforcement_detail ? ` — ${action.enforcement_detail}` : ''}</p>}
     </div>
   )

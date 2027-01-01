@@ -76,16 +76,20 @@ html[data-theme="light"] .key-warning{color:#92400E}
 html[data-theme="light"] .raw pre{background:#F3F4FB}
 
 /* ---------- stepper ---------- */
-.stepper{list-style:none;margin:8px 0;padding:0;display:flex;align-items:flex-start}
-.step{flex:1;display:grid;justify-items:center;gap:6px;position:relative;font-size:12px;color:var(--prism-faint);text-align:center}
+.lifecycle{background:var(--prism-bg);color:var(--prism-text);border:1px solid var(--prism-border);border-radius:var(--prism-radius-sm);padding:12px}
+.lifecycle p{color:var(--prism-text)}
+.stepper{list-style:none;margin:8px 0;padding:0;display:flex;align-items:flex-start;background:var(--prism-bg)}
+.step{flex:1;min-width:0;display:grid;justify-items:center;gap:4px;position:relative;font-size:12px;color:var(--prism-faint);text-align:center;padding:0 3px;overflow-wrap:anywhere}
 .step::before{content:"";position:absolute;top:11px;left:-50%;width:100%;height:2px;background:var(--prism-border)}
 .step:first-child::before{display:none}
-.step-dot{position:relative;z-index:1;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:600 11px var(--prism-mono);background:var(--prism-bg);border:2px solid var(--prism-border-strong)}
-.step.done{color:var(--prism-muted)}.step.done::before,.step.current::before{background:var(--prism-accent)}
-.step.done .step-dot{background:var(--prism-accent);border-color:var(--prism-accent);color:#fff}
-.step.current{color:var(--prism-text);font-weight:600}.step.current .step-dot{border-color:var(--prism-accent);box-shadow:0 0 0 4px rgba(139,92,246,.25);color:#fff}
-.step.failed{color:#FDA4AF;font-weight:600}.step.failed::before{background:var(--prism-crit)}.step.failed .step-dot{background:var(--prism-crit);border-color:var(--prism-crit);color:#fff}
-.lifecycle-end{margin:4px 0 0;font-size:12px;color:var(--prism-muted)}.lifecycle-end.bad{color:#FDA4AF}
+.step-dot{position:relative;z-index:1;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:600 11px var(--prism-mono);background:var(--prism-bg);border:2px solid var(--prism-faint);color:var(--prism-text)}
+.step-label{font-weight:600}.step-status{font-size:12px;line-height:1.3}
+.step.done{color:var(--prism-muted)}.step.done::before,.step.current::before{background:var(--prism-step-accent)}
+.step.done .step-dot{background:var(--prism-step-done-fill);border-color:var(--prism-step-accent);color:#fff}
+.step.current{color:var(--prism-text);font-weight:600}.step.current .step-dot{border-color:var(--prism-step-accent);box-shadow:0 0 0 3px var(--prism-border-strong)}
+.step.failed{color:var(--prism-step-failure-text);font-weight:600}.step.failed::before{background:var(--prism-step-failure-text)}.step.failed .step-dot{background:var(--prism-step-failed-fill);border-color:var(--prism-step-failure-text);color:#fff}
+.lifecycle-end{margin:4px 0 0;font-size:12px;color:var(--prism-muted)}.lifecycle-end.bad{color:var(--prism-step-failure-text)}
+@media (max-width:420px){.stepper{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.step::before{display:none}}
 .offline-lock{display:flex;align-items:center;gap:8px;margin:8px 0;padding:9px 12px;border-radius:var(--prism-radius-sm);background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.4);color:#FDA4AF;font-size:13px}
 .registry-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 18px 14px}
 
@@ -122,6 +126,10 @@ html[data-theme="light"] .raw pre{background:#F3F4FB}
 .finding-body p{margin:0;line-height:1.6}.finding-body .primary{justify-self:start}
 .sensor-health,.action-list{list-style:none;margin:0;padding:0;display:grid;gap:11px}
 .sensor-health li,.action-list li{display:flex;align-items:center;gap:12px}
+/* Long telemetry labels must wrap in the panel, not widen or clip the workspace. */
+.bento-sensors,.bento-actions,.sensor-health li,.action-list li{min-width:0}
+.sensor-health li>div,.action-list li>div{min-width:0;overflow-wrap:anywhere}
+.sensor-health li b,.action-list li code{white-space:normal;overflow-wrap:anywhere}
 .sensor-health small,.action-list small{display:block;color:var(--prism-faint);font-size:12px;margin-top:2px}
 .action-state{min-width:84px;text-align:center;padding:3px 9px;border-radius:999px;font:600 11px var(--prism-mono);text-transform:uppercase;color:#C4B5FD;background:rgba(139,92,246,.16)}
 .action-state.good{color:#6EE7B7;background:rgba(16,185,129,.15)}.action-state.bad{color:#FDA4AF;background:rgba(244,63,94,.15)}

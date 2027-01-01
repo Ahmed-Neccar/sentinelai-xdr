@@ -365,3 +365,57 @@ it('rejects out of order search evidence before suggesting filters', async () =>
   await screen.findByRole('alert')
   expect(screen.getByRole('log').textContent).toBe('')
 })
+
+const contractId='abcdef12-3456-4789-abcd-123456789abc'
+const reportNames=['alarmı açıkla','zaman çizelgesini göster','cihaz ilişkilerini göster','olası kök nedeni açıkla','riski değerlendir','yönetici raporu hazırla','explain alert','show timeline','show device relationships','explain possible root cause','assess risk','prepare executive report']
+const variants=(q:string,tr:boolean)=>[q,q[0].toLocaleUpperCase(tr?'tr':'en')+q.slice(1),q.toLocaleUpperCase(tr?'tr':'en'),q.split(' ').map((w,i)=>i%2?w:w.toLocaleUpperCase(tr?'tr':'en')).join(' ')]
+// Synthetic contract fixtures, not captured HTTP responses.
+it.each(reportNames.flatMap((name,i)=>variants(name,i<6).map(question=>({name,question,tr:i<6}))))('accepts report $question',async({name,question,tr})=>{
+ const api=vi.fn().mockResolvedValue({items:[{...event,id:contractId,host_id:'lab'}],answer:'Evidence [1]',report_type:name,alert_id:contractId,source_ids:[contractId],execution:'disabled'})
+ render(<Assistant language={tr?'tr':'en'} apiRequest={api}/>)
+ enter(question+' '+contractId.toUpperCase()+'?')
+ await screen.findByText('Evidence [1]')
+ expect(screen.queryByRole('alert')).toBeNull()
+})
+const searchCases=[
+ {q:'son 1 saatteki olayları göster',tr:true,size:20},
+ {q:'son 1 saat içinde yüksek olayları listele ilk 1',tr:true,size:1,severity:'high'},
+ {q:'son 1 saat içindeki düşük olayları göster',tr:true,size:20,severity:'low'},
+ {q:'son 1 saat olayları listele ilk 2',tr:true,size:2},
+ {q:'show events in the last 1 hour',tr:false,size:20},
+ {q:'list high events from the last 1 hour limit 1',tr:false,size:1,severity:'high'},
+ {q:'show low events in the last 1 hour',tr:false,size:20,severity:'low'},
+ {q:'list events from the last 1 hour limit 2',tr:false,size:2}
+]
+it.each(searchCases.flatMap(c=>variants(c.q,c.tr).map(question=>({...c,question}))))('accepts search $question',async({question,tr,size,severity})=>{
+ const api=vi.fn().mockResolvedValue({criteria:{...criteria,size,severity},items:severity==='low'?[]:[{...event,id:contractId}]})
+ render(<Assistant language={tr?'tr':'en'} apiRequest={api}/>)
+ enter(question+'?')
+ await screen.findByText(tr?'Aramayı düzenle':'Refine search')
+ expect(screen.queryByRole('alert')).toBeNull()
+})
+it.each([
+ {question:'ALARMI AÇIKLA '+contractId,data:{error:{code:'invalid_question'}}},
+ {question:'ALARMI AÇIKLA '+contractId,data:{items:[{...event,id:contractId}],answer:'Claim [1]',report_type:'assess risk',alert_id:contractId,source_ids:[contractId],execution:'disabled'}},
+ {question:'ALARMI AÇIKLA '+contractId,data:{items:[{...event,id:contractId}],answer:'Claim [1]',report_type:'alarmı açıkla',alert_id:contractId,source_ids:['fake'],execution:'disabled'}},
+ {question:'SON 1 SAATTEKİ OLAYLARI GÖSTER',data:{criteria:{...criteria,size:21},items:[]}}
+])('rejects invalid contract $question',async({question,data})=>{
+ render(<Assistant language="tr" apiRequest={vi.fn().mockResolvedValue(data)}/>)
+ enter(question)
+ await screen.findByRole('alert')
+ expect(screen.getByRole('log').textContent).toBe('')
+})
+
+it.each([
+ ['en', 'Results are inconclusive. Verify the sources. No action runs automatically.'],
+ ['tr', 'Sonu\u00e7lar kesin kan\u0131t de\u011fildir. Kaynaklar\u0131 do\u011frulay\u0131n. Otomatik i\u015flem yap\u0131lmaz.'],
+] as const)('shows persistent non-certainty and no automatic action warning (%s)', (language, warning) => {
+ const api=vi.fn().mockRejectedValue(Error('Unexpected mock request'))
+ const blocked=vi.fn(()=>{throw Error('Unexpected transport')})
+ vi.stubGlobal('fetch',blocked)
+ vi.stubGlobal('XMLHttpRequest',blocked)
+ render(<Assistant language={language} apiRequest={api}/>)
+ expect(screen.getByText(warning)).toBeTruthy()
+ expect(api).not.toHaveBeenCalled()
+ expect(blocked).not.toHaveBeenCalled()
+})
