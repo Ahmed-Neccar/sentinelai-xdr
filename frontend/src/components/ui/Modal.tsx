@@ -42,8 +42,13 @@ export default function Modal({ title, closeLabel, onClose, children, busy = fal
       }
       const first = items[0]
       const last = items[items.length - 1]
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+      const active = document.activeElement
+      const boundary = event.shiftKey ? first : last
+      if (!element.contains(active) || active === boundary) {
+        event.preventDefault()
+        const destination = event.shiftKey ? last : first
+        destination.focus()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
